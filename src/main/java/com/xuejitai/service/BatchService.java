@@ -1,0 +1,302 @@
+package com.xuejitai.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.xuejitai.common.ApiException;
+import com.xuejitai.common.ApiResponse;
+import com.xuejitai.common.ScoreUtil;
+import com.xuejitai.common.Stats;
+import com.xuejitai.dto.GradeItem;
+import com.xuejitai.dto.SaveGradesRequest;
+import com.xuejitai.entity.Batch;
+import com.xuejitai.entity.Course;
+import com.xuejitai.entity.Grade;
+import com.xuejitai.entity.Student;
+import com.xuejitai.entity.User;
+import com.xuejitai.mapper.BatchMapper;
+import com.xuejitai.mapper.GradeMapper;
+import com.xuejitai.mapper.StudentMapper;
+import com.xuejitai.mapper.UserMapper;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 批次（课程 × 班级）与成绩。
+ *
+ * 这里集中了全部成绩相关的业务红线：
+ *  - 已确认批次只读（改分、移出成员都拒绝）
+ *  - 保存要带版本号，落后即拒绝覆盖（并发冲突）
+ *  - 非法值逐条点名，不合法的输入不会写库
+ *  - 阶段性保存不等于公布，只有 confirm 才改 status
+ *  - 已确认批次加成员 → 自动退回草稿
+ */
+@Service
+public class BatchService {
+
+    private final BatchMapper batchMapper;
+    private final GradeMapper gradeMapper;
+    private final StudentMapper studentMapper;
+    private final CourseService courseService;
+    private final ClassService classService;
+    private final ChangeService changeService;
+    private final UserMapper userMapper;
+
+    public BatchService(BatchMapper batchMapper, GradeMapper gradeMapper, StudentMapper studentMapper,
+                        CourseService courseService, ClassService classService, ChangeService changeService,
+                        UserMapper userMapper) {
+        this.batchMapper = batchMapper;
+        this.gradeMapper = gradeMapper;
+        this.studentMapper = studentMapper;
+        this.courseService = courseService;
+        this.classService = classService;
+        this.changeService = changeService;
+        this.userMapper = userMapper;
+    }
+
+    public Batch requireBatch(String code, String klass) {
+        Course course = courseService.requireCourse(code);
+        Batch batch = batchMapper.selectOne(new QueryWrapper<Batch>()
+                .eq("course_id", course.getId())
+                .eq("class_name", klass));
+        if (batch == null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "课程批次不存在");
+        }
+        return batch;
+    }
+
+    public Map<String, Object> detail(String code, String klass) {
+        Course course = courseService.requireCourse(code);
+        Batch batch = requireBatch(code, klass);
+        List<Grade> grades = gradesOf(batch.getId());
+
+        List<Map<String, Object>> members = new ArrayList<Map<String, Object>>();
+        for (Grade g : grades) {
+            members.add(ApiResponse.map("no", g.getStudentNo(), "name", g.getStudentName(),
+                    "klass", batch.getClassName()));
+        }
+
+        return ApiResponse.map(
+                "course", ApiResponse.map("code", course.getCode(), "name", course.getName(),
+                        "teacher", teacherName(course)),
+                "batch", Stats.batchView(batch, grades),
+                "grades", Stats.gradeViews(grades),
+                "members", members,
+                "unassigned", classService.unassigned(),
+                "changes", changeService.recent(code, 6));
+    }
+
+    @Transactional
+    public Map<String, Object> saveGrades(String code, String klass, SaveGradesRequest req) {
+        Batch batch = requireBatch(code, klass);
+        if ("confirmed".equals(batch.getStatus())) {
+            throw ApiException.forbidden("CONFIRMED_LOCKED", "该批次已最终确认，成绩只读；如需修改请先退回草稿");
+        }
+        checkVersion(batch, req.getVersion());
+        if (req.getGrades() == null) {
+            throw ApiException.badRequest("缺少成绩列表");
+        }
+
+        Map<String, Grade> existing = new LinkedHashMap<String, Grade>();
+        for (Grade g : gradesOf(batch.getId())) {
+            existing.put(g.getStudentNo(), g);
+        }
+
+        List<Map<String, Object>> offenders = new ArrayList<Map<String, Object>>();
+        List<Map<String, Object>> applied = new ArrayList<Map<String, Object>>();
+        for (GradeItem item : req.getGrades()) {
+            String no = item.getNo() == null ? "" : item.getNo().trim();
+            Grade grade = existing.get(no);
+            if (grade == null) {
+                throw ApiException.badRequest("学生 " + no + " 不在本批次中");
+            }
+            Double raw = item.getScore();
+            if (raw != null && (raw != Math.rint(raw) || raw < 0 || raw > 100)) {
+                offenders.add(ApiResponse.map("no", no, "name", grade.getStudentName(),
+                        "value", String.valueOf(raw), "reason", "请输入 0–100 的整数"));
+                continue;
+            }
+            Integer next = raw == null ? null : raw.intValue();
+            Integer old = grade.getScore();
+            boolean changed = (old == null && next != null) || (old != null && !old.equals(next));
+            if (changed) {
+                applied.add(ApiResponse.map("no", no, "name", grade.getStudentName(),
+                        "from", old, "to", next, "gradeId", grade.getId()));
+                grade.setScore(next);
+            }
+        }
+        if (!offenders.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SCORE",
+                    "有 " + offenders.size() + " 处非法值，请修正后再保存", ApiResponse.map("offenders", offenders));
+        }
+
+        for (Map<String, Object> item : applied) {
+            // score 可能被清空（清空即未录入），updateById 会忽略 null，因此用 UpdateWrapper.set(...)
+            gradeMapper.update(null, new UpdateWrapper<Grade>()
+                    .eq("id", item.get("gradeId")).set("score", item.get("to")));
+
+            changeService.log(code, item.get("no") + " " + item.get("name"),
+                    "成绩 " + text(item.get("from")) + " → " + text(item.get("to")),
+                    text(item.get("from")), text(item.get("to")),
+                    "阶段性保存时更正", "rose", "score");
+        }
+
+        batch.setVersion((batch.getVersion() == null ? 0 : batch.getVersion()) + 1);
+        batch.setSavedAt(ScoreUtil.nowShort());
+        batchMapper.updateById(batch);
+
+        List<Grade> after = gradesOf(batch.getId());
+        return ApiResponse.map(
+                "batch", Stats.batchView(batch, after),
+                "grades", Stats.gradeViews(after),
+                "changed", applied.size());
+    }
+
+    @Transactional
+    public Map<String, Object> confirm(String code, String klass, Integer version) {
+        Batch batch = requireBatch(code, klass);
+        if ("confirmed".equals(batch.getStatus())) {
+            return ApiResponse.map("batch", Stats.batchView(batch, gradesOf(batch.getId())));
+        }
+        checkVersion(batch, version);
+
+        List<Grade> grades = gradesOf(batch.getId());
+        List<Map<String, Object>> offenders = new ArrayList<Map<String, Object>>();
+        for (Grade g : grades) {
+            String judge = ScoreUtil.judge(g.getScore());
+            if ("missing".equals(judge) || "invalid".equals(judge)) {
+                offenders.add(ApiResponse.map("no", g.getStudentNo(), "name", g.getStudentName(),
+                        "reason", "missing".equals(judge) ? "未录入" : "非法值"));
+            }
+        }
+        if (!offenders.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INCOMPLETE",
+                    "无法最终确认：" + offenders.size() + " 名学生需要先修正",
+                    ApiResponse.map("offenders", offenders));
+        }
+
+        batch.setStatus("confirmed");
+        batch.setConfirmedAt(ScoreUtil.now());
+        batch.setVersion((batch.getVersion() == null ? 0 : batch.getVersion()) + 1);
+        batchMapper.updateById(batch);
+        changeService.log(code, code + " × " + klass, "批次状态 草稿 → 已确认", "草稿", "已确认",
+                "全班成绩均合法，最终确认并公布", "mint", "batch");
+        return ApiResponse.map("batch", Stats.batchView(batch, grades));
+    }
+
+    @Transactional
+    public Map<String, Object> addMembers(String code, String klass, List<String> nos) {
+        Batch batch = requireBatch(code, klass);
+        if (nos == null || nos.isEmpty()) {
+            throw ApiException.badRequest("请选择要加入的学生");
+        }
+        List<Grade> existing = gradesOf(batch.getId());
+        Map<String, Grade> index = new LinkedHashMap<String, Grade>();
+        for (Grade g : existing) {
+            index.put(g.getStudentNo(), g);
+        }
+
+        List<String> added = new ArrayList<String>();
+        for (String no : nos) {
+            if (index.containsKey(no)) {
+                continue;
+            }
+            Student s = classService.requireStudent(no);
+            Grade g = new Grade();
+            g.setBatchId(batch.getId());
+            g.setStudentNo(s.getStudentNo());
+            g.setStudentName(s.getName());
+            g.setScore(null);
+            gradeMapper.insert(g);
+            added.add(s.getName());
+        }
+        if (added.isEmpty()) {
+            throw ApiException.badRequest("所选学生都已在批次中");
+        }
+
+        String previous = batch.getStatus();
+        if ("confirmed".equals(previous) || "empty".equals(previous)) {
+            batch.setStatus("draft");
+            changeService.log(code, code + " × " + klass, "批次状态 " + statusText(previous) + " → 草稿",
+                    statusText(previous), "草稿",
+                    "加入成员" + String.join("、", added) + "，已确认批次自动退回草稿", "amber", "batch");
+        }
+        changeService.log(code, code + " × " + klass, "加入成员 " + String.join("、", added),
+                "—", added.size() + " 人", "按班加入课程成员", "sky", "batch");
+        batch.setVersion((batch.getVersion() == null ? 0 : batch.getVersion()) + 1);
+        batchMapper.updateById(batch);
+
+        return ApiResponse.map("batch", Stats.batchView(batch, gradesOf(batch.getId())),
+                "added", added.size());
+    }
+
+    @Transactional
+    public Map<String, Object> removeMember(String code, String klass, String no) {
+        Batch batch = requireBatch(code, klass);
+        if ("confirmed".equals(batch.getStatus())) {
+            throw ApiException.forbidden("CONFIRMED_LOCKED",
+                    "已确认批次不能移出成员；如需调整请先退回草稿");
+        }
+        Grade grade = gradeMapper.selectOne(new QueryWrapper<Grade>()
+                .eq("batch_id", batch.getId()).eq("student_no", no));
+        if (grade == null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "该学生不在本批次中");
+        }
+        gradeMapper.deleteById(grade.getId());
+        changeService.log(code, no + " " + grade.getStudentName(), "移出课程成员", "在批次中", "已移出",
+                "教师手动移出（草稿批次）", "rose", "batch");
+        batch.setVersion((batch.getVersion() == null ? 0 : batch.getVersion()) + 1);
+        batchMapper.updateById(batch);
+        return ApiResponse.map("batch", Stats.batchView(batch, gradesOf(batch.getId())));
+    }
+
+    /* ---------------- 内部 ---------------- */
+
+    private List<Grade> gradesOf(Long batchId) {
+        return gradeMapper.selectList(new QueryWrapper<Grade>()
+                .eq("batch_id", batchId).orderByAsc("student_no"));
+    }
+
+    private void checkVersion(Batch batch, Integer version) {
+        if (version == null) {
+            throw ApiException.badRequest("缺少批次版本号");
+        }
+        int server = batch.getVersion() == null ? 0 : batch.getVersion();
+        if (server != version) {
+            throw new ApiException(HttpStatus.CONFLICT, "VERSION_CONFLICT",
+                    "批次版本冲突：服务器版本 v" + server + "，你提交的是 v" + version,
+                    ApiResponse.map("serverVersion", server, "clientVersion", version));
+        }
+    }
+
+    private String teacherName(Course course) {
+        User u = userMapper.selectOne(new QueryWrapper<User>().eq("username", course.getTeacherNo()));
+        return u == null ? course.getTeacherNo() : u.getDisplayName();
+    }
+
+    private String statusText(String status) {
+        if ("confirmed".equals(status)) {
+            return "已确认";
+        }
+        if ("empty".equals(status)) {
+            return "暂无学生";
+        }
+        return "草稿";
+    }
+
+    private String text(Object v) {
+        return v == null ? "未录入" : String.valueOf(v);
+    }
+
+    /** 供学生端复用：某批次下某学生的成绩 */
+    public Integer scoreOf(Batch batch, String studentNo) {
+        Grade g = gradeMapper.selectOne(new QueryWrapper<Grade>()
+                .eq("batch_id", batch.getId()).eq("student_no", studentNo));
+        return g == null ? null : g.getScore();
+    }
+}

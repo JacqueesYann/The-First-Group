@@ -1,0 +1,283 @@
+# 学绩台 · 后端接口契约 v1.0
+
+> 状态：定稿（2026-11-16）
+> 适用：`xuejitai-backend`（Spring Boot 2.7 + MyBatis-Plus + H2/MySQL）
+> 唯一事实源：本文件。前端与后端的分歧一律以本文为准；改接口先改本文并升版本，再改代码。
+
+---
+
+## 1. 通用约定
+
+| 项 | 约定 |
+|---|---|
+| Base Path | `/api` |
+| 编码 | UTF-8，`Content-Type: application/json` |
+| 认证 | 登录后拿到 `token`，后续请求带 `Authorization: Bearer <token>` |
+| 时间 | 字符串 `yyyy-MM-dd HH:mm`（服务端生成，前端只展示） |
+| 金额/分数 | 整数；`score = null` 表示**未录入**，与 `0` 严格区分 |
+| 会话 | 无状态签名 token（HMAC-SHA256），有效期 12 小时；不做会话存储、不做防爆破 |
+
+### 1.1 统一响应壳
+
+所有接口返回同一外壳，HTTP 状态码与 `code` 双重表达结果：
+
+```json
+{ "code": "OK", "message": "登录成功", "data": { } }
+```
+
+### 1.2 错误码
+
+| HTTP | code | 场景 |
+|---|---|---|
+| 200 | `OK` | 成功 |
+| 400 | `BAD_REQUEST` | 参数缺失/格式错误 |
+| 400 | `INVALID_SCORE` | 成绩不是 0–100 的整数 |
+| 400 | `INCOMPLETE` | 最终确认时仍有未录入/非法值（`data.offenders` 逐条点名） |
+| 401 | `UNAUTHORIZED` | 无 token / token 失效 |
+| 401 | `INVALID_CREDENTIALS` | 账号或口令不匹配 |
+| 401 | `ACCOUNT_DISABLED` | 账号已停用 |
+| 403 | `FORBIDDEN` | 角色不符（学生访问教师接口、教师访问学生接口） |
+| 403 | `CONFIRMED_LOCKED` | 已确认批次尝试改分或移出成员 |
+| 404 | `NOT_FOUND` | 资源不存在（统一中性表述，不泄漏细节） |
+| 409 | `CLASS_EXISTS` / `STUDENT_NO_EXISTS` / `COURSE_CODE_EXISTS` | 唯一键冲突 |
+| 409 | `VERSION_CONFLICT` | 批次版本落后（`data.serverVersion` / `data.clientVersion`） |
+| 500 | `SIMULATED_FAILURE` | 演示用：请求头 `X-Simulate-Failure: 1` 时登录返回该错误 |
+
+---
+
+## 2. 数据模型
+
+### 2.1 Batch（课程 × 班级批次）
+
+```json
+{
+  "klass": "计算机2101",
+  "status": "draft",            // draft | confirmed | empty
+  "version": 7,
+  "total": 8,                   // 已加入批次的成员数
+  "entered": 6,
+  "missing": 2,                 // 留空人数，不计入 fail
+  "fail": 2,                    // 合法且 < 60 的人数（含 0 分）
+  "invalid": 0,
+  "pct": 75,
+  "savedAt": "09-28 15:42",
+  "confirmedAt": "2026-09-24 11:12"
+}
+```
+
+### 2.2 Course（含批次）
+
+```json
+{ "code": "CS101", "name": "数据结构", "tone": "primary", "teacher": "王建国", "batches": [ /* Batch */ ] }
+```
+
+### 2.3 Grade（成绩行）
+
+```json
+{ "no": "20230101", "name": "李明", "score": 88, "judge": "pass" }
+```
+`judge` 由服务端判定，取值：`missing`（留空）/`invalid`/`fail`/`pass`。
+
+### 2.4 Class / Student
+
+```json
+{ "id": 1, "name": "计算机2101", "tone": "primary", "studentCount": 9 }
+{ "no": "20230101", "name": "李明", "klass": "计算机2101", "accountStatus": "active" }
+```
+`accountStatus`：`active` / `disabled` / `none`（无登录账号）。
+
+### 2.5 Change（变更记录，只增不改）
+
+```json
+{
+  "id": 12, "time": "2026-09-28 15:52", "who": "王建国",
+  "target": "CS101 × 计算机2101", "change": "批次状态 已确认 → 草稿",
+  "from": "已确认", "to": "草稿", "reason": "加入成员郑楠，已确认批次自动退回草稿",
+  "tone": "amber", "kind": "batch"
+}
+```
+
+---
+
+## 3. 认证
+
+### 3.1 `POST /api/auth/login`
+
+```json
+// 请求
+{ "username": "T0012", "password": "123456" }
+// 200
+{ "code": "OK", "message": "登录成功",
+  "data": { "token": "…", "username": "T0012", "role": "teacher", "displayName": "王建国" } }
+```
+
+判定顺序（服务端）：① 字段缺失 → 400 `BAD_REQUEST`；② `X-Simulate-Failure: 1` → 500 `SIMULATED_FAILURE`；
+③ 账号不存在或口令不匹配 → 401 `INVALID_CREDENTIALS`；④ `status = disabled` → 401 `ACCOUNT_DISABLED`；⑤ 通过。
+**角色来自数据库记录，绝不按登录名格式推断。**
+
+### 3.2 `POST /api/auth/logout`
+无请求体；返回 200 `OK`。token 无状态，前端删除即可（服务端不维护会话表）。
+
+### 3.3 `GET /api/auth/me`
+返回当前身份 `{ username, role, displayName }`；token 失效 → 401 `UNAUTHORIZED`。
+
+---
+
+## 4. 教师端
+
+### 4.1 `GET /api/teacher/overview`
+首页聚合：KPI + 课程批次树 + 变更记录。
+
+```json
+{ "code": "OK", "data": {
+  "kpi": { "courses": 4, "batches": 8, "confirmed": 2, "missing": 52, "fail": 13 },
+  "courses": [ /* Course */ ],
+  "changes": [ /* Change，最多 4 条 */ ],
+  "todos": [ { "title": "CS101 × 计算机2102", "text": "全班 30 人均未录入", "action": "去录入", "course": "CS101", "kind": "missing" } ]
+} }
+```
+
+### 4.2 班级
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/classes` | `{ classes: [Class], totalStudents, unassigned: [Student] }` |
+| GET | `/api/classes/{name}/students` | `{ klass, students: [Student] }`（按学号排序） |
+| POST | `/api/classes` | `{ name }` → 201；重名 409 `CLASS_EXISTS` |
+| PATCH | `/api/classes/{name}` | `{ name }` → 只改名；名单与批次成员、成绩不变 |
+| DELETE | `/api/classes/{name}` | 只删班级关系：学生转为「无班级归属」，课程批次与成绩保留。返回 `{ movedStudents, keptBatches }` |
+| POST | `/api/classes/{name}/students` | `{ no, name }` → 201；学号重复 409 `STUDENT_NO_EXISTS`；同时创建登录账号（初始口令 `123456`） |
+
+### 4.3 学生
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| PATCH | `/api/students/{no}` | `{ name }` 改姓名（不动账号与成绩） |
+| POST | `/api/students/{no}/transfer` | `{ toClass }` 只改当前归属，历史课程关系与成绩不变 |
+| GET | `/api/students/unassigned` | 无班级归属成员列表 |
+
+### 4.4 课程
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/courses` | `[Course]`（含批次） |
+| POST | `/api/courses` | `{ code, name }` → 201；代码重复 409 `COURSE_CODE_EXISTS` |
+| GET | `/api/courses/{code}` | 单门课程详情（含批次） |
+| GET | `/api/courses/{code}/stats` | 课程级统计：`[ { klass, total, entered, missing, fail, zero, status } ]` |
+
+### 4.5 批次与成绩（工作台核心）
+
+#### `GET /api/courses/{code}/batches/{klass}`
+
+```json
+{ "code": "OK", "data": {
+  "course": { "code": "CS101", "name": "数据结构", "teacher": "王建国" },
+  "batch": { /* Batch */ },
+  "grades": [ /* Grade，按学号 */ ],
+  "members": [ { "no": "20230101", "name": "李明", "klass": "计算机2101" } ],
+  "unassigned": [ { "no": "20230110", "name": "郑楠" } ],
+  "changes": [ /* Change，最多 6 条 */ ]
+} }
+```
+
+#### `PUT /api/courses/{code}/batches/{klass}/grades`
+
+阶段性保存（**不等于公布**）。请求：
+
+```json
+{ "version": 7, "grades": [ { "no": "20230101", "score": 88 }, { "no": "20230105", "score": null } ] }
+```
+
+- 任一 `score` 非 0–100 整数 → 400 `INVALID_SCORE`，`data.offenders` 给出学号；
+- `version` 与服务端不一致 → 409 `VERSION_CONFLICT`；
+- 成功 → `version + 1`，`savedAt` 更新，写入变更记录（有分数变化时），批次仍为 `draft`；
+- 已确认批次 → 403 `CONFIRMED_LOCKED`。
+
+#### `POST /api/courses/{code}/batches/{klass}/confirm`
+
+```json
+{ "version": 8 }
+```
+- 有未录入或非法值 → 400 `INCOMPLETE`，`data.offenders = [{ no, name, reason }]`；
+- 全部合法 → 批次 `status = confirmed`，记录 `confirmedAt`，写变更记录；
+- 版本冲突 → 409；已确认 → 直接返回当前状态（幂等）。
+
+#### `POST /api/courses/{code}/batches/{klass}/members`
+
+```json
+{ "nos": ["20230110"] }
+```
+- 已确认批次加成员 → **自动退回草稿**并写变更记录；
+- 新成员成绩为 `null`（未录入）；
+- 返回更新后的 `batch` 与 `added`。
+
+#### `DELETE /api/courses/{code}/batches/{klass}/members/{no}`
+- 草稿批次：移出成功并留记录；
+- 已确认批次：403 `CONFIRMED_LOCKED`，数据不变。
+
+#### `GET /api/changes?course=CS101&limit=10`
+变更记录（按时间倒序，只读）。
+
+---
+
+## 5. 学生端
+
+### 5.1 `GET /api/semesters`
+`[ { id, label, year, term, current } ]`
+
+### 5.2 `GET /api/student/grades?semester=2026-1`
+
+```json
+{ "code": "OK", "data": {
+  "semester": { "id": "2026-1", "label": "2026-2027 学年 第一学期", "current": true },
+  "grades": [ { "code": "CS101", "name": "数据结构", "teacher": "王建国", "status": "pending", "score": null } ],
+  "summary": { "total": 6, "published": 4, "pending": 2, "fail": 2, "avg": 54.8,
+               "top3": [ { "code": "GE101", "name": "大学英语（三）", "score": 86 } ] }
+} }
+```
+
+**公布口径（服务端强制）：**
+1. 历史学期：返回库中已公布记录；
+2. 当前学期：先取学生选课表，再对「本系统课程（t_course）且批次班级 = 学生班级」的记录**覆盖**为批次状态——
+   批次 `confirmed` → `published` 且分数取该生成绩；否则 `pending` 且 `score = null`。
+3. 任何 `pending` 行 **不得** 返回分数（防止草稿泄漏）。
+
+---
+
+## 6. 服务端承担的业务规则
+
+| 规则 | 落点 |
+|---|---|
+| 留空≠0 | `score` 允许为 NULL；统计时 NULL 计 missing，0 计 fail（<60）且计入不及格 |
+| 未录入不并入不及格 | `Batch.missing` 与 `Batch.fail` 分开计算 |
+| 草稿不公布 | 学生端只返回 `confirmed` 批次的分数；其余 `score = null` |
+| 全班合法才可确认 | `confirm` 前置校验，逐条返回 `offenders` |
+| 保存≠公布 | `PUT grades` 只改草稿与版本，不改 `status` |
+| 已确认只读 | `PUT grades` / `DELETE member` 对 `confirmed` 返回 403 |
+| 审批留痕 | `t_change` 只插入，不提供更新/删除接口 |
+| 账号与角色 | `t_user` 单表；角色取自库，登录名只作为 key |
+| 删除班级不级联 | 学生 `class_id` 置空、批次保留、成绩保留 |
+
+---
+
+## 7. 与前端原型状态的对应
+
+| 原型状态 | 真实接口如何产生 |
+|---|---|
+| 登录 · 提交中 / 凭据错 / 停用 / 请求失败 | `/auth/login` 的 200 / 401 / 401 / 500 |
+| 加载中 / 加载失败 | 前端请求 pending / 网络或 5xx 错误（原型可用 `?state=` 强制复现） |
+| 学号重复 / 课程代码重复 | 409 `STUDENT_NO_EXISTS` / `COURSE_CODE_EXISTS` |
+| 非法值逐条点名 | 400 `INVALID_SCORE` + `data.offenders` |
+| 最终确认被拒 | 400 `INCOMPLETE` + `data.offenders` |
+| 并发冲突 | 409 `VERSION_CONFLICT` + `data.serverVersion` |
+| 已确认只读 / 移出被拒 | 403 `CONFIRMED_LOCKED` |
+| 未公布 | 学生端 `status = pending`，`score = null` |
+| 统一拒绝 | 403 `FORBIDDEN` / 404 `NOT_FOUND`（中性文案） |
+
+---
+
+## 8. 版本记录
+
+| 版本 | 日期 | 变更 |
+|---|---|---|
+| v1.0 | 2026-11-16 | 首版：登录、班级、课程、批次成绩、学生成绩全量接口 |

@@ -1,0 +1,176 @@
+# 学绩台（完整系统：Spring Boot 2.7 + MyBatis-Plus + 六页界面）
+
+后端 + 前端界面已经打在一起：**启动后打开 `http://localhost:8090` 就是完整系统**，六个页面用的是真实接口和真实数据库，不再是 MOCK 数据。
+
+接口：登录鉴权、教师首页概览、班级与学生、课程与批次、成绩录入/保存/确认/只读、成员增删、变更记录、学生成绩。
+
+- 接口契约（唯一事实源）：[docs/api-contract.md](docs/api-contract.md)
+- 技术栈：Java 8 · Spring Boot 2.7.18 · MyBatis-Plus 3.5.3 · H2（MySQL 兼容模式，免安装）
+- 真实 MySQL：`db/mysql/01-schema.sql` + `02-seed.sql`，切换见下文
+
+> 为什么不是 Spring Boot 3：SB3 要求 JDK 17+，本机只有 JDK 8。除 `javax→jakarta` 外，代码与 SB3 写法一致，换 JDK 17 后改父版本即可。
+
+## 0. 打开哪个地址
+
+| 地址 | 是什么 | 给谁用 |
+|---|---|---|
+| **<http://localhost:8090>** | **六页可视化界面**（真实数据）：登录 → 教师首页 / 班级与学生 / 我的课程 / 课程工作台 / 我的成绩 | 演示、验收 |
+| <http://localhost:8090/console.html> | 接口调试台：点按钮登录、点接口看 JSON | 联调、排查 |
+| <http://localhost:8090/h2-console> | 数据库控制台（JDBC URL 见下） | 看表、改数据 |
+| <http://localhost:8090/api/health> | 探活 | 脚本 |
+
+常见误操作：
+
+| 你看到的 | 原因 | 正确做法 |
+|---|---|---|
+| 满屏 XML（`<project ...>`） | 你把 **`pom.xml`** 拖进了浏览器，它是 Maven 配置 | 不用打开它。启动用 `启动系统.cmd` |
+| H2 控制台报 `<数据库> not found` | 用了默认的 `jdbc:h2:~/test`，那是用户目录下一个不存在的库 | JDBC URL 改成 **`jdbc:h2:file:./data/xuejitai`**，用户 `sa`，密码留空 |
+| 在文件夹里找 `http://localhost:8090` | **它是网页地址，不是文件**，文件夹里没有也不会有 | 先启动服务（桌面双击 **`学绩台系统-双击启动.cmd`**），再在**浏览器地址栏**输入该地址。一键脚本会自动启动并打开浏览器 |
+
+> 提示：不要用浏览器打开 `src/`、`pom.xml`、`*.java` 这些源文件——想看代码请用 IDEA / Eclipse / VS Code 打开整个文件夹。
+
+## 1. 启动
+
+**双击 `启动系统.cmd`** —— 用包内自带的 JRE 启动，自动打开浏览器（已启动时只开浏览器）。
+
+> 交付包形态：`app.jar`（前后端一体）+ `jre\`（内置 Temurin JRE 8）+ `data\`（首次运行自动生成）。
+> 目标机器**不需要安装 Java、不需要联网、不需要数据库**。
+
+开发者要自己改代码重新打包，才需要 Maven + JDK：
+
+```bash
+mvn.cmd package -DskipTests
+java -Dfile.encoding=UTF-8 -jar target/xuejitai-backend-1.0.0.jar
+```
+
+- **可视化界面**：<http://localhost:8090> —— 六个页面 + 真实接口（前端产物已打进 jar）
+- **接口调试台**：<http://localhost:8090/console.html>
+- 服务：<http://localhost:8090/api/health>
+- H2 控制台：<http://localhost:8090/h2-console>，**JDBC URL 必须改成** `jdbc:h2:file:./data/xuejitai`（默认的 `~/test` 会报 `Test not found`），用户 `sa`，口令空
+- 数据落在 `data/` 目录，**删掉 `data/` 再启动就回到初始种子**
+
+首次启动会自动建表并写入种子数据（`schema-h2.sql` + `data-h2.sql`，幂等，重启不重复插入）。
+
+## 2. 账号
+
+| 身份 | 登录名 | 口令 | 说明 |
+|---|---|---|---|
+| 教师 | `T0012` | `123456` | 四门课程、8 个批次 |
+| 学生 | `20230101` | `123456` | 李明，计算机2101 |
+| 停用学生 | `20230110` | `123456` | 郑楠：账号停用 + 无班级归属 |
+
+学号即登录名；在班级页新增学生时账号会同步创建（初始口令 `123456`）。
+
+> 根路径 `/` 是接口调试台（`src/main/resources/static/index.html`），可以直接点按钮登录并查看各接口的真实返回。
+
+## 3. 接口一览（全部 `/api` 前缀）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/auth/login` | 登录，返回 token（`X-Simulate-Failure: 1` 可演示 500） |
+| POST | `/auth/logout` | 退出（token 无状态） |
+| GET | `/auth/me` | 当前身份 |
+| GET | `/health` | 探活（无需 token） |
+| GET | `/teacher/bootstrap` | 一次性取全量（班级+名单、课程+批次+成绩、变更、无归属）**联调用** |
+| GET | `/teacher/overview` | 首页 KPI + 批次树 + 待办 + 变更 |
+| GET/POST | `/classes` | 班级列表 / 新建 |
+| GET | `/classes/{name}/students` | 名单 |
+| PATCH/DELETE | `/classes/{name}` | 重命名 / 删除（只删关系） |
+| POST | `/classes/{name}/students` | 添加学生（学号重复 409） |
+| PATCH | `/students/{no}` | 改姓名 |
+| POST | `/students/{no}/transfer` | 转班 |
+| GET | `/students/unassigned` | 无班级归属名单 |
+| GET/POST | `/courses` | 课程列表 / 新建（代码重复 409） |
+| GET | `/courses/{code}` `/stats` | 课程详情 / 课程级统计 |
+| GET | `/courses/{code}/batches/{klass}` | 批次详情（成绩、成员、变更） |
+| PUT | `.../grades` | 阶段性保存（版本冲突 409、非法值 400） |
+| POST | `.../confirm` | 最终确认（缺项 400 逐条点名） |
+| POST | `.../members` | 加入成员（已确认批次自动退回草稿） |
+| DELETE | `.../members/{no}` | 移出成员（已确认 403） |
+| GET | `/semesters` · `/student/grades?semester=` | 学生学期与成绩 |
+
+请求/响应细节、错误码、字段含义见 [docs/api-contract.md](docs/api-contract.md)。
+
+## 4. 业务红线落在哪
+
+| 规则 | 实现位置 |
+|---|---|
+| 留空 ≠ 0；未录入不计不及格 | `common/ScoreUtil` + `common/Stats` |
+| 只有已确认批次学生才可见 | `service/StudentGradeService`（pending 行强制 `score = null`） |
+| 全班合法才可确认 | `service/BatchService#confirm`（返回 `offenders`） |
+| 保存 ≠ 公布 | `BatchService#saveGrades` 只改草稿与版本号 |
+| 已确认只读 | `BatchService` 对 `confirmed` 返回 403 `CONFIRMED_LOCKED` |
+| 已确认批次加成员退回草稿 | `BatchService#addMembers` |
+| 并发冲突 | `BatchService#checkVersion`（409 + 双版本号） |
+| 审批留痕 | `service/ChangeService`（只有 insert，没有改/删接口） |
+| 删除班级不级联 | `service/ClassService#delete`（学生置空、批次保留） |
+
+## 5. 自测
+
+```bash
+python tools/api-smoke-test.py
+```
+
+按契约逐条断言：登录四种结果、越权 401/403、KPI 与种子一致、班级 CRUD 与重复拒绝、成绩非法值、版本冲突、缺项确认、只读、加成员退回草稿、学生端公布口径、历史学期。当前 **59 项全部通过**。
+
+> 脚本会改数据；跑完删 `data/` 重启即可复位。
+
+## 6. 切到真实 MySQL 5.7
+
+1. DBeaver / Navicat 里依次执行 `db/mysql/01-schema.sql`、`db/mysql/02-seed.sql`
+2. 改 `src/main/resources/application-mysql.yml` 里的连接信息
+3. 启动加参数：`java -jar target/xuejitai-backend-1.0.0.jar --spring.profiles.active=mysql`
+
+MySQL 档里已把 `spring.sql.init.mode` 设为 `never`，避免应用反复执行 DDL。
+
+## 7. 目录
+
+```
+xuejitai-backend/
+├─ docs/api-contract.md        接口契约（先改这里再改代码）
+├─ db/mysql/                   01-schema.sql、02-seed.sql（MySQL 5.7）
+├─ tools/gen-seed.py           生成 H2/MySQL 两份种子（同一数据源）
+├─ tools/api-smoke-test.py     接口自测
+├─ src/main/resources/static/index.html      根路径：六页可视化界面（前端构建产物）
+├─ src/main/resources/static/assets/         界面用到的 JS/CSS
+├─ src/main/resources/static/console.html    接口调试台
+├─ 启动系统.cmd                一键启动（双击）
+└─ src/main/java/com/xuejitai/
+   ├─ controller/              只做收发（Auth/Teacher/Class/Course/Student）
+   ├─ service/                 判定与业务规则
+   ├─ mapper/                  MyBatis-Plus BaseMapper
+   ├─ entity/                  表结构映射
+   ├─ common/                  统一响应、异常、统计口径、角色守卫
+   └─ config/                  token、拦截器、CORS
+```
+
+## 8. 前端怎么接进来的（联调已完成）
+
+前端工程：`桌面\x组-登录验证功能开发(2)\x组-登录验证功能开发`。改造只发生在数据层，六个页面组件**一行渲染代码都没改**：
+
+| 文件 | 作用 |
+|---|---|
+| `src/services/http.js` | fetch 封装，把后端的 `{code,message,data}` 归一化成与 MOCK 相同的 `{status,code,message,data}` |
+| `src/services/remote.js` | 取数映射（bootstrap / 学期成绩）+ 11 个写接口封装 |
+| `src/services/boot.js` | 启动时探测同源 `/api/health`：可达 → API 模式；不可达 → MOCK 模式 |
+| `src/services/store.js` | 新增 `store.mode`，页面仍只读 `store.data` |
+
+因此**同一个构建产物两种跑法**：
+
+- 由后端托管（`http://localhost:8090`）→ 真实数据，右下角显示「真实后端 · localhost:8090」，状态切换器隐藏；
+- `npm.cmd run dev` 或双击单文件 HTML → 自动退回 MOCK，60 个原型状态一切照旧。
+
+写操作的落库方式：页面先做本地变更（即时反馈），随后调用接口；被拒绝则弹出服务端原因并重新拉取，避免"界面成功、库里没变"。
+**确认公布前会先把未保存的成绩存草稿**——后端按库里的数据校验，不按界面。
+
+### 改了前端怎么更新到后端
+
+```bash
+cd 桌面\x组-登录验证功能开发(2)\x组-登录验证功能开发
+npm.cmd run build
+xcopy /E /Y dist\* 桌面\xuejitai-backend\src\main\resources\static\
+# 然后重新打包后端
+mvn.cmd clean package -DskipTests
+```
+
+# The-First-Group

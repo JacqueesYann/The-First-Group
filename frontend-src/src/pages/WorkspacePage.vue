@@ -1,0 +1,826 @@
+<script setup>
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import Icon from '../components/Icon.vue'
+import AppShell from '../components/AppShell.vue'
+import { api } from '../services/api.js'
+import { go, route } from '../services/router.js'
+import { changes, findBatch, findClass, findCourse, notify, pushChange, store } from '../services/store.js'
+import { PASS_LINE, batchStats } from '../data/mock.js'
+import {
+  addMembers as addMembersApi, confirmBatch, push, removeMember as removeMemberApi, saveGrades,
+} from '../services/remote.js'
+
+const props = defineProps({ state: { type: Object, default: null } })
+
+const TONES = ['blue', 'lavender', 'mint', 'peach', 'sky', 'rose']
+const variant = computed(() => props.state?.preset?.variant || 'default')
+
+const courseCode = ref('CS101')
+const klass = ref('计算机2101')
+const loading = ref(false)
+const error = ref('')
+const dirty = ref(false)
+const memberQuery = ref('')
+const expanded = ref(false)
+const banner = ref(null)
+const sessionExpired = ref(false)
+const conflict = ref(null)
+const showStats = ref(false)
+
+const confirmDialog = reactive({ open: false, mode: 'confirm', items: [] })
+const memberDialog = reactive({ open: false, selected: [], klass: '' })
+
+const course = computed(() => findCourse(courseCode.value))
+const batch = computed(() => findBatch(courseCode.value, klass.value))
+const rows = computed(() => batch.value?.grades || [])
+const stats = computed(() => (batch.value ? batchStats(batch.value) : { total: 0, entered: 0, missing: 0, fail: 0, invalid: 0, pct: 0 }))
+const readonly = computed(() => batch.value?.status === 'confirmed' || sessionExpired.value)
+
+const courseMembers = computed(() => course.value?.batches.reduce((sum, b) => sum + b.grades.length, 0) || 0)
+const unassigned = computed(() => store.data.unassigned || [])
+
+const filteredMembers = computed(() => {
+  const q = memberQuery.value.trim().toLowerCase()
+  if (!q) return rows.value
+  return rows.value.filter((r) => `${r.no} ${r.name}`.toLowerCase().includes(q))
+})
+const shownMembers = computed(() => (expanded.value ? filteredMembers.value : filteredMembers.value.slice(0, 5)))
+
+/* ---------------- 分数判定（唯一口径） ---------------- */
+
+function kindOf(raw) {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return 'missing'
+  const text = String(raw).trim()
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return 'invalid'
+  const value = Number(text)
+  if (!Number.isInteger(value) || value < 0 || value > 100) return 'invalid'
+  return value < PASS_LINE ? 'fail' : 'pass'
+}
+
+function judge(kind) {
+  if (kind === 'missing') return { cls: 'missing-chip', label: '未录入' }
+  if (kind === 'invalid') return { cls: 'pill pill-fail no-dot', label: '非法值' }
+  if (kind === 'fail') return { cls: 'pill pill-fail', label: '不及格' }
+  return { cls: 'pill pill-ok', label: '及格' }
+}
+
+function remark(row, kind) {
+  if (kind === 'missing') return '留空即未录入，统计不计入 0 分'
+  if (kind === 'invalid') return '请输入 0–100 的整数'
+  if (Number(row.score) === 0) return '0 是合法分数，不是「未录入」'
+  return ''
+}
+
+const zeroCount = computed(() => rows.value.filter((r) => Number(r.score) === 0).length)
+
+/* ---------------- 状态预设 ---------------- */
+
+watch(() => props.state, () => apply(), { immediate: true })
+watch(() => route.query.course, () => {
+  if (props.state) return
+  if (route.query.course) courseCode.value = route.query.course
+  klass.value = findCourse(courseCode.value).batches[0]?.klass || ''
+})
+
+function resetFlags() {
+  error.value = ''
+  loading.value = false
+  dirty.value = false
+  memberQuery.value = ''
+  expanded.value = false
+  banner.value = null
+  sessionExpired.value = false
+  conflict.value = null
+  showStats.value = false
+  confirmDialog.open = false
+  memberDialog.open = false
+}
+
+function apply() {
+  resetFlags()
+  const p = props.state?.preset || {}
+  const v = p.variant || 'default'
+
+  courseCode.value = p.course || route.query.course || 'CS101'
+  const target = findCourse(courseCode.value)
+  klass.value = p.klass || target.batches[0]?.klass || ''
+
+  if (v === 'expired') {
+    sessionExpired.value = true
+    banner.value = { tone: 'danger', text: '登录状态已在页面运行中失效：成绩区变为只读，保存与最终确认都被拒绝。目标路径已保留，重新登录后会回到本页。' }
+    return
+  }
+  if (v === 'unassigned') {
+    if (!unassigned.value.some((s) => s.no === '20230110')) {
+      unassigned.value.push({ no: '20230110', name: '郑楠', klass: null, formerKlass: '计算机2101' })
+    }
+    banner.value = { tone: 'warn', text: '课程成员里有 <b>1 名无班级归属成员（郑楠）</b>：不进入任何班级批次名单，也不参与该批次的人数、未录入与不及格统计。' }
+    return
+  }
+  if (v === 'loading') { loading.value = true; return }
+  if (v === 'error') {
+    loading.value = true
+    api.load('成绩区', 'error').catch((e) => { error.value = e.message }).finally(() => { loading.value = false })
+    return
+  }
+  if (v === 'nomembers') {
+    if (!store.data.courses.some((c) => c.code === 'CS105')) {
+      store.data.courses.push({
+        code: 'CS105',
+        name: '人工智能导论',
+        tone: 'sky',
+        teacher: '王建国',
+        batches: [{ klass: '数据科学2202', status: 'empty', version: 0, savedAt: null, grades: [] }],
+      })
+    }
+    courseCode.value = 'CS105'
+    klass.value = '数据科学2202'
+    banner.value = { tone: 'info', text: '该课程没有任何成员：成员区与成绩区都是空态，不伪造学生行，也不把空集合算成“未录入”。' }
+    return
+  }
+  if (v === 'searchnone') { memberQuery.value = '赵老师'; return }
+  if (v === 'noroster') {
+    klass.value = target.batches.find((b) => !b.grades.length)?.klass || klass.value
+    banner.value = { tone: 'warn', text: '当前批次没有可录学生：表格为空态，不伪造学生行，也不会把“暂无学生”算成未录入或 0 分。' }
+    return
+  }
+  if (v === 'invalid') {
+    const list = batch.value?.grades || []
+    if (list[0]) list[0].score = '101'
+    if (list[1]) list[1].score = '-5'
+    if (list[2]) list[2].score = '88.5'
+    banner.value = { tone: 'danger', text: '当前批次存在非法值（101、-5、88.5 等）：行内高亮并逐条点名，保存与最终确认都会被阻止。' }
+    return
+  }
+  if (v === 'allentered') {
+    const list = batch.value?.grades || []
+    list.forEach((row, i) => { if (kindOf(row.score) === 'missing') row.score = 72 + (i % 5) * 3 })
+    banner.value = { tone: 'ok', text: '全部学生都已录入合法成绩：未录入为 0，合法 0 分仍保留为分数，可以进入最终确认。' }
+    return
+  }
+  if (v === 'confirmdenied') {
+    const list = batch.value?.grades || []
+    const emptyRow = list.find((r) => kindOf(r.score) === 'missing')
+    if (emptyRow) emptyRow.score = null
+    nextTick(() => openConfirm())
+    return
+  }
+  if (v === 'otherbatch') {
+    const other = target.batches.find((b) => b.klass !== klass.value)
+    if (other) klass.value = other.klass
+    banner.value = { tone: 'info', text: '每个「课程 × 班级」批次独立保存与确认：修改一个批次不会改写其他批次的成绩、状态或统计。' }
+    return
+  }
+  if (v === 'readonly') {
+    const confirmed = target.batches.find((b) => b.status === 'confirmed')
+    if (confirmed) {
+      klass.value = confirmed.klass
+    } else {
+      courseCode.value = 'CS102'
+      klass.value = '计算机2102'
+    }
+    banner.value = { tone: 'ok', text: '该批次已最终确认并公布：成绩只读，学生端可以看到了；如需修改必须走退回草稿的变更流程并留下记录。' }
+    return
+  }
+  if (v === 'conflict') {
+    conflict.value = { serverVersion: (batch.value?.version || 7) + 1, localVersion: batch.value?.version || 7 }
+    banner.value = { tone: 'warn', text: '保存时检测到版本冲突：服务器上的批次版本比你打开时更新。系统拒绝覆盖，你的本地输入仍保留在页面上。' }
+    return
+  }
+  if (v === 'stats') { showStats.value = true; return }
+  if (v === 'changes') { return }
+  if (v === 'addmember') {
+    const confirmed = target.batches.find((b) => b.status === 'confirmed')
+    if (confirmed) klass.value = confirmed.klass
+    const current = batch.value
+    if (current?.status === 'confirmed' && !current.grades.some((r) => r.no === '20230110')) {
+      const before = current.status
+      current.grades.push({ no: '20230110', name: '郑楠', score: null, addedAt: '2026-09-28 15:52' })
+      current.status = 'draft'
+      pushChange({
+        target: `${courseCode.value} × ${klass.value}`,
+        change: `批次状态 ${before} → 草稿`,
+        from: '已确认',
+        to: '草稿',
+        reason: '已确认批次加入成员郑楠，自动退回草稿；该学生成绩暂不可见',
+        tone: 'amber',
+        kind: 'batch',
+      })
+      banner.value = { tone: 'warn', text: '已确认批次加入成员 <b>郑楠（20230110）</b> 后自动退回草稿：批次需要重新确认，该学生的成绩在确认前学生端不可见，变更只增不改。' }
+    }
+    return
+  }
+  if (v === 'removedenied') {
+    const confirmed = target.batches.find((b) => b.status === 'confirmed')
+    if (confirmed) {
+      klass.value = confirmed.klass
+    } else {
+      courseCode.value = 'CS104'
+      klass.value = '软件工程2201'
+    }
+    banner.value = { tone: 'danger', text: '已确认批次受保护：成员不能被移出。请先走退回草稿的变更流程，或联系管理员；本次操作已拒绝，数据没有任何变化。' }
+  }
+}
+
+/* ---------------- 交互 ---------------- */
+
+function switchBatch(name) {
+  klass.value = name
+  memberQuery.value = ''
+  expanded.value = false
+  dirty.value = false
+  banner.value = null
+  if (batch.value?.status !== 'confirmed') conflict.value = null
+}
+
+function onScore(row, event) {
+  if (readonly.value) return
+  row.score = event.target.value
+  dirty.value = true
+}
+
+function applyServerBatch(view) {
+  if (!view || !batch.value) return
+  if (typeof view.version === 'number') batch.value.version = view.version
+  if (view.status) batch.value.status = view.status
+  if (view.savedAt !== undefined) batch.value.savedAt = view.savedAt
+  if (view.confirmedAt !== undefined) batch.value.confirmedAt = view.confirmedAt
+}
+
+function saveDraft() {
+  if (readonly.value) {
+    notify(sessionExpired.value ? '登录状态已失效，无法保存' : '该批次已确认，成绩只读', 'error')
+    return
+  }
+  if (conflict.value) {
+    notify(`保存被拒：服务器版本 v${conflict.value.serverVersion} 高于本地 v${conflict.value.localVersion}，请刷新后再改`, 'error')
+    return
+  }
+  const bad = rows.value.filter((r) => kindOf(r.score) === 'invalid')
+  if (bad.length) {
+    banner.value = { tone: 'danger', text: `有 <b>${bad.length}</b> 处非法值：${bad.map((r) => `${r.name}（${r.score}）`).join('、')}。请修正后再阶段性保存。` }
+    notify(`有 ${bad.length} 处非法值，请修正后再保存`, 'error')
+    return
+  }
+  const sendingVersion = batch.value.version
+  batch.value.version += 1
+  const now = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  batch.value.savedAt = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+  dirty.value = false
+  notify(`已阶段性保存 · 批次版本 v${batch.value.version}；空项仍为未录入，学生看不到草稿`, 'ok')
+  push(
+    () => saveGrades(courseCode.value, klass.value, sendingVersion, rows.value),
+    { onOk: (res) => applyServerBatch(res.data?.batch) },
+  )
+}
+
+function openConfirm() {
+  if (readonly.value) {
+    notify(sessionExpired.value ? '登录状态已失效，无法确认' : '该批次已确认', 'error')
+    return
+  }
+  const bad = rows.value
+    .map((r) => ({ name: r.name, no: r.no, kind: kindOf(r.score) }))
+    .filter((x) => x.kind === 'missing' || x.kind === 'invalid')
+  confirmDialog.items = bad
+  confirmDialog.mode = bad.length ? 'reject' : 'confirm'
+  confirmDialog.open = true
+}
+
+function focusFirstBlocking() {
+  const first = confirmDialog.items[0]
+  confirmDialog.open = false
+  if (!first) return
+  nextTick(() => {
+    const input = document.querySelector(`tr[data-no="${first.no}"] .score-input`)
+    if (input) {
+      input.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      input.focus()
+    }
+  })
+}
+
+async function doConfirm() {
+  confirmDialog.open = false
+
+  // 真实后端按「库里的成绩」校验是否可确认，界面上的未保存修改必须先进库。
+  // 原型（MOCK）本来就是内存态，跳过这一步。
+  if (store.mode === 'api' && dirty.value) {
+    const res = await saveGrades(courseCode.value, klass.value, batch.value.version, rows.value)
+    if (res.status >= 400) {
+      notify(res.message || '保存未通过，无法继续确认', 'error')
+      await hydrate()
+      return
+    }
+    applyServerBatch(res.data?.batch)
+    dirty.value = false
+  }
+
+  const sendingVersion = batch.value.version
+  batch.value.status = 'confirmed'
+  const now = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  batch.value.confirmedAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+  dirty.value = false
+  pushChange({
+    target: `${courseCode.value} × ${klass.value}`,
+    change: '批次状态 草稿 → 已确认',
+    from: '草稿',
+    to: '已确认',
+    reason: '全班成绩均合法，最终确认并公布',
+    tone: 'mint',
+    kind: 'batch',
+  })
+  banner.value = { tone: 'ok', text: '已最终确认并公布：当前批次切换为只读，学生端「我的成绩」可以看到该课程的成绩。' }
+  notify('已最终确认：该批次转为只读，学生端可见', 'ok')
+  push(
+    () => confirmBatch(courseCode.value, klass.value, sendingVersion),
+    { onOk: (res) => applyServerBatch(res.data?.batch) },
+  )
+}
+
+function conflictReload() {
+  conflict.value = null
+  banner.value = { tone: 'info', text: '已拉取服务器最新版本：本地未保存的修改被丢弃，批次回到最新状态。' }
+  dirty.value = false
+  notify('已刷新为服务器最新版本', 'ok')
+}
+
+function openMembers(mode) {
+  if (readonly.value) {
+    notify('批次只读（已确认或会话失效），不能调整成员', 'error')
+    return
+  }
+  memberDialog.open = true
+  memberDialog.klass = klass.value
+  memberDialog.mode = mode
+  memberDialog.selected = []
+}
+
+const candidates = computed(() => {
+  const roster = findClass(memberDialog.klass)?.students || []
+  const inBatch = new Set(rows.value.map((r) => r.no))
+  return roster.filter((s) => !inBatch.has(s.no))
+})
+
+function toggleCandidate(no) {
+  const index = memberDialog.selected.indexOf(no)
+  if (index >= 0) memberDialog.selected.splice(index, 1)
+  else memberDialog.selected.push(no)
+}
+
+function addMembers() {
+  const target = findBatch(courseCode.value, klass.value)
+  const roster = findClass(memberDialog.klass)?.students || []
+  const list = memberDialog.selected.length
+    ? roster.filter((s) => memberDialog.selected.includes(s.no))
+    : roster
+  if (!list.length) {
+    notify('没有可加入的学生：所选班级的学生都已在批次中', 'error')
+    return
+  }
+  const before = target.status
+  list.forEach((s) => target.grades.push({ no: s.no, name: s.name, score: null }))
+  if (before === 'confirmed') {
+    target.status = 'draft'
+    pushChange({
+      target: `${courseCode.value} × ${klass.value}`,
+      change: '批次状态 已确认 → 草稿',
+      from: '已确认',
+      to: '草稿',
+      reason: `加入成员 ${list.map((s) => s.name).join('、')}，已确认批次自动退回草稿`,
+      tone: 'amber',
+      kind: 'batch',
+    })
+  } else {
+    pushChange({
+      target: `${courseCode.value} × ${klass.value}`,
+      change: `加入成员 ${list.map((s) => s.name).join('、')}`,
+      from: '—',
+      to: `${target.grades.length} 人`,
+      reason: '按班加入课程成员',
+      tone: 'sky',
+      kind: 'batch',
+    })
+  }
+  banner.value = before === 'confirmed'
+    ? { tone: 'warn', text: `已加入 ${list.length} 名成员。因为批次原为已确认，现已<b>退回草稿</b>，需要重新确认；新成员成绩在确认前学生端不可见。` }
+    : { tone: 'ok', text: `已加入 ${list.length} 名成员，未录入人数随之增加（新成员默认留空，留空即未录入）。` }
+  notify(`已加入 ${list.length} 名成员`, 'ok')
+  memberDialog.open = false
+  push(() => addMembersApi(courseCode.value, klass.value, list.map((s) => s.no)))
+}
+
+function removeMember(row) {
+  if (readonly.value) {
+    banner.value = { tone: 'danger', text: `已确认批次不能移出成员：${row.name}（${row.no}）仍在本批次中，数据没有任何变化。` }
+    notify('已确认批次不能移出成员', 'error')
+    return
+  }
+  const target = batch.value
+  const index = target.grades.findIndex((r) => r.no === row.no)
+  if (index < 0) return
+  target.grades.splice(index, 1)
+  pushChange({
+    target: `${row.no} ${row.name}`,
+    change: '移出课程成员',
+    from: '在批次中',
+    to: '已移出',
+    reason: '教师手动移出（草稿批次）',
+    tone: 'rose',
+    kind: 'batch',
+  })
+  notify(`已移出 ${row.name}（${row.no}）`, 'ok')
+  push(() => removeMemberApi(courseCode.value, klass.value, row.no))
+}
+
+function retry() {
+  error.value = ''
+  loading.value = true
+  api.load('成绩区', 'ok').finally(() => { loading.value = false })
+  notify('已重新拉取成绩区', 'ok')
+}
+
+function scrollTo(id) {
+  nextTick(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+}
+
+onMounted(() => {
+  if (route.query.focus) scrollTo(route.query.focus)
+  window.addEventListener('keydown', onEsc)
+})
+onUnmounted(() => window.removeEventListener('keydown', onEsc))
+
+function onEsc(event) {
+  if (event.key !== 'Escape') return
+  confirmDialog.open = false
+  memberDialog.open = false
+}
+
+const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: { cls: 'pill-draft', label: '草稿' }, empty: { cls: 'pill-muted', label: '暂无学生' } }
+</script>
+
+<template>
+  <AppShell role="teacher" nav="workspace" :course="courseCode">
+    <div class="crumbs">
+      <button class="link-btn" type="button" @click="go('courses')">我的课程</button>
+      <Icon name="chevronRight" :size="14" />
+      <span>{{ course.code }} · {{ course.name }}</span>
+      <Icon name="chevronRight" :size="14" />
+      <span>成绩录入</span>
+    </div>
+
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">{{ course.code }} · {{ course.name }}</h1>
+        <p class="page-sub">任课教师 {{ course.teacher }} · {{ course.batches.length }} 个班级 · 课程成员 {{ courseMembers }} 人</p>
+      </div>
+      <div class="head-actions">
+        <button class="btn btn-ghost" type="button" @click="go('courses')"><Icon name="arrowLeft" :size="16" />返回课程列表</button>
+        <button class="btn btn-ghost" type="button" @click="scrollTo('changes')"><Icon name="history" :size="16" />变更记录</button>
+      </div>
+    </div>
+
+    <div class="seg ws-tabs">
+      <button
+        v-for="b in course.batches"
+        :key="b.klass"
+        type="button"
+        :class="{ active: klass === b.klass }"
+        @click="switchBatch(b.klass)"
+      >
+        <span class="seg-dot" :style="{ background: klass === b.klass ? '#fff' : (b.status === 'confirmed' ? 'var(--mint)' : b.status === 'empty' ? 'var(--faint)' : 'var(--amber)') }" />{{ b.klass }}
+      </button>
+      <span v-if="!course.batches.length" class="muted">该课程尚未加入班级</span>
+    </div>
+
+    <!-- 会话失效 -->
+    <div v-if="sessionExpired" class="conflict-card">
+      <Icon name="lock" :size="18" />
+      <div>
+        <b>登录状态已失效（S02）：</b>成绩区与成员操作都已锁为只读。登录后会自动回到「{{ course.code }} × {{ klass }}」这个目标路径。
+      </div>
+      <span class="push" />
+      <button class="btn btn-primary btn-sm" type="button" @click="go('login', { state: 'S02-登录已过期-被拦截进入', from: 'workspace' })">重新登录</button>
+    </div>
+
+    <!-- 版本冲突 -->
+    <div v-if="conflict" class="conflict-card">
+      <Icon name="alert" :size="18" />
+      <div>
+        <b>版本冲突：</b>服务器批次版本 v{{ conflict.serverVersion }}，你打开的是 v{{ conflict.localVersion }}。保存被拒绝，避免覆盖他人的修改；本地输入仍保留在表格里。
+      </div>
+      <span class="push" />
+      <button class="btn btn-ghost btn-sm" type="button" @click="conflictReload">刷新为最新版本</button>
+    </div>
+
+    <!-- 状态横幅 -->
+    <div v-if="banner" class="notice block" :class="banner.tone" style="margin-bottom: 20px">
+      <Icon :name="banner.tone === 'danger' || banner.tone === 'warn' ? 'alert' : banner.tone === 'ok' ? 'checkCircle' : 'info'" :size="16" />
+      <span class="notice-body" v-html="banner.text" />
+    </div>
+
+    <div class="kpi-row cols-4">
+      <div class="card kpi">
+        <span class="kpi-icon tone-primary"><Icon name="users" :size="20" /></span>
+        <div><div class="kpi-label">学生总人数</div><div class="kpi-value">{{ stats.total }}</div></div>
+      </div>
+      <div class="card kpi">
+        <span class="kpi-icon tone-amber"><Icon name="edit" :size="20" /></span>
+        <div><div class="kpi-label">未录入人数</div><div class="kpi-value">{{ stats.missing }}</div><div class="kpi-note">不并入不及格</div></div>
+      </div>
+      <div class="card kpi">
+        <span class="kpi-icon tone-rose"><Icon name="alert" :size="20" /></span>
+        <div><div class="kpi-label">不及格人数</div><div class="kpi-value">{{ stats.fail }}</div><div class="kpi-note">不含未录入</div></div>
+      </div>
+      <div class="card kpi">
+        <span class="kpi-icon tone-peach"><Icon name="file" :size="20" /></span>
+        <div>
+          <div class="kpi-label">批次状态</div>
+          <div class="kpi-value">{{ BATCH_PILL[batch?.status || 'draft'].label }}</div>
+          <div class="kpi-note">版本 v{{ batch?.version ?? 0 }}<template v-if="stats.invalid"> · {{ stats.invalid }} 处非法</template></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 成绩区 -->
+    <section id="grades" class="card panel stack">
+      <div class="panel-head">
+        <h2 class="panel-title">成绩录入 · {{ klass || '未选择班级' }}</h2>
+        <span class="pill" :class="BATCH_PILL[batch?.status || 'draft'].cls">{{ BATCH_PILL[batch?.status || 'draft'].label }}</span>
+        <span class="panel-hint">上次保存 {{ batch?.savedAt || '尚未保存' }}</span>
+        <span class="spacer" />
+        <span v-if="dirty" class="dirty"><Icon name="info" :size="14" />有未保存的修改</span>
+        <button class="btn btn-ghost btn-sm" type="button" :disabled="readonly || loading || !!error" @click="saveDraft">
+          <Icon name="save" :size="14" />阶段性保存
+        </button>
+        <button class="btn btn-primary btn-sm" type="button" :disabled="readonly || loading || !!error" @click="openConfirm">
+          <Icon name="checkCircle" :size="14" />最终确认
+        </button>
+      </div>
+
+      <!-- 加载中 -->
+      <div v-if="loading && !error" class="sk-stack">
+        <div class="sk-stack">
+          <span v-for="i in 8" :key="i" class="sk sk-cell" />
+        </div>
+        <p class="loading-note"><span class="spinner" />正在加载成绩…（不会先把空值显示成 0 分）</p>
+      </div>
+
+      <!-- 失败 -->
+      <div v-else-if="error" class="empty-block">
+        <span class="kpi-icon tone-rose"><Icon name="alert" :size="24" /></span>
+        <b>成绩区加载失败</b>
+        <p>{{ error }} 为避免误操作，加载失败时禁止保存与最终确认。</p>
+        <div class="fail-actions"><button class="btn btn-primary btn-sm" type="button" @click="retry"><Icon name="refresh" :size="14" />重试</button></div>
+      </div>
+
+      <!-- 空：无可录学生 -->
+      <div v-else-if="!stats.total" class="empty-block">
+        <span class="kpi-icon tone-sky"><Icon name="users" :size="24" /></span>
+        <b>该班暂无可录学生</b>
+        <p>当前批次还没有成员，所以没有可录入的成绩行。先加入班级成员，或切换到其他班级批次。</p>
+        <div class="fail-actions">
+          <button class="btn btn-primary btn-sm" type="button" @click="openMembers('class')"><Icon name="users" :size="14" />按班加入</button>
+          <button class="btn btn-ghost btn-sm" type="button" @click="go('classes')">去班级与学生</button>
+        </div>
+      </div>
+
+      <template v-else>
+        <table class="table grade-table">
+          <thead><tr><th>学号</th><th>姓名</th><th class="center">分数</th><th>判定</th><th>备注</th></tr></thead>
+          <tbody>
+            <tr v-for="(row, index) in rows" :key="row.no" :data-no="row.no" :class="{ 'row-hl': kindOf(row.score) === 'invalid' }">
+              <td class="num">{{ row.no }}</td>
+              <td>
+                <span class="person">
+                  <span class="avatar sm" :class="TONES[index % TONES.length]">{{ row.name.slice(-1) }}</span>{{ row.name }}
+                </span>
+              </td>
+              <td class="center">
+                <input
+                  class="score-input"
+                  :class="{
+                    'is-missing': kindOf(row.score) === 'missing',
+                    'is-fail': kindOf(row.score) === 'fail',
+                    'is-invalid': kindOf(row.score) === 'invalid',
+                  }"
+                  :value="row.score === null || row.score === undefined ? '' : row.score"
+                  placeholder="未录入"
+                  inputmode="numeric"
+                  :readonly="readonly"
+                  :aria-label="`${row.name} 的分数`"
+                  @input="onScore(row, $event)"
+                >
+              </td>
+              <td><span :class="judge(kindOf(row.score)).cls">{{ judge(kindOf(row.score)).label }}</span></td>
+              <td class="panel-hint">{{ remark(row, kindOf(row.score)) }}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="grade-legend">
+          <span><span class="missing-chip">未录入</span>＝留空，单独计数，不算 0 分</span>
+          <span><b class="solid-zero">0</b>＝合法分数，低于 {{ PASS_LINE }} 分计入不及格</span>
+          <span class="panel-hint">全班均有合法成绩才可最终确认，确认后该班只读；草稿阶段学生看不到任何分数。</span>
+        </div>
+      </template>
+    </section>
+
+    <!-- 课程级统计（S19） -->
+    <section v-if="showStats" class="card panel stack">
+      <div class="panel-head">
+        <h2 class="panel-title bar-mint">课程级统计 · 未录入不并入不及格</h2>
+        <span class="spacer" />
+        <span class="panel-hint">按批次汇总，口径统一</span>
+      </div>
+      <table class="table">
+        <thead><tr><th>班级批次</th><th>人数</th><th>已录入</th><th>未录入</th><th>不及格</th><th>其中 0 分</th><th>状态</th></tr></thead>
+        <tbody>
+          <tr v-for="b in course.batches" :key="b.klass">
+            <td>{{ b.klass }}</td>
+            <td class="num">{{ batchStats(b).total }}</td>
+            <td class="num">{{ batchStats(b).entered }}</td>
+            <td class="num"><b v-if="batchStats(b).missing" class="t-amber">{{ batchStats(b).missing }}</b><template v-else>0</template></td>
+            <td class="num"><b v-if="batchStats(b).fail" class="t-rose">{{ batchStats(b).fail }}</b><template v-else>0</template></td>
+            <td class="num">{{ b.grades.filter((r) => Number(r.score) === 0).length }}</td>
+            <td><span class="pill" :class="BATCH_PILL[b.status].cls">{{ BATCH_PILL[b.status].label }}</span></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="notice">
+        <Icon name="info" :size="16" />
+        <span>课程级「未录入」只统计留空项；0 分是合法成绩，计入不及格而不是未录入。两个口径不会互相抵扣。</span>
+      </div>
+    </section>
+
+    <div class="split stretch">
+      <!-- 成员 -->
+      <section id="members" class="card panel">
+        <div class="panel-head">
+          <h2 class="panel-title bar-sky">课程成员 · {{ klass }}</h2>
+          <span class="panel-hint">{{ rows.length }} 人</span>
+          <span class="spacer" />
+          <label class="input sm member-search">
+            <Icon name="search" :size="14" />
+            <input v-model="memberQuery" placeholder="按学号或姓名搜索">
+          </label>
+          <button class="btn btn-ghost btn-sm" type="button" @click="openMembers('single')"><Icon name="userPlus" :size="14" />单独加入</button>
+          <button class="btn btn-primary btn-sm" type="button" @click="openMembers('class')"><Icon name="users" :size="14" />按班加入</button>
+        </div>
+
+        <table v-if="shownMembers.length" class="table">
+          <thead><tr><th>学号</th><th>姓名</th><th>班级归属（加入时快照）</th><th class="right">操作</th></tr></thead>
+          <tbody>
+            <tr v-for="(row, index) in shownMembers" :key="row.no">
+              <td class="num">{{ row.no }}</td>
+              <td>
+                <span class="person">
+                  <span class="avatar sm" :class="TONES[index % TONES.length]">{{ row.name.slice(-1) }}</span>{{ row.name }}
+                </span>
+              </td>
+              <td><span class="tag">{{ klass }}</span></td>
+              <td class="right">
+                <span class="row-actions">
+                  <button type="button" @click="removeMember(row)"><Icon name="logout" :size="14" />移出</button>
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div v-else class="empty-block tight">
+          <span class="kpi-icon tone-sky"><Icon name="search" :size="22" /></span>
+          <b>{{ memberQuery ? '没有匹配的成员' : '该课程还没有成员' }}</b>
+          <p>{{ memberQuery ? `按「${memberQuery}」没有找到课程成员；清空搜索后回到完整名单，成绩数据不受影响。` : '批次没有任何成员，成绩区也就没有可录学生。先按班加入或单独加入成员。' }}</p>
+          <div class="fail-actions">
+            <button v-if="memberQuery" class="btn btn-ghost btn-sm" type="button" @click="memberQuery = ''">清空搜索</button>
+            <button class="btn btn-primary btn-sm" type="button" @click="openMembers('class')">加入成员</button>
+          </div>
+        </div>
+
+        <!-- 无班级归属成员 -->
+        <template v-if="unassigned.length">
+          <div class="notice warn inline">
+            <Icon name="alert" :size="16" />
+            <span class="notice-body">
+              <b>无班级归属成员 {{ unassigned.length }} 人（不计入按班名单）：</b>
+              <span v-for="s in unassigned" :key="s.no" class="tag" style="margin: 4px 6px 0 0">{{ s.name }} · {{ s.no }}</span>
+              <br>他们没有当前班级归属，因此不会出现在任何班级批次的成绩表与统计里。
+            </span>
+          </div>
+        </template>
+
+        <button v-if="filteredMembers.length > 5" class="link-btn expand" type="button" @click="expanded = !expanded">
+          {{ expanded ? '收起' : `展开全部 ${filteredMembers.length} 人` }} <Icon name="chevronDown" :size="14" />
+        </button>
+      </section>
+
+      <!-- 变更记录 -->
+      <section id="changes" class="card panel">
+        <div class="panel-head">
+          <h2 class="panel-title bar-peach">变更记录</h2>
+          <span class="spacer" />
+          <span class="panel-hint">仅任课教师可见</span>
+        </div>
+        <div v-for="item in changes().slice(0, variant === 'changes' ? 6 : 2)" :key="item.time + item.change" class="list-card" :class="`accent-${item.tone}`">
+          <h4>{{ item.change }}</h4>
+          <div class="sub">{{ item.target }}</div>
+          <div class="meta-row">
+            <span><Icon name="clock" :size="13" />{{ item.time }}</span>
+            <span><Icon name="user" :size="13" />{{ item.who }}</span>
+          </div>
+          <div class="change-diff" style="margin-top: 8px">
+            <span class="from">{{ item.from }}</span>
+            <Icon name="arrowRight" :size="12" />
+            <span class="to" :class="{ bad: String(item.to).includes('草稿') || String(item.to).includes('移出') }">{{ item.to }}</span>
+          </div>
+          <div class="reason">{{ item.reason }}</div>
+        </div>
+        <p class="panel-hint side-foot">记录只增不改，任何角色都不能编辑或删除。共 {{ changes().length }} 条。</p>
+      </section>
+    </div>
+
+    <!-- 最终确认弹窗 -->
+    <div v-if="confirmDialog.open" class="dialog-backdrop" @click.self="confirmDialog.open = false">
+      <section class="dialog-card" role="dialog" aria-modal="true">
+        <button class="dialog-close" type="button" aria-label="关闭" @click="confirmDialog.open = false"><Icon name="x" :size="16" /></button>
+
+        <template v-if="confirmDialog.mode === 'reject'">
+          <h2>无法最终确认</h2>
+          <p class="dialog-sub">{{ course.code }} × {{ klass }}：以下 {{ confirmDialog.items.length }} 名学生需要先修正，批次仍保持草稿。</p>
+          <div class="dialog-list">
+            <b>逐条点名</b>
+            <ul>
+              <li v-for="item in confirmDialog.items" :key="item.no">
+                {{ item.name }}（{{ item.no }}）——{{ item.kind === 'missing' ? '未录入：留空不等于 0 分' : '非法值：请输入 0–100 的整数' }}
+              </li>
+            </ul>
+          </div>
+          <div class="dialog-actions">
+            <button class="btn btn-ghost" type="button" @click="confirmDialog.open = false">返回修改</button>
+            <button class="btn btn-primary" type="button" @click="focusFirstBlocking">去修正（{{ confirmDialog.items[0]?.name }}）</button>
+          </div>
+        </template>
+
+        <template v-else>
+          <h2>最终确认并公布</h2>
+          <p class="dialog-sub">{{ course.code }} × {{ klass }}：确认后该批次转为只读，学生端将看到成绩。</p>
+          <div class="dialog-list">
+            <b>确认前核对</b>
+            <ul>
+              <li>学生 {{ stats.total }} 人，全部为合法成绩（未录入 {{ stats.missing }}）</li>
+              <li>不及格 {{ stats.fail }} 人（含 0 分 {{ zeroCount }} 人）；0 分是合法成绩</li>
+              <li>当前版本 v{{ batch?.version }}，确认后学生端「我的成绩」可见</li>
+            </ul>
+          </div>
+          <div class="dialog-actions">
+            <button class="btn btn-ghost" type="button" @click="confirmDialog.open = false">再检查一遍</button>
+            <button class="btn btn-primary" type="button" @click="doConfirm">确认并公布</button>
+          </div>
+        </template>
+      </section>
+    </div>
+
+    <!-- 加入成员弹窗 -->
+    <div v-if="memberDialog.open" class="dialog-backdrop" @click.self="memberDialog.open = false">
+      <section class="dialog-card" role="dialog" aria-modal="true">
+        <button class="dialog-close" type="button" aria-label="关闭" @click="memberDialog.open = false"><Icon name="x" :size="16" /></button>
+        <h2>加入课程成员</h2>
+        <p class="dialog-sub">加入 {{ course.code }} × {{ klass }}。新成员默认留空（未录入），需要录入后才能确认。</p>
+
+        <div class="dialog-fields">
+          <div class="field">
+            <label for="m-class">来源班级</label>
+            <div class="input">
+              <select id="m-class" v-model="memberDialog.klass" style="border:0;outline:0;background:none;flex:1">
+                <option v-for="c in store.data.classes" :key="c.name" :value="c.name">{{ c.name }}（{{ c.students.length }} 人）</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="candidates.length" class="dialog-list">
+          <b>可选学生 {{ candidates.length }} 人（不勾选则按班全部加入）</b>
+          <div style="display:grid;gap:6px;margin-top:6px;max-height:220px;overflow:auto">
+            <label v-for="s in candidates" :key="s.no" style="display:flex;align-items:center;gap:8px">
+              <input type="checkbox" :checked="memberDialog.selected.includes(s.no)" @change="toggleCandidate(s.no)">
+              <span>{{ s.name }} · {{ s.no }}</span>
+            </label>
+          </div>
+        </div>
+        <div v-else class="dialog-list"><b>没有可加入的学生</b>该班级的学生都已在批次中。</div>
+
+        <div v-if="batch?.status === 'confirmed'" class="danger-note">
+          <b>注意：</b>当前批次已确认。加入成员会按原型规则<b>退回草稿</b>并生成只增不改的变更记录，学生端暂时看不到该课程成绩。
+        </div>
+
+        <div class="dialog-actions">
+          <button class="btn btn-ghost" type="button" @click="memberDialog.open = false">取消</button>
+          <button class="btn btn-primary" type="button" :disabled="!candidates.length" @click="addMembers">加入</button>
+        </div>
+      </section>
+    </div>
+  </AppShell>
+</template>

@@ -1,0 +1,100 @@
+-- 学绩台 · H2 schema（MySQL 兼容模式）
+-- 全部使用 IF NOT EXISTS：应用重启不会报错，配合 data-h2.sql 的 MERGE 实现幂等初始化。
+-- 与 db/mysql/01-schema.sql 保持同构，字段含义见 docs/api-contract.md。
+
+CREATE TABLE IF NOT EXISTS t_user (
+  id           BIGINT       NOT NULL PRIMARY KEY,
+  username     VARCHAR(32)  NOT NULL,
+  password     VARCHAR(64)  NOT NULL,
+  role         VARCHAR(16)  NOT NULL,
+  display_name VARCHAR(50)  NOT NULL,
+  status       VARCHAR(16)  NOT NULL DEFAULT 'active'
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_user_username ON t_user (username);
+
+CREATE TABLE IF NOT EXISTS t_class (
+  id   BIGINT      NOT NULL PRIMARY KEY,
+  name VARCHAR(50) NOT NULL,
+  tone VARCHAR(16) NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_class_name ON t_class (name);
+
+CREATE TABLE IF NOT EXISTS t_student (
+  id           BIGINT      NOT NULL PRIMARY KEY,
+  student_no   VARCHAR(20) NOT NULL,
+  name         VARCHAR(50) NOT NULL,
+  class_id     BIGINT,
+  former_class VARCHAR(50)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_student_no ON t_student (student_no);
+CREATE INDEX IF NOT EXISTS idx_student_class ON t_student (class_id);
+
+CREATE TABLE IF NOT EXISTS t_course (
+  id         BIGINT      NOT NULL PRIMARY KEY,
+  code       VARCHAR(16) NOT NULL,
+  name       VARCHAR(80) NOT NULL,
+  tone       VARCHAR(16) NOT NULL,
+  teacher_no VARCHAR(20) NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_course_code ON t_course (code);
+
+-- 批次 = 课程 × 班级；class_id 可为空（班级被删除后仍保留批次与成绩）
+CREATE TABLE IF NOT EXISTS t_batch (
+  id           BIGINT      NOT NULL PRIMARY KEY,
+  course_id    BIGINT      NOT NULL,
+  class_id     BIGINT,
+  class_name   VARCHAR(50) NOT NULL,
+  status       VARCHAR(16) NOT NULL,
+  version      INT         NOT NULL DEFAULT 0,
+  saved_at     VARCHAR(20),
+  confirmed_at VARCHAR(30)
+);
+CREATE INDEX IF NOT EXISTS idx_batch_course ON t_batch (course_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_batch_course_class ON t_batch (course_id, class_name);
+
+-- 成绩：score 为 NULL 表示「未录入」，0 是合法成绩
+CREATE TABLE IF NOT EXISTS t_grade (
+  id           BIGINT      NOT NULL PRIMARY KEY,
+  batch_id     BIGINT      NOT NULL,
+  student_no   VARCHAR(20) NOT NULL,
+  student_name VARCHAR(50) NOT NULL,
+  score        INT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_grade_batch_student ON t_grade (batch_id, student_no);
+
+-- 变更记录：只增不改
+CREATE TABLE IF NOT EXISTS t_change (
+  id          BIGINT       NOT NULL PRIMARY KEY,
+  course_code VARCHAR(16),
+  target      VARCHAR(120) NOT NULL,
+  change_text VARCHAR(160) NOT NULL,
+  from_value  VARCHAR(40),
+  to_value    VARCHAR(40),
+  reason      VARCHAR(240),
+  tone        VARCHAR(16),
+  kind        VARCHAR(16),
+  operator    VARCHAR(50),
+  created_at  VARCHAR(30)  NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_change_course ON t_change (course_code);
+
+CREATE TABLE IF NOT EXISTS t_semester (
+  id            VARCHAR(16) NOT NULL PRIMARY KEY,
+  label         VARCHAR(60) NOT NULL,
+  academic_year VARCHAR(16) NOT NULL,
+  term          VARCHAR(16) NOT NULL,
+  is_current INT         NOT NULL DEFAULT 0
+);
+
+-- 学生选课成绩（含历史学期与共同课）；当前学期若命中本系统课程，以批次状态为准
+CREATE TABLE IF NOT EXISTS t_student_course (
+  id           BIGINT      NOT NULL PRIMARY KEY,
+  student_no   VARCHAR(20) NOT NULL,
+  semester_id  VARCHAR(16) NOT NULL,
+  course_code  VARCHAR(16) NOT NULL,
+  course_name  VARCHAR(80) NOT NULL,
+  teacher_name VARCHAR(50),
+  status       VARCHAR(16) NOT NULL,
+  score        INT
+);
+CREATE INDEX IF NOT EXISTS idx_sc_student_semester ON t_student_course (student_no, semester_id);

@@ -1,0 +1,205 @@
+/**
+ * 真实后端数据源（API 模式）。
+ *
+ * 只有一种情况会启用：页面本身由后端提供（同源下 /api/health 可达）。
+ * 用 Vite 开发服务器、或直接双击单文件 HTML 时，探测失败 → 自动退回 MOCK，
+ * 原型（含 60 个状态）完全不受影响。
+ *
+ * 这里只做「取数 + 把后端字段映射成 MOCK 的形状」，不含任何业务判定：
+ * 留空≠0、草稿不公布、全班合法才可确认这些规则全部由后端负责。
+ */
+
+import { store, notify } from './store.js'
+import { del, get, patch, post, put, seg } from './http.js'
+
+const TONES = ['primary', 'lavender', 'peach', 'mint', 'sky']
+
+/** 探测同源后端是否在线（用于决定 MOCK / API） */
+export async function detect() {
+  try {
+    const response = await fetch('/api/health', { cache: 'no-store' })
+    if (!response.ok) return false
+    const payload = await response.json()
+    return payload?.data?.status === 'UP'
+  } catch (error) {
+    return false
+  }
+}
+
+/* --------------------------- 读取：映射成 MOCK 形状 --------------------------- */
+
+function toAccounts(classes) {
+  const accounts = []
+  classes.forEach((klass) => {
+    (klass.students || []).forEach((s) => {
+      if (!accounts.some((a) => a.username === s.no)) {
+        accounts.push({
+          username: s.no,
+          password: '',
+          role: 'student',
+          displayName: s.name,
+          status: s.accountStatus === 'disabled' ? 'disabled' : 'active',
+        })
+      }
+    })
+  })
+  return accounts
+}
+
+function toClasses(rows) {
+  return (rows || []).map((row, index) => ({
+    id: `K${index + 1}`,
+    name: row.name,
+    tone: row.tone || TONES[index % TONES.length],
+    count: row.count,
+    students: (row.students || []).map((s) => ({
+      no: s.no,
+      name: s.name,
+      klass: s.klass,
+      accountStatus: s.accountStatus,
+    })),
+  }))
+}
+
+function toCourses(rows) {
+  return (rows || []).map((row, index) => ({
+    code: row.code,
+    name: row.name,
+    tone: row.tone || TONES[index % TONES.length],
+    teacher: row.teacher,
+    batches: (row.batches || []).map((b) => ({
+      klass: b.klass,
+      status: b.status,
+      version: b.version,
+      savedAt: b.savedAt,
+      confirmedAt: b.confirmedAt,
+      grades: (b.grades || []).map((g) => ({ no: g.no, name: g.name, score: g.score })),
+    })),
+  }))
+}
+
+function toChanges(rows) {
+  return (rows || []).map((row) => ({
+    id: row.id,
+    time: row.time,
+    who: row.who,
+    target: row.target,
+    change: row.change,
+    from: row.from,
+    to: row.to,
+    reason: row.reason,
+    tone: row.tone || 'sky',
+    kind: row.kind || 'score',
+  }))
+}
+
+/** 教师端一次取全量：班级+名单、课程+批次+成绩、变更、无归属成员 */
+export async function loadTeacher() {
+  const res = await get('/api/teacher/bootstrap')
+  if (res.status !== 200) return res
+  const data = res.data || {}
+  const classes = toClasses(data.classes)
+  store.data.classes = classes
+  store.data.accounts = toAccounts(classes)
+  store.data.courses = toCourses(data.courses)
+  store.data.changes = toChanges(data.changes)
+  store.data.unassigned = (data.unassigned || []).map((s, index) => ({
+    no: s.no,
+    name: s.name,
+    klass: null,
+    formerKlass: s.formerClass || s.formerKlass || null,
+    isNew: false,
+    index,
+  }))
+  return res
+}
+
+/** 学生端：学期列表 + 每个学期的成绩（未公布的科目后端不会给分值） */
+export async function loadStudent() {
+  const res = await get('/api/semesters')
+  if (res.status !== 200) return res
+  const semesters = []
+  for (let i = 0; i < (res.data || []).length; i++) {
+    const s = res.data[i]
+    const grades = await get(`/api/student/grades?semester=${seg(s.id)}`)
+    const rows = (grades.data?.grades || []).map((g, index) => ({
+      code: g.code,
+      name: g.name,
+      teacher: g.teacher,
+      status: g.status,
+      // 后端对未公布的科目返回 null，前端据此渲染「未公布」，不显示任何分值
+      score: g.status === 'published' ? g.score : null,
+      tone: TONES[index % TONES.length],
+    }))
+    semesters.push({
+      id: s.id,
+      year: s.year,
+      term: s.term,
+      label: s.label,
+      current: !!s.current,
+      grades: rows,
+    })
+  }
+  store.data.semesters = semesters
+  return { status: 200, code: 'OK', message: 'ok', data: semesters }
+}
+
+/** 按当前角色重新取数 */
+export async function hydrate() {
+  if (store.session?.role === 'student') return loadStudent()
+  return loadTeacher()
+}
+
+/**
+ * 写操作统一入口：只在 API 模式下真正发请求。
+ * 页面已经先做了本地变更（即时反馈），这里负责落库；失败则提示并重新拉取，
+ * 避免「界面显示成功、库里没变」这种最坏情况。
+ */
+export function push(task, { onOk } = {}) {
+  if (store.mode !== 'api') return
+  Promise.resolve()
+    .then(task)
+    .then(async (res) => {
+      if (!res) return
+      if (res.status >= 400) {
+        notify(res.message || '操作未被服务器接受', 'error')
+        await hydrate()
+        return
+      }
+      if (onOk) onOk(res)
+    })
+    .catch(async (error) => {
+      notify(`操作失败：${error?.message || error}`, 'error')
+      await hydrate()
+    })
+}
+
+/* --------------------------- 写操作：按契约逐个封装 --------------------------- */
+
+export const createClass = (name) => post('/api/classes', { name })
+export const renameClass = (from, name) => patch(`/api/classes/${seg(from)}`, { name })
+export const deleteClass = (name) => del(`/api/classes/${seg(name)}`)
+export const addStudent = (klass, no, name) => post(`/api/classes/${seg(klass)}/students`, { no, name })
+export const renameStudent = (no, name) => patch(`/api/students/${seg(no)}`, { name })
+export const transferStudent = (no, toClass) => post(`/api/students/${seg(no)}/transfer`, { toClass })
+
+export const createCourse = (code, name) => post('/api/courses', { code, name })
+
+export const saveGrades = (code, klass, version, grades) =>
+  put(`/api/courses/${seg(code)}/batches/${seg(klass)}/grades`, {
+    version,
+    grades: grades.map((g) => ({
+      no: g.no,
+      // 空字符串必须变 null：后端靠 null 表示「未录入」，不能当 0 分
+      score: g.score === '' || g.score === null || g.score === undefined ? null : Number(g.score),
+    })),
+  })
+
+export const confirmBatch = (code, klass, version) =>
+  post(`/api/courses/${seg(code)}/batches/${seg(klass)}/confirm`, { version })
+
+export const addMembers = (code, klass, nos) =>
+  post(`/api/courses/${seg(code)}/batches/${seg(klass)}/members`, { nos })
+
+export const removeMember = (code, klass, no) =>
+  del(`/api/courses/${seg(code)}/batches/${seg(klass)}/members/${seg(no)}`)

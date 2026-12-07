@@ -1,0 +1,14 @@
+# 切到真实 MySQL 5.7：
+#   1. 执行 db/mysql/01-schema.sql、02-seed.sql
+#   2. 启动加参数 --spring.profiles.active=mysql
+#   3. 按需改下面四项连接信息
+spring:
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/xuejitai?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: root
+    password: root
+  sql:
+    init:
+      # MySQL 用脚本手工初始化，不让应用反复执行 DDL
+      mode: never

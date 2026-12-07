@@ -1,0 +1,263 @@
+package com.xuejitai.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.xuejitai.common.ApiException;
+import com.xuejitai.common.ApiResponse;
+import com.xuejitai.entity.Batch;
+import com.xuejitai.entity.Clazz;
+import com.xuejitai.entity.Student;
+import com.xuejitai.entity.User;
+import com.xuejitai.mapper.BatchMapper;
+import com.xuejitai.mapper.ClazzMapper;
+import com.xuejitai.mapper.StudentMapper;
+import com.xuejitai.mapper.UserMapper;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 班级与学生。
+ * 关键语义：学生转班只改当前归属；删除班级只删班级关系，学生与成绩都不删。
+ */
+@Service
+public class ClassService {
+
+    private static final String[] TONES = {"primary", "lavender", "peach", "mint", "sky", "rose"};
+
+    private final ClazzMapper clazzMapper;
+    private final StudentMapper studentMapper;
+    private final UserMapper userMapper;
+    private final BatchMapper batchMapper;
+    private final ChangeService changeService;
+
+    public ClassService(ClazzMapper clazzMapper, StudentMapper studentMapper, UserMapper userMapper,
+                        BatchMapper batchMapper, ChangeService changeService) {
+        this.clazzMapper = clazzMapper;
+        this.studentMapper = studentMapper;
+        this.userMapper = userMapper;
+        this.batchMapper = batchMapper;
+        this.changeService = changeService;
+    }
+
+    public Map<String, Object> list() {
+        List<Clazz> classes = clazzMapper.selectList(new QueryWrapper<Clazz>().orderByAsc("id"));
+        List<Student> students = studentMapper.selectList(new QueryWrapper<Student>().orderByAsc("student_no"));
+
+        Map<Long, Integer> counts = new LinkedHashMap<Long, Integer>();
+        List<Map<String, Object>> unassigned = new ArrayList<Map<String, Object>>();
+        for (Student s : students) {
+            if (s.getClassId() == null) {
+                unassigned.add(ApiResponse.map("no", s.getStudentNo(), "name", s.getName(),
+                        "formerClass", s.getFormerClass()));
+            } else {
+                Integer c = counts.get(s.getClassId());
+                counts.put(s.getClassId(), c == null ? 1 : c + 1);
+            }
+        }
+
+        List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
+        for (Clazz c : classes) {
+            Integer count = counts.get(c.getId());
+            rows.add(ApiResponse.map("id", c.getId(), "name", c.getName(), "tone", c.getTone(),
+                    "studentCount", count == null ? 0 : count));
+        }
+        int assigned = 0;
+        for (Integer c : counts.values()) {
+            assigned += c;
+        }
+        // 与前端口径一致：学生总数 = 各班级人数之和；无班级归属的人单独列出，不混进总数
+        return ApiResponse.map("classes", rows, "totalStudents", assigned, "unassigned", unassigned);
+    }
+
+    public Map<String, Object> roster(String klass) {
+        Clazz c = requireClass(klass);
+        List<Student> rows = studentMapper.selectList(
+                new QueryWrapper<Student>().eq("class_id", c.getId()).orderByAsc("student_no"));
+        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
+        for (Student s : rows) {
+            out.add(studentView(s, c.getName()));
+        }
+        return ApiResponse.map("klass", c.getName(), "students", out);
+    }
+
+    public List<Map<String, Object>> unassigned() {
+        List<Student> rows = studentMapper.selectList(
+                new QueryWrapper<Student>().isNull("class_id").orderByAsc("student_no"));
+        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
+        for (Student s : rows) {
+            out.add(ApiResponse.map("no", s.getStudentNo(), "name", s.getName(),
+                    "formerClass", s.getFormerClass()));
+        }
+        return out;
+    }
+
+    @Transactional
+    public Map<String, Object> create(String name) {
+        String clean = name == null ? "" : name.trim();
+        if (clean.isEmpty()) {
+            throw ApiException.badRequest("班级名称必填");
+        }
+        if (clazzMapper.selectCount(new QueryWrapper<Clazz>().eq("name", clean)) > 0) {
+            throw ApiException.conflict("CLASS_EXISTS", "班级「" + clean + "」已存在");
+        }
+        Clazz c = new Clazz();
+        c.setName(clean);
+        c.setTone(TONES[(int) (clazzMapper.selectCount(null) % TONES.length)]);
+        clazzMapper.insert(c);
+        return ApiResponse.map("id", c.getId(), "name", c.getName(), "tone", c.getTone(), "studentCount", 0);
+    }
+
+    @Transactional
+    public Map<String, Object> rename(String klass, String newName) {
+        Clazz c = requireClass(klass);
+        String clean = newName == null ? "" : newName.trim();
+        if (clean.isEmpty()) {
+            throw ApiException.badRequest("班级名称必填");
+        }
+        if (!clean.equals(c.getName())
+                && clazzMapper.selectCount(new QueryWrapper<Clazz>().eq("name", clean)) > 0) {
+            throw ApiException.conflict("CLASS_EXISTS", "班级「" + clean + "」已存在");
+        }
+        String old = c.getName();
+        c.setName(clean);
+        clazzMapper.updateById(c);
+        // 批次里的班级名是快照，跟着改；成员与成绩不变
+        Batch patch = new Batch();
+        patch.setClassName(clean);
+        batchMapper.update(patch, new UpdateWrapper<Batch>().eq("class_id", c.getId()));
+        return ApiResponse.map("name", clean, "previous", old);
+    }
+
+    /**
+     * 删除班级：只删班级关系。
+     * 学生 class_id 置空（保留学号姓名与成绩），批次保留（class_id 置空、class_name 快照仍在）。
+     */
+    @Transactional
+    public Map<String, Object> delete(String klass) {
+        Clazz c = requireClass(klass);
+        List<Student> students = studentMapper.selectList(new QueryWrapper<Student>().eq("class_id", c.getId()));
+        List<Batch> batches = batchMapper.selectList(new QueryWrapper<Batch>().eq("class_id", c.getId()));
+
+        for (Student s : students) {
+            // 注意：MyBatis-Plus 的 updateById 会忽略 null 字段，置空必须用 UpdateWrapper.set(...)
+            studentMapper.update(null, new UpdateWrapper<Student>()
+                    .eq("id", s.getId())
+                    .set("class_id", null)
+                    .set("former_class", c.getName()));
+            changeService.log(null, s.getStudentNo() + " " + s.getName(),
+                    "班级归属 " + c.getName() + " → 无班级归属", c.getName(), "无班级归属",
+                    "删除班级 " + c.getName() + "，学生与成绩保留", "amber", "batch");
+        }
+        for (Batch b : batches) {
+            batchMapper.update(null, new UpdateWrapper<Batch>()
+                    .eq("id", b.getId())
+                    .set("class_id", null));
+        }
+        clazzMapper.deleteById(c.getId());
+        return ApiResponse.map("movedStudents", students.size(), "keptBatches", batches.size());
+    }
+
+    @Transactional
+    public Map<String, Object> addStudent(String klass, String no, String name) {
+        Clazz c = requireClass(klass);
+        String cleanNo = no == null ? "" : no.trim();
+        String cleanName = name == null ? "" : name.trim();
+        if (cleanNo.isEmpty() || cleanName.isEmpty()) {
+            throw ApiException.badRequest("学号与姓名都必填");
+        }
+        if (!cleanNo.matches("\\d{6,12}")) {
+            throw ApiException.badRequest("学号应为 6–12 位数字");
+        }
+        if (studentMapper.selectCount(new QueryWrapper<Student>().eq("student_no", cleanNo)) > 0) {
+            throw ApiException.conflict("STUDENT_NO_EXISTS", "学号 " + cleanNo + " 已存在，不能重复创建学生");
+        }
+        Student s = new Student();
+        s.setStudentNo(cleanNo);
+        s.setName(cleanName);
+        s.setClassId(c.getId());
+        studentMapper.insert(s);
+
+        // 学号即登录名，账号同步创建
+        User u = new User();
+        u.setUsername(cleanNo);
+        u.setPassword("123456");
+        u.setRole("student");
+        u.setDisplayName(cleanName);
+        u.setStatus("active");
+        userMapper.insert(u);
+
+        return studentView(s, c.getName());
+    }
+
+    @Transactional
+    public Map<String, Object> renameStudent(String no, String name) {
+        Student s = requireStudent(no);
+        String clean = name == null ? "" : name.trim();
+        if (clean.isEmpty()) {
+            throw ApiException.badRequest("姓名必填");
+        }
+        s.setName(clean);
+        studentMapper.updateById(s);
+        User u = userMapper.selectOne(new QueryWrapper<User>().eq("username", no));
+        if (u != null) {
+            u.setDisplayName(clean);
+            userMapper.updateById(u);
+        }
+        return ApiResponse.map("no", no, "name", clean);
+    }
+
+    /** 转班：只改当前归属，历史课程成员关系与成绩不变 */
+    @Transactional
+    public Map<String, Object> transfer(String no, String toClass) {
+        Student s = requireStudent(no);
+        Clazz target = requireClass(toClass);
+        if (s.getClassId() != null && s.getClassId().equals(target.getId())) {
+            throw ApiException.badRequest("学生已在该班级");
+        }
+        String from = s.getClassId() == null ? "无班级归属"
+                : clazzMapper.selectById(s.getClassId()).getName();
+        s.setClassId(target.getId());
+        studentMapper.updateById(s);
+        studentMapper.update(null, new UpdateWrapper<Student>()
+                .eq("id", s.getId())
+                .set("former_class", null));
+        changeService.log(null, no + " " + s.getName(),
+                "班级归属 " + from + " → " + target.getName(), from, target.getName(),
+                "转班只改当前归属，历史课程与成绩不变", "sky", "batch");
+        return ApiResponse.map("no", no, "from", from, "to", target.getName());
+    }
+
+    /* ---------------- 内部 ---------------- */
+
+    private Map<String, Object> studentView(Student s, String klass) {
+        User u = userMapper.selectOne(new QueryWrapper<User>().eq("username", s.getStudentNo()));
+        String account = u == null ? "none" : u.getStatus();
+        return ApiResponse.map("no", s.getStudentNo(), "name", s.getName(),
+                "klass", klass, "accountStatus", account, "unassigned", s.getClassId() == null);
+    }
+
+    public Clazz requireClass(String name) {
+        if (name == null || name.trim().isEmpty()) {
+            throw ApiException.badRequest("班级名称不能为空");
+        }
+        Clazz c = clazzMapper.selectOne(new QueryWrapper<Clazz>().eq("name", name.trim()));
+        if (c == null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "班级不存在或已被删除");
+        }
+        return c;
+    }
+
+    public Student requireStudent(String no) {
+        Student s = studentMapper.selectOne(new QueryWrapper<Student>().eq("student_no", no));
+        if (s == null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "学生不存在");
+        }
+        return s;
+    }
+}

@@ -1,0 +1,60 @@
+:root {
+  color-scheme: light;
+
+  --bg: #f4f5f9;
+  --surface: #ffffff;
+  --surface-2: #f8f9fc;
+  --line: #eceef3;
+  --line-strong: #dfe3ea;
+
+  --ink: #1e2433;
+  --ink-2: #4a5163;
+  --muted: #8a90a2;
+  --faint: #b4b9c6;
+
+  --primary: #4f7cf7;
+  --primary-600: #3d68e0;
+  --primary-50: #eef3ff;
+  --primary-100: #dfe8ff;
+
+  --lavender: #8b7cf6;
+  --lavender-50: #f1efff;
+  --mint: #34b083;
+  --mint-50: #e6f6ef;
+  --peach: #f2995e;
+  --peach-50: #fef1e8;
+  --sky: #3fa9e8;
+  --sky-50: #e8f5fd;
+  --rose: #e5534b;
+  --rose-50: #fdeceb;
+  --amber: #d99a2b;
+  --amber-50: #fdf4e2;
+
+  --radius-xl: 20px;
+  --radius-lg: 16px;
+  --radius: 12px;
+  --radius-sm: 8px;
+
+  --shadow: 0 6px 24px rgba(31, 42, 84, 0.06);
+  --shadow-hover: 0 10px 30px rgba(31, 42, 84, 0.1);
+  --shadow-pop: 0 18px 48px rgba(31, 42, 84, 0.16);
+
+  --font: "Inter", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+
+  --topbar-h: 64px;
+  --sidebar-w: 232px;
+
+  --page-pad-y: 28px;
+  --page-pad-x: 32px;
+  --content-max: 1440px;
+  --gap: 20px;
+  --gap-sm: 14px;
+  --card-pad-y: 22px;
+  --card-pad-x: 24px;
+  --cell-pad-y: 11px;
+  --cell-pad-x: 16px;
+
+  --fs-base: 14px;
+  --fs-sm: 13px;
+  --fs-xs: 12px;
+}

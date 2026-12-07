@@ -1,0 +1,52 @@
+server:
+  port: 8090
+
+spring:
+  application:
+    name: xuejitai-backend
+
+  # 默认使用 H2（MySQL 兼容模式），文件落盘，重启后账号与成绩仍在。
+  # 切 MySQL：--spring.profiles.active=mysql 并修改 application-mysql.yml。
+  datasource:
+    url: jdbc:h2:file:./data/xuejitai;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+
+  sql:
+    init:
+      mode: always
+      # Windows 默认用 GBK 读脚本，会把手写的中文种子写成乱码，必须显式指定
+      encoding: UTF-8
+      schema-locations: classpath:schema-h2.sql
+      data-locations: classpath:data-h2.sql
+      continue-on-error: false
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  jackson:
+    default-property-inclusion: always
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    # 打开后可在控制台看到 SQL（排查用）
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    banner: false
+    db-config:
+      # 主键由 MyBatis-Plus 生成（雪花），不依赖数据库自增，H2/MySQL 行为一致
+      id-type: assign_id
+
+xjt:
+  auth:
+    # 演示用密钥；生产必须换成环境变量
+    secret: xuejitai-demo-secret-2026
+    ttl-hours: 12
+
+logging:
+  level:
+    com.xuejitai: info

@@ -1,0 +1,104 @@
+package com.xuejitai.controller;
+
+import com.xuejitai.common.ApiResponse;
+import com.xuejitai.common.Guards;
+import com.xuejitai.dto.CourseRequest;
+import com.xuejitai.dto.MembersRequest;
+import com.xuejitai.dto.SaveGradesRequest;
+import com.xuejitai.dto.VersionRequest;
+import com.xuejitai.service.BatchService;
+import com.xuejitai.service.ChangeService;
+import com.xuejitai.service.CourseService;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** 课程、批次成绩、成员、变更记录（教师端） */
+@RestController
+@RequestMapping("/api")
+public class CourseController {
+
+    private final CourseService courseService;
+    private final BatchService batchService;
+    private final ChangeService changeService;
+
+    public CourseController(CourseService courseService, BatchService batchService, ChangeService changeService) {
+        this.courseService = courseService;
+        this.batchService = batchService;
+        this.changeService = changeService;
+    }
+
+    @GetMapping("/courses")
+    public ApiResponse list() {
+        Guards.teacher();
+        return ApiResponse.ok(courseService.list());
+    }
+
+    @PostMapping("/courses")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse create(@RequestBody CourseRequest req) {
+        Guards.teacher();
+        return ApiResponse.ok(courseService.create(req.getCode(), req.getName()));
+    }
+
+    @GetMapping("/courses/{code}")
+    public ApiResponse detail(@PathVariable String code) {
+        Guards.teacher();
+        return ApiResponse.ok(courseService.detail(code));
+    }
+
+    @GetMapping("/courses/{code}/stats")
+    public ApiResponse stats(@PathVariable String code) {
+        Guards.teacher();
+        return ApiResponse.ok(courseService.stats(code));
+    }
+
+    @GetMapping("/courses/{code}/batches/{klass}")
+    public ApiResponse batch(@PathVariable String code, @PathVariable String klass) {
+        Guards.teacher();
+        return ApiResponse.ok(batchService.detail(code, klass));
+    }
+
+    @PutMapping("/courses/{code}/batches/{klass}/grades")
+    public ApiResponse saveGrades(@PathVariable String code, @PathVariable String klass,
+                                  @RequestBody SaveGradesRequest req) {
+        Guards.teacher();
+        return ApiResponse.ok("已阶段性保存（草稿，不公布）", batchService.saveGrades(code, klass, req));
+    }
+
+    @PostMapping("/courses/{code}/batches/{klass}/confirm")
+    public ApiResponse confirm(@PathVariable String code, @PathVariable String klass,
+                               @RequestBody VersionRequest req) {
+        Guards.teacher();
+        return ApiResponse.ok("已最终确认并公布", batchService.confirm(code, klass, req.getVersion()));
+    }
+
+    @PostMapping("/courses/{code}/batches/{klass}/members")
+    public ApiResponse addMembers(@PathVariable String code, @PathVariable String klass,
+                                  @RequestBody MembersRequest req) {
+        Guards.teacher();
+        return ApiResponse.ok(batchService.addMembers(code, klass, req.getNos()));
+    }
+
+    @DeleteMapping("/courses/{code}/batches/{klass}/members/{no}")
+    public ApiResponse removeMember(@PathVariable String code, @PathVariable String klass,
+                                    @PathVariable String no) {
+        Guards.teacher();
+        return ApiResponse.ok(batchService.removeMember(code, klass, no));
+    }
+
+    @GetMapping("/changes")
+    public ApiResponse changes(@RequestParam(required = false) String course,
+                               @RequestParam(defaultValue = "10") int limit) {
+        Guards.teacher();
+        return ApiResponse.ok(changeService.recent(course, limit));
+    }
+}

@@ -1,0 +1,15 @@
+package com.xuejitai.dto;
+
+/**
+ * 一条成绩输入。score 用 Double 接收，才能区分「88」「88.5」「101」并返回 INVALID_SCORE，
+ * 而不是让 Jackson 直接抛反序列化错误。
+ */
+public class GradeItem {
+    private String no;
+    private Double score;
+
+    public String getNo() { return no; }
+    public void setNo(String no) { this.no = no; }
+    public Double getScore() { return score; }
+    public void setScore(Double score) { this.score = score; }
+}

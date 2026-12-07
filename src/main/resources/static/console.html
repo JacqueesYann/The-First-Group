@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>学绩台后端 · 接口调试台</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 24px 60px; background: #f4f5f9; color: #1e2433;
+    font: 14px/1.7 "Inter", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+  .mark {
+    display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(135deg, #5b87ff, #3d68e0); color: #fff; font-weight: 700;
+  }
+  h1 { margin: 0; font-size: 20px; }
+  .sub { color: #8a90a2; font-size: 13px; }
+  .pill { padding: 2px 10px; border-radius: 999px; background: #e6f6ef; color: #34b083; font-size: 12px; font-weight: 600; }
+  .pill.bad { background: #fdeceb; color: #e5534b; }
+  .grid { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .card { background: #fff; border-radius: 14px; box-shadow: 0 6px 24px rgba(31,42,84,.06); padding: 18px 20px; }
+  .card h2 { margin: 0 0 4px; font-size: 15px; }
+  .card p.hint { margin: 0 0 12px; color: #8a90a2; font-size: 12.5px; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid #dfe3ea;
+    background: #fff; color: #1e2433; padding: 7px 12px; margin: 0 6px 8px 0; font-size: 13px;
+  }
+  button:hover { border-color: #4f7cf7; color: #3d68e0; }
+  button.primary { background: #4f7cf7; border-color: #4f7cf7; color: #fff; }
+  button.primary:hover { background: #3d68e0; color: #fff; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .who { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: #f8f9fc; font-size: 13px; }
+  .who b { color: #3d68e0; }
+  pre {
+    margin: 0; padding: 14px 16px; border-radius: 12px; background: #1e2433; color: #dfe6f5;
+    font: 12.5px/1.7 "Cascadia Mono", Consolas, monospace; max-height: 560px; overflow: auto; white-space: pre-wrap; word-break: break-all;
+  }
+  code {
+    font-family: "Cascadia Mono", Consolas, monospace; font-size: 12.5px;
+    background: #f1f3f7; color: #3d68e0; padding: 1px 6px; border-radius: 5px;
+  }
+  .kv { display: grid; grid-template-columns: 92px minmax(0,1fr); gap: 6px 10px; font-size: 12.5px; margin-top: 10px; }
+  .kv dt { color: #8a90a2; }
+  .kv dd { margin: 0; word-break: break-all; }
+  .row-actions { display: flex; flex-wrap: wrap; gap: 0; }
+  .section-title { margin: 16px 0 8px; font-size: 12px; color: #b4b9c6; letter-spacing: 1px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="mark">学</span>
+    <div>
+      <h1>学绩台后端 · 接口调试台</h1>
+      <div class="sub">Spring Boot 2.7 · 用来看接口真实返回；业务界面在 <a href="/" style="color:#4f7cf7">首页</a></div>
+    </div>
+    <span class="pill" id="health">检测中…</span>
+    <a class="pill" href="/" style="text-decoration:none;background:#4f7cf7;color:#fff">← 可视化界面</a>
+  </header>
+
+  <div class="grid">
+    <div>
+      <section class="card">
+        <h2>1. 先登录</h2>
+        <p class="hint">后端所有 /api/* 都要 Bearer token，这里登录后自动带上。</p>
+        <div class="row-actions">
+          <button class="primary" onclick="login('T0012','123456')">教师 T0012</button>
+          <button class="primary" onclick="login('20230101','123456')">学生 20230101</button>
+          <button onclick="logout()">清除 token</button>
+        </div>
+        <div class="who" id="who">未登录</div>
+      </section>
+
+      <section class="card" style="margin-top: 16px">
+        <h2>2. 点接口看返回</h2>
+        <p class="hint">都是 GET，点一下右边就会显示真实响应。</p>
+        <div class="section-title">教师端</div>
+        <div class="row-actions">
+          <button onclick="call('/api/teacher/overview')">首页概览</button>
+          <button onclick="call('/api/classes')">班级列表</button>
+          <button onclick="call('/api/courses')">课程列表</button>
+          <button onclick="call('/api/teacher/bootstrap')">全量数据</button>
+          <button onclick="call('/api/courses/CS101/batches/' + encodeURIComponent('计算机2101'))">CS101×计算机2101</button>
+          <button onclick="call('/api/courses/CS101/stats')">课程级统计</button>
+          <button onclick="call('/api/changes?course=CS101')">变更记录</button>
+        </div>
+        <div class="section-title">学生端</div>
+        <div class="row-actions">
+          <button onclick="call('/api/semesters')">学期列表</button>
+          <button onclick="call('/api/student/grades?semester=2026-1')">本学期成绩</button>
+          <button onclick="call('/api/student/grades?semester=2025-2')">历史学期</button>
+        </div>
+        <div class="section-title">鉴权反例</div>
+        <div class="row-actions">
+          <button onclick="call('/api/me/without/token', false)">不带 token 访问</button>
+          <button onclick="call('/api/auth/me')">当前身份</button>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top: 16px">
+        <h2>3. H2 数据库控制台</h2>
+        <p class="hint">报 “Test not found” 是因为用了默认的 <code>jdbc:h2:~/test</code>。</p>
+        <dl class="kv">
+          <dt>地址</dt><dd><a href="/h2-console" target="_blank" rel="noreferrer">/h2-console</a></dd>
+          <dt>驱动类</dt><dd><code>org.h2.Driver</code></dd>
+          <dt>JDBC URL</dt><dd><code>jdbc:h2:file:./data/xuejitai</code></dd>
+          <dt>用户名</dt><dd><code>sa</code></dd>
+          <dt>密码</dt><dd>（留空）</dd>
+        </dl>
+        <p class="hint" style="margin-top: 10px">
+          注意：地址必须和上面完全一致。若提示被占用，说明应用正连着库，直接连通常也能进（配置了 AUTO_SERVER）。
+        </p>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>响应</h2>
+      <p class="hint" id="req-line">还没有请求。先点左边「教师 T0012」登录。</p>
+      <pre id="out">// 这里显示 JSON 响应</pre>
+    </section>
+  </div>
+</div>
+
+<script>
+  var TOKEN_KEY = 'xjt.dev.token';
+  var token = localStorage.getItem(TOKEN_KEY) || '';
+
+  function renderWho() {
+    var box = document.getElementById('who');
+    if (!token) {
+      box.innerHTML = '未登录：下面的教师接口会返回 401';
+      return;
+    }
+    box.innerHTML = '已登录，token 前 16 位：<b>' + token.slice(0, 16) + '…</b>';
+  }
+
+  function show(data) {
+    document.getElementById('out').textContent =
+      typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+  }
+
+  function call(path, withAuth) {
+    var auth = withAuth === undefined ? true : withAuth;
+    document.getElementById('req-line').textContent = 'GET ' + path;
+    var headers = {};
+    if (auth && token) headers['Authorization'] = 'Bearer ' + token;
+    fetch(path, { headers: headers })
+      .then(function (res) {
+        return res.text().then(function (text) {
+          var body;
+          try { body = JSON.parse(text); } catch (e) { body = text; }
+          document.getElementById('req-line').textContent = 'GET ' + path + '  →  HTTP ' + res.status;
+          show(body);
+        });
+      })
+      .catch(function (err) { show('请求失败：' + err); });
+  }
+
+  function login(username, password) {
+    document.getElementById('req-line').textContent = 'POST /api/auth/login';
+    fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: username, password: password })
+    }).then(function (res) {
+      return res.json().then(function (body) {
+        document.getElementById('req-line').textContent = 'POST /api/auth/login  →  HTTP ' + res.status;
+        if (body.data && body.data.token) {
+          token = body.data.token;
+          localStorage.setItem(TOKEN_KEY, token);
+          renderWho();
+        }
+        show(body);
+      });
+    }).catch(function (err) { show('请求失败：' + err); });
+  }
+
+  function logout() {
+    token = '';
+    localStorage.removeItem(TOKEN_KEY);
+    renderWho();
+    show('// token 已清除');
+  }
+
+  renderWho();
+
+  fetch('/api/health').then(function (r) { return r.json(); }).then(function (d) {
+    var el = document.getElementById('health');
+    el.textContent = d.code === 'OK' ? '服务已启动' : '异常';
+    if (d.code !== 'OK') el.className = 'pill bad';
+  }).catch(function () {
+    var el = document.getElementById('health');
+    el.textContent = '连不上服务';
+    el.className = 'pill bad';
+  });
+</script>
+</body>
+</html>

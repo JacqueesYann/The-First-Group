@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f4f5f9" />
+    <title>学绩台</title>
+    <script type="module" crossorigin src="./assets/index-CSrdjtTs.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-D_SIrbfj.css">
+  </head>
+  <body>
+    <!-- 数据源探测期间的占位；JS 挂载后自动移除 -->
+    <div
+      id="boot"
+      style="position:fixed;inset:0;display:grid;place-items:center;background:#f4f5f9;color:#6b7280;font:14px/1.6 system-ui,'Microsoft YaHei',sans-serif"
+    >
+      <div style="text-align:center">
+        <div
+          style="width:26px;height:26px;margin:0 auto 12px;border:3px solid #d8dce6;border-top-color:#4f7cf7;border-radius:50%;animation:bootspin .8s linear infinite"
+        ></div>
+        正在连接学绩台…
+      </div>
+    </div>
+    <style>
+      @keyframes bootspin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+    <div id="app"></div>
+  </body>
+</html>

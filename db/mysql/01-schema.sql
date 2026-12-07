@@ -1,0 +1,118 @@
+-- 学绩台 · MySQL 5.7 建库建表脚本
+-- 用法：在 DBeaver / Navicat 里整段执行；执行后跑 02-seed.sql 写种子数据。
+-- 注意：本脚本会先 DROP，便于反复初始化；已上线的库请改用追加式迁移脚本。
+
+CREATE DATABASE IF NOT EXISTS xuejitai DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+USE xuejitai;
+
+DROP TABLE IF EXISTS t_student_course;
+DROP TABLE IF EXISTS t_change;
+DROP TABLE IF EXISTS t_grade;
+DROP TABLE IF EXISTS t_batch;
+DROP TABLE IF EXISTS t_course;
+DROP TABLE IF EXISTS t_student;
+DROP TABLE IF EXISTS t_class;
+DROP TABLE IF EXISTS t_semester;
+DROP TABLE IF EXISTS t_user;
+
+CREATE TABLE t_user (
+  id           BIGINT      NOT NULL COMMENT '主键（MyBatis-Plus 雪花算法生成）',
+  username     VARCHAR(32) NOT NULL COMMENT '登录名：教师工号 / 学生学号',
+  password     VARCHAR(64) NOT NULL COMMENT '口令（演示为明文，生产须加盐哈希）',
+  role         VARCHAR(16) NOT NULL COMMENT 'teacher / student',
+  display_name VARCHAR(50) NOT NULL COMMENT '显示名',
+  status       VARCHAR(16) NOT NULL DEFAULT 'active' COMMENT 'active / disabled',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_user_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='账号';
+
+CREATE TABLE t_class (
+  id   BIGINT      NOT NULL,
+  name VARCHAR(50) NOT NULL COMMENT '班级名，全局唯一',
+  tone VARCHAR(16) NOT NULL COMMENT '前端色板标识',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_class_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='班级';
+
+CREATE TABLE t_student (
+  id           BIGINT      NOT NULL,
+  student_no   VARCHAR(20) NOT NULL COMMENT '学号（同时是登录名）',
+  name         VARCHAR(50) NOT NULL,
+  class_id     BIGINT      NULL COMMENT '当前归属班级；NULL = 无班级归属',
+  former_class VARCHAR(50) NULL COMMENT '原班级快照（删除班级后展示用）',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_student_no (student_no),
+  KEY idx_student_class (class_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='学生';
+
+CREATE TABLE t_course (
+  id         BIGINT      NOT NULL,
+  code       VARCHAR(16) NOT NULL COMMENT '课程代码，唯一',
+  name       VARCHAR(80) NOT NULL,
+  tone       VARCHAR(16) NOT NULL,
+  teacher_no VARCHAR(20) NOT NULL COMMENT '任课教师工号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_course_code (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='课程';
+
+CREATE TABLE t_batch (
+  id           BIGINT      NOT NULL,
+  course_id    BIGINT      NOT NULL,
+  class_id     BIGINT      NULL COMMENT '班级被删除后置空，批次与成绩保留',
+  class_name   VARCHAR(50) NOT NULL COMMENT '班级名快照，批次定位用',
+  status       VARCHAR(16) NOT NULL COMMENT 'draft / confirmed / empty',
+  version      INT         NOT NULL DEFAULT 0 COMMENT '乐观锁版本，保存时 +1',
+  saved_at     VARCHAR(20) NULL COMMENT '上次阶段性保存时间',
+  confirmed_at VARCHAR(30) NULL COMMENT '最终确认时间',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_batch_course_class (course_id, class_name),
+  KEY idx_batch_course (course_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='课程×班级批次';
+
+CREATE TABLE t_grade (
+  id           BIGINT      NOT NULL,
+  batch_id     BIGINT      NOT NULL,
+  student_no   VARCHAR(20) NOT NULL,
+  student_name VARCHAR(50) NOT NULL COMMENT '加入批次时的姓名快照',
+  score        INT         NULL COMMENT 'NULL = 未录入；0 是合法分数',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_grade_batch_student (batch_id, student_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='成绩明细';
+
+CREATE TABLE t_change (
+  id          BIGINT       NOT NULL,
+  course_code VARCHAR(16)  NULL,
+  target      VARCHAR(120) NOT NULL,
+  change_text VARCHAR(160) NOT NULL,
+  from_value  VARCHAR(40)  NULL,
+  to_value    VARCHAR(40)  NULL,
+  reason      VARCHAR(240) NULL,
+  tone        VARCHAR(16)  NULL,
+  kind        VARCHAR(16)  NULL,
+  operator    VARCHAR(50)  NULL,
+  created_at  VARCHAR(30)  NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_change_course (course_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='变更记录（只增不改）';
+
+CREATE TABLE t_semester (
+  id         VARCHAR(16) NOT NULL COMMENT '如 2026-1',
+  label         VARCHAR(60) NOT NULL,
+  academic_year VARCHAR(16) NOT NULL COMMENT '学年，如 2026-2027（year 是保留字）',
+  term          VARCHAR(16) NOT NULL,
+  is_current INT         NOT NULL DEFAULT 0,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='学期';
+
+CREATE TABLE t_student_course (
+  id           BIGINT      NOT NULL,
+  student_no   VARCHAR(20) NOT NULL,
+  semester_id  VARCHAR(16) NOT NULL,
+  course_code  VARCHAR(16) NOT NULL,
+  course_name  VARCHAR(80) NOT NULL,
+  teacher_name VARCHAR(50) NULL,
+  status       VARCHAR(16) NOT NULL COMMENT 'published / pending',
+  score        INT         NULL,
+  PRIMARY KEY (id),
+  KEY idx_sc_student_semester (student_no, semester_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='学生选课成绩（历史学期与共同课）';

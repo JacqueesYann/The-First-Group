@@ -1,0 +1,14 @@
+/* 样式入口：work 原型设计变量与组件为视觉基线，states.css 是状态补全 */
+@import './tokens.css';
+@import './base.css';
+@import './pages.css';
+@import './states.css';
+
+/* work 原型中使用但 pages.css 未显式定义的容器（保持行内流） */
+.legend-group { display: inline-flex; align-items: center; gap: 10px; }
+.login-form-inner { width: 100%; }
+.hero-features li > div { display: block; }
+.hero-features li span { display: block; }
+
+/* 顶栏图标按钮点击给出明确的“原型演示”反馈，不做无响应控件 */
+.icon-btn { user-select: none; }
