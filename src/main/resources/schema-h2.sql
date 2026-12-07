@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS t_user (
 CREATE UNIQUE INDEX IF NOT EXISTS uk_user_username ON t_user (username);
 -- 口令改为 PBKDF2 哈希存储（约 80 字符），旧库列宽 64 需要放宽；重复执行无副作用
 ALTER TABLE t_user ALTER COLUMN password VARCHAR(160) NOT NULL;
+-- token 版本：退出登录 / 修改口令时 +1，签发时写进 token，校验时不一致即失效
+ALTER TABLE t_user ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 0;
+-- 1 = 仍是系统分配的初始口令，登录响应里提示尽快修改
+ALTER TABLE t_user ADD COLUMN IF NOT EXISTS must_change_password INT NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS t_class (
   id   BIGINT      NOT NULL PRIMARY KEY,

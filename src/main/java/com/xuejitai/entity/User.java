@@ -11,6 +11,8 @@ public class User {
     private String role;
     private String displayName;
     private String status;
+    private Integer tokenVersion;
+    private Integer mustChangePassword;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -24,4 +26,8 @@ public class User {
     public void setDisplayName(String displayName) { this.displayName = displayName; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public Integer getTokenVersion() { return tokenVersion; }
+    public void setTokenVersion(Integer tokenVersion) { this.tokenVersion = tokenVersion; }
+    public Integer getMustChangePassword() { return mustChangePassword; }
+    public void setMustChangePassword(Integer mustChangePassword) { this.mustChangePassword = mustChangePassword; }
 }

@@ -3,6 +3,7 @@ package com.xuejitai.controller;
 import com.xuejitai.common.ApiResponse;
 import com.xuejitai.config.AuthContext;
 import com.xuejitai.dto.LoginRequest;
+import com.xuejitai.dto.PasswordRequest;
 import com.xuejitai.service.AuthService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,10 +36,17 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ApiResponse logout() {
-        // token 无状态：前端删除即可；这里只做语义上的成功响应
+        authService.logout(AuthContext.username());
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("loggedOut", true);
         return ApiResponse.ok("已退出登录", data);
+    }
+
+    @PostMapping("/password")
+    public ApiResponse changePassword(@RequestBody PasswordRequest req) {
+        Map<String, Object> data = authService.changePassword(
+                AuthContext.username(), req.getOldPassword(), req.getNewPassword());
+        return ApiResponse.ok("口令已修改，其他设备需重新登录", data);
     }
 
     @GetMapping("/me")

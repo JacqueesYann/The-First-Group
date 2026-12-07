@@ -35,8 +35,15 @@ class TokenServiceTest {
 
     @Test
     void tokenSignedWithAnotherSecretIsRejected() {
-        String token = service("secret-a", false).issue("T0012", "teacher");
+        String token = service("secret-a", false).issue("T0012", "teacher", 0);
         assertEquals("T0012", service("secret-a", false).verify(token)[0]);
         assertNull(service("secret-b", false).verify(token));
+    }
+
+    @Test
+    void tokenCarriesTheAccountVersion() {
+        TokenService s = service("secret-a", false);
+        assertEquals(3, TokenService.tokenVersionOf(s.verify(s.issue("T0012", "teacher", 3))));
+        assertEquals(0, TokenService.tokenVersionOf(new String[]{"T0012", "teacher", "9999999999999"}));
     }
 }

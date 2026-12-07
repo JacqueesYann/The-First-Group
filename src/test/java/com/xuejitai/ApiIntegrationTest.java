@@ -21,6 +21,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -85,6 +86,8 @@ class ApiIntegrationTest {
     private LoginAttemptService loginAttempts;
     @Autowired
     private QueryCounter queryCounter;
+    @Value("${xjt.auth.secret}")
+    private String authSecret;
 
     /** 统计各 Mapper 的查询次数，用来防止 N+1 回归 */
     @Intercepts(@Signature(type = Executor.class, method = "query",
@@ -208,6 +211,81 @@ class ApiIntegrationTest {
         }
         // 不存在的账号同样被锁定，不能靠「是否被锁」判断账号是否存在
         assertEquals("TOO_MANY_ATTEMPTS", call(loginRequest("no_such_user", "bad"), 429).path("code").asText());
+    }
+
+    @Test
+    void logoutRevokesEveryTokenOfTheAccount() throws Exception {
+        String phone = login("T0012");
+        String laptop = login("T0012");
+        call(auth(get("/api/auth/me"), phone), 200);
+
+        call(auth(post("/api/auth/logout"), phone), 200);
+
+        call(auth(get("/api/auth/me"), phone), 401);
+        call(auth(get("/api/auth/me"), laptop), 401);      // 同账号其他设备一并下线
+        call(auth(get("/api/auth/me"), login("T0012")), 200); // 重新登录即可
+    }
+
+    @Test
+    void tokensIssuedBeforeTheVersionFieldStillWork() throws Exception {
+        // 升级前签发的三段式 token 视为版本 0，账号未退出过就继续有效
+        String legacy = legacyToken("T0012", "teacher");
+        call(auth(get("/api/auth/me"), legacy), 200);
+        call(auth(post("/api/auth/logout"), legacy), 200);
+        call(auth(get("/api/auth/me"), legacy), 401);
+    }
+
+    @Test
+    void changePasswordRevokesOldTokensAndReturnsANewOne() throws Exception {
+        String other = login("20230104");
+        String t = login("20230104");
+        JsonNode r = call(changePassword(t, "123456", "n3w-Pass"), 200).path("data");
+        String fresh = r.path("token").asText();
+
+        call(auth(get("/api/auth/me"), t), 401);
+        call(auth(get("/api/auth/me"), other), 401);
+        call(auth(get("/api/auth/me"), fresh), 200);
+
+        call(loginRequest("20230104", "123456"), 401);
+        call(loginRequest("20230104", "n3w-Pass"), 200);
+    }
+
+    @Test
+    void changePasswordValidatesInput() throws Exception {
+        String t = login("20230106");
+        assertEquals("INVALID_OLD_PASSWORD", call(changePassword(t, "wrong", "n3w-Pass"), 400).path("code").asText());
+        assertEquals("INVALID_NEW_PASSWORD", call(changePassword(t, "123456", "12345"), 400).path("code").asText());
+        assertEquals("INVALID_NEW_PASSWORD", call(changePassword(t, "123456", "123456"), 400).path("code").asText());
+        call(changePassword(t, "123456", ""), 400);
+        // 失败的请求不改口令、不吊销 token
+        call(auth(get("/api/auth/me"), t), 200);
+        call(loginRequest("20230106", "123456"), 200);
+    }
+
+    @Test
+    void wrongOldPasswordCountsTowardsTheLock() throws Exception {
+        String t = login("20230107");
+        for (int i = 0; i < 5; i++) {
+            call(changePassword(t, "wrong", "n3w-Pass"), 400);
+        }
+        assertEquals("TOO_MANY_ATTEMPTS", call(changePassword(t, "123456", "n3w-Pass"), 429).path("code").asText());
+    }
+
+    @Test
+    void newStudentsAreAskedToChangeTheInitialPassword() throws Exception {
+        String t = login("T0012");
+        call(auth(post("/api/classes/{name}/students", KLASS), t).contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsBytes(obj("no", "20239901", "name", "新同学"))), 201);
+
+        JsonNode first = call(loginRequest("20239901", "123456"), 200).path("data");
+        assertTrue(first.path("mustChangePassword").asBoolean());
+        String s = first.path("token").asText();
+        assertTrue(call(auth(get("/api/auth/me"), s), 200).path("data").path("mustChangePassword").asBoolean());
+
+        String fresh = call(changePassword(s, "123456", "n3w-Pass"), 200).path("data").path("token").asText();
+        assertFalse(call(auth(get("/api/auth/me"), fresh), 200).path("data").path("mustChangePassword").asBoolean());
+        // 种子账号不强制提示
+        assertFalse(call(loginRequest("T0012", "123456"), 200).path("data").path("mustChangePassword").asBoolean());
     }
 
     @Test
@@ -501,6 +579,22 @@ class ApiIntegrationTest {
 
     private String login(String username) throws Exception {
         return call(loginRequest(username, "123456"), 200).path("data").path("token").asText();
+    }
+
+    private MockHttpServletRequestBuilder changePassword(String token, String oldPass, String newPass) throws Exception {
+        return auth(post("/api/auth/password"), token).contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsBytes(obj("oldPassword", oldPass, "newPassword", newPass)));
+    }
+
+    /** 按升级前的格式（username|role|过期时间，无版本号）签名 */
+    private String legacyToken(String username, String role) throws Exception {
+        String payload = username + "|" + role + "|" + (System.currentTimeMillis() + 3600_000L);
+        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec(
+                authSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        java.util.Base64.Encoder enc = java.util.Base64.getUrlEncoder().withoutPadding();
+        String body = enc.encodeToString(payload.getBytes(StandardCharsets.UTF_8));
+        return body + "." + enc.encodeToString(mac.doFinal(body.getBytes(StandardCharsets.UTF_8)));
     }
 
     private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder b, String token) {

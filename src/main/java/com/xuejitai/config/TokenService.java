@@ -12,8 +12,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
 /**
- * 无状态 token：payload = username|role|过期时间戳，签名用 HMAC-SHA256。
- * 不落库、不做会话表——与本项目「不做会话管理」的范围一致。
+ * 无状态 token：payload = username|role|过期时间戳|token 版本，签名用 HMAC-SHA256。
+ * 不做会话表；吊销靠账号上的 token_version——退出登录/改口令时 +1，旧 token 即失效。
  */
 @Service
 public class TokenService {
@@ -41,15 +41,28 @@ public class TokenService {
         log.warn("正在使用演示用 token 密钥，生产环境请设置环境变量 XJT_AUTH_SECRET");
     }
 
-    public String issue(String username, String role) {
+    /** tokenVersion 取自账号当前值；退出登录或修改口令后账号版本 +1，之前签发的 token 全部失效 */
+    public String issue(String username, String role, int tokenVersion) {
         long expireAt = System.currentTimeMillis() + ttlHours * 3600_000L;
-        String payload = username + "|" + role + "|" + expireAt;
+        String payload = username + "|" + role + "|" + expireAt + "|" + tokenVersion;
         String body = encode(payload.getBytes(StandardCharsets.UTF_8));
         return body + "." + encode(sign(body));
     }
 
+    /** 旧版 token 只有三段（无版本号），按版本 0 处理，升级后不会把已登录的人全部踢下线 */
+    public static int tokenVersionOf(String[] fields) {
+        if (fields == null || fields.length < 4) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(fields[3]);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
     /**
-     * @return 校验通过时返回 payload 三段；失败返回 null
+     * @return 校验通过时返回 payload 各段（username|role|过期时间[|版本]）；失败返回 null
      */
     public String[] verify(String token) {
         if (token == null || token.indexOf('.') < 0) {
@@ -65,7 +78,7 @@ public class TokenService {
         }
         String payload = new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8);
         String[] fields = payload.split("\\|");
-        if (fields.length != 3) {
+        if (fields.length != 3 && fields.length != 4) {
             return null;
         }
         try {

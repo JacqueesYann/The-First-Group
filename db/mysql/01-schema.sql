@@ -22,6 +22,8 @@ CREATE TABLE t_user (
   role         VARCHAR(16) NOT NULL COMMENT 'teacher / student',
   display_name VARCHAR(50) NOT NULL COMMENT '显示名',
   status       VARCHAR(16) NOT NULL DEFAULT 'active' COMMENT 'active / disabled',
+  token_version INT        NOT NULL DEFAULT 0 COMMENT 'token 版本：退出登录/修改口令时 +1，旧 token 全部失效',
+  must_change_password INT NOT NULL DEFAULT 0 COMMENT '1 = 仍是初始口令，提示尽快修改',
   PRIMARY KEY (id),
   UNIQUE KEY uk_user_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='账号';

@@ -109,8 +109,12 @@
 { "username": "T0012", "password": "123456" }
 // 200
 { "code": "OK", "message": "登录成功",
-  "data": { "token": "…", "username": "T0012", "role": "teacher", "displayName": "王建国" } }
+  "data": { "token": "…", "username": "T0012", "role": "teacher", "displayName": "王建国",
+            "mustChangePassword": false } }
 ```
+
+`mustChangePassword = true` 表示账号仍在使用系统分配的初始口令（教师新建学生时为 `true`），
+前端可据此提示尽快修改；目前**只做提示、不拦截**其他接口。
 
 判定顺序（服务端）：① 字段缺失 → 400 `BAD_REQUEST`；② `X-Simulate-Failure: 1` → 500 `SIMULATED_FAILURE`；
 ③ 该登录名处于锁定期 → 429 `TOO_MANY_ATTEMPTS`；
@@ -119,10 +123,33 @@
 **角色来自数据库记录，绝不按登录名格式推断。**
 
 ### 3.2 `POST /api/auth/logout`
-无请求体；返回 200 `OK`。token 无状态，前端删除即可（服务端不维护会话表）。
+无请求体；返回 200 `OK`。服务端把账号的 `token_version` +1，该账号此前签发的**所有** token（含其他设备）立即失效，
+再用旧 token 请求 → 401 `UNAUTHORIZED`「登录状态已失效，请重新登录。」。不维护会话表。
 
 ### 3.3 `GET /api/auth/me`
-返回当前身份 `{ username, role, displayName }`；token 失效 → 401 `UNAUTHORIZED`。
+返回当前身份 `{ username, role, displayName, mustChangePassword }`；token 失效 → 401 `UNAUTHORIZED`。
+
+### 3.4 `POST /api/auth/password`（修改口令）
+
+```json
+// 请求
+{ "oldPassword": "123456", "newPassword": "n3w-Pass" }
+// 200
+{ "code": "OK", "message": "口令已修改，其他设备需重新登录",
+  "data": { "token": "…新 token…", "mustChangePassword": false } }
+```
+
+| 状态 | code | 场景 |
+|---|---|---|
+| 400 | `BAD_REQUEST` | 原口令或新口令为空 |
+| 400 | `INVALID_OLD_PASSWORD` | 原口令不正确（与登录共用失败计数） |
+| 400 | `INVALID_NEW_PASSWORD` | 新口令长度不在 6～32 位、与原口令相同、或等于初始口令 `123456` |
+| 429 | `TOO_MANY_ATTEMPTS` | 连续输错原口令达到上限，锁定期内拒绝 |
+
+成功后写入新哈希、清除 `mustChangePassword`、`token_version` +1：旧 token 全部失效，客户端改用响应里的新 token。
+
+> token 格式：`base64url(username|role|过期时间|token_version).签名`。升级前签发的三段式 token 视为版本 0，
+> 账号未退出/未改口令时继续有效，升级不会把已登录用户踢下线。
 
 ---
 

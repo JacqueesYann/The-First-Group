@@ -204,10 +204,11 @@ public class ClassService {
         // 学号即登录名，账号同步创建
         User u = new User();
         u.setUsername(cleanNo);
-        u.setPassword(passwordHasher.hash("123456"));
+        u.setPassword(passwordHasher.hash(AuthService.INITIAL_PASSWORD));
         u.setRole("student");
         u.setDisplayName(cleanName);
         u.setStatus("active");
+        u.setMustChangePassword(1);
         userMapper.insert(u);
 
         return studentView(s, c.getName());

@@ -48,6 +48,12 @@ public class AuthInterceptor implements HandlerInterceptor {
             writeUnauthorized(response, "账号不可用，请重新登录。");
             return false;
         }
+        int current = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
+        if (TokenService.tokenVersionOf(fields) != current) {
+            // 已退出登录或修改过口令：之前签发的 token 一律作废
+            writeUnauthorized(response, "登录状态已失效，请重新登录。");
+            return false;
+        }
         AuthContext.set(new AuthContext.Principal(user.getUsername(), user.getRole(), user.getDisplayName()));
         return true;
     }
