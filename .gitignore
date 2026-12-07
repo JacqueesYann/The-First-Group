@@ -3,3 +3,7 @@ data/
 *.log
 .idea/
 *.iml
+# Visual Studio 工作区缓存
+.vs/
+# 前端依赖，由 npm install 生成
+node_modules/
