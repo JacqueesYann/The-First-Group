@@ -146,9 +146,8 @@ public class BatchService {
                     "阶段性保存时更正", "rose", "score");
         }
 
-        batch.setVersion((batch.getVersion() == null ? 0 : batch.getVersion()) + 1);
         batch.setSavedAt(ScoreUtil.nowShort());
-        batchMapper.updateById(batch);
+        persist(batch);
 
         List<Grade> after = gradesOf(batch.getId());
         return ApiResponse.map(
@@ -182,8 +181,7 @@ public class BatchService {
 
         batch.setStatus("confirmed");
         batch.setConfirmedAt(ScoreUtil.now());
-        batch.setVersion((batch.getVersion() == null ? 0 : batch.getVersion()) + 1);
-        batchMapper.updateById(batch);
+        persist(batch);
         changeService.log(code, code + " × " + klass, "批次状态 草稿 → 已确认", "草稿", "已确认",
                 "全班成绩均合法，最终确认并公布", "mint", "batch");
         return ApiResponse.map("batch", Stats.batchView(batch, grades));
@@ -203,8 +201,7 @@ public class BatchService {
 
         batch.setStatus("draft");
         batch.setConfirmedAt(null);   // 响应用的是这个对象，必须同步清空，否则返回的 confirmedAt 仍是旧值
-        batch.setVersion((batch.getVersion() == null ? 0 : batch.getVersion()) + 1);
-        batchMapper.updateById(batch);
+        persist(batch);
         // confirmed_at 置空必须用 UpdateWrapper.set，updateById 会忽略 null
         batchMapper.update(null, new UpdateWrapper<Batch>()
                 .eq("id", batch.getId()).set("confirmed_at", null));
@@ -252,8 +249,7 @@ public class BatchService {
         }
         changeService.log(code, code + " × " + klass, "加入成员 " + String.join("、", added),
                 "—", added.size() + " 人", "按班加入课程成员", "sky", "batch");
-        batch.setVersion((batch.getVersion() == null ? 0 : batch.getVersion()) + 1);
-        batchMapper.updateById(batch);
+        persist(batch);
 
         return ApiResponse.map("batch", Stats.batchView(batch, gradesOf(batch.getId())),
                 "added", added.size());
@@ -274,8 +270,7 @@ public class BatchService {
         gradeMapper.deleteById(grade.getId());
         changeService.log(code, no + " " + grade.getStudentName(), "移出课程成员", "在批次中", "已移出",
                 "教师手动移出（草稿批次）", "rose", "batch");
-        batch.setVersion((batch.getVersion() == null ? 0 : batch.getVersion()) + 1);
-        batchMapper.updateById(batch);
+        persist(batch);
         return ApiResponse.map("batch", Stats.batchView(batch, gradesOf(batch.getId())));
     }
 
@@ -284,6 +279,22 @@ public class BatchService {
     private List<Grade> gradesOf(Long batchId) {
         return gradeMapper.selectList(new QueryWrapper<Grade>()
                 .eq("batch_id", batchId).orderByAsc("student_no"));
+    }
+
+    /**
+     * 写回批次并把版本号 +1，带 {@code WHERE version = 读取时的版本} 条件（乐观锁）。
+     * 版本检查与写回之间若有别的请求抢先提交，这里更新 0 行并抛 409，
+     * 整个事务回滚，本次已写的成绩也不会落库，避免并发时后写覆盖先写。
+     */
+    private void persist(Batch batch) {
+        int expected = batch.getVersion() == null ? 0 : batch.getVersion();
+        batch.setVersion(expected + 1);
+        int rows = batchMapper.update(batch,
+                new QueryWrapper<Batch>().eq("id", batch.getId()).eq("version", expected));
+        if (rows == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "VERSION_CONFLICT",
+                    "批次已被他人修改，请刷新后重试", ApiResponse.map("clientVersion", expected));
+        }
     }
 
     private void checkVersion(Batch batch, Integer version) {
