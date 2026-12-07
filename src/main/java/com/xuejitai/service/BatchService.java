@@ -202,6 +202,7 @@ public class BatchService {
         checkVersion(batch, version);
 
         batch.setStatus("draft");
+        batch.setConfirmedAt(null);   // 响应用的是这个对象，必须同步清空，否则返回的 confirmedAt 仍是旧值
         batch.setVersion((batch.getVersion() == null ? 0 : batch.getVersion()) + 1);
         batchMapper.updateById(batch);
         // confirmed_at 置空必须用 UpdateWrapper.set，updateById 会忽略 null

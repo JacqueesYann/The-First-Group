@@ -1,0 +1,431 @@
+package com.xuejitai;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.xuejitai.config.SeedInitializer;
+import com.xuejitai.entity.User;
+import com.xuejitai.mapper.UserMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * 接口集成测试：内存 H2 + 真实种子数据，覆盖登录、权限、成绩校验、版本冲突、
+ * 确认/只读/退回草稿、公布口径等核心业务规则。
+ * <p>
+ * 每个用例在事务里执行并在结束后回滚，用例之间互不影响。
+ * 种子口令是明文（登录时才升级为哈希），正好可以一并测试旧数据兼容。
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+@TestPropertySource(properties = {
+        "spring.datasource.url=jdbc:h2:mem:xjt_it;MODE=MySQL;DATABASE_TO_LOWER=TRUE;"
+                + "CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1",
+        "mybatis-plus.configuration.log-impl=org.apache.ibatis.logging.nologging.NoLoggingImpl",
+        "logging.level.org.springframework.test.context.transaction=WARN"
+})
+class ApiIntegrationTest {
+
+    private static final String KLASS = "计算机2101";
+    private static final String BATCH = "/api/courses/CS101/batches/{klass}";
+
+    @Autowired
+    private MockMvc mvc;
+    @Autowired
+    private ObjectMapper om;
+    @Autowired
+    private UserMapper userMapper;
+    @Autowired
+    private SeedInitializer seedInitializer;
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    /* ===================== 登录与权限 ===================== */
+
+    @Test
+    void teacherLoginSucceeds() throws Exception {
+        JsonNode n = call(loginRequest("T0012", "123456"), 200);
+        assertEquals("OK", n.path("code").asText());
+        assertEquals("teacher", n.path("data").path("role").asText());
+        assertFalse(n.path("data").path("token").asText().isEmpty());
+    }
+
+    @Test
+    void wrongPasswordIsRejected() throws Exception {
+        JsonNode n = call(loginRequest("T0012", "bad"), 401);
+        assertEquals("INVALID_CREDENTIALS", n.path("code").asText());
+    }
+
+    @Test
+    void disabledAccountIsRejected() throws Exception {
+        JsonNode n = call(loginRequest("20230110", "123456"), 401);
+        assertEquals("ACCOUNT_DISABLED", n.path("code").asText());
+    }
+
+    @Test
+    void missingFieldsAreRejected() throws Exception {
+        call(loginRequest("", "123456"), 400);
+        call(loginRequest("T0012", ""), 400);
+    }
+
+    @Test
+    void legacyPlaintextPasswordIsUpgradedOnLogin() throws Exception {
+        assertEquals("123456", passwordOf("20230101"));
+        call(loginRequest("20230101", "123456"), 200);
+        assertTrue(passwordOf("20230101").startsWith("pbkdf2$"));
+        // 升级后仍能用同一口令登录，错误口令仍被拒绝
+        call(loginRequest("20230101", "123456"), 200);
+        call(loginRequest("20230101", "654321"), 401);
+    }
+
+    @Test
+    void requestsWithoutTokenAreRejected() throws Exception {
+        JsonNode n = call(get("/api/courses"), 401);
+        assertEquals("UNAUTHORIZED", n.path("code").asText());
+    }
+
+    @Test
+    void rolesCannotCrossOver() throws Exception {
+        String teacher = login("T0012");
+        String student = login("20230101");
+        assertEquals("FORBIDDEN", call(auth(get("/api/courses"), student), 403).path("code").asText());
+        assertEquals("FORBIDDEN", call(auth(get("/api/student/grades"), teacher), 403).path("code").asText());
+    }
+
+    /* ===================== 成绩录入规则 ===================== */
+
+    @Test
+    void illegalScoresAreNamedAndNothingIsWritten() throws Exception {
+        String t = login("T0012");
+        JsonNode before = batch(t);
+        String no0 = before.path("grades").get(0).path("no").asText();
+        String no1 = before.path("grades").get(1).path("no").asText();
+        int v = version(before);
+        Integer score0 = dbScore(no0);
+        Integer score1 = dbScore(no1);
+
+        // 一个合法、一个非法：整批拒绝，合法那条也不能写入
+        JsonNode n = saveGrades(t, v, 400, gradeItem(no0, 99.0), gradeItem(no1, 101.0));
+        assertEquals("INVALID_SCORE", n.path("code").asText());
+        assertEquals(1, n.path("data").path("offenders").size());
+        assertEquals(no1, n.path("data").path("offenders").get(0).path("no").asText());
+
+        // 直接查库：用例在同一事务里，经 MyBatis 读取会命中一级缓存，不能说明库里的真实状态
+        assertEquals(score0, dbScore(no0));
+        assertEquals(score1, dbScore(no1));
+        assertEquals(v, dbVersion());
+
+        // 非整数同样非法
+        assertEquals("INVALID_SCORE", saveGrades(t, v, 400, gradeItem(no0, 88.5)).path("code").asText());
+    }
+
+    @Test
+    void staleVersionIsRejectedAsConflict() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        String no = b.path("grades").get(0).path("no").asText();
+        JsonNode n = saveGrades(t, version(b) - 1, 409, gradeItem(no, 70.0));
+        assertEquals("VERSION_CONFLICT", n.path("code").asText());
+        assertEquals(version(b), n.path("data").path("serverVersion").asInt());
+    }
+
+    @Test
+    void savingBumpsVersionAndKeepsDraft() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        String no = b.path("grades").get(0).path("no").asText();
+        int v = version(b);
+
+        JsonNode n = saveGrades(t, v, 200, gradeItem(no, 77.0));
+        assertEquals(v + 1, n.path("data").path("batch").path("version").asInt());
+        assertEquals("draft", n.path("data").path("batch").path("status").asText());
+        assertEquals(Integer.valueOf(77), scoreOf(batch(t), no));
+    }
+
+    @Test
+    void zeroIsAScoreAndClearingMeansMissing() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        String no = b.path("grades").get(0).path("no").asText();
+
+        saveGrades(t, version(b), 200, gradeItem(no, 0.0));
+        JsonNode zero = gradeOf(batch(t), no);
+        assertEquals(0, zero.path("score").asInt());
+        assertEquals("fail", zero.path("judge").asText());   // 0 分：已录入且不及格，不是未录入
+
+        saveGrades(t, version(batch(t)), 200, gradeItem(no, null));
+        JsonNode cleared = gradeOf(batch(t), no);
+        assertTrue(cleared.path("score").isNull());
+        assertEquals("missing", cleared.path("judge").asText());
+    }
+
+    /* ===================== 确认 / 只读 / 退回草稿 ===================== */
+
+    @Test
+    void confirmIsRefusedWhileAnyScoreIsMissing() throws Exception {
+        String t = login("T0012");
+        fillAll(t, 80);
+        JsonNode b = batch(t);
+        String no = b.path("grades").get(0).path("no").asText();
+        saveGrades(t, version(b), 200, gradeItem(no, null));
+
+        JsonNode n = call(auth(post(BATCH + "/confirm", KLASS), t)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsBytes(obj("version", version(batch(t))))), 400);
+        assertEquals("INCOMPLETE", n.path("code").asText());
+        assertEquals(no, n.path("data").path("offenders").get(0).path("no").asText());
+        assertEquals("draft", batch(t).path("batch").path("status").asText());
+    }
+
+    @Test
+    void confirmedBatchIsReadOnly() throws Exception {
+        String t = login("T0012");
+        fillAll(t, 80);
+        confirm(t, 200);
+        assertEquals("confirmed", batch(t).path("batch").path("status").asText());
+
+        JsonNode b = batch(t);
+        String no = b.path("grades").get(0).path("no").asText();
+        assertEquals("CONFIRMED_LOCKED", saveGrades(t, version(b), 403, gradeItem(no, 10.0)).path("code").asText());
+        assertEquals("CONFIRMED_LOCKED",
+                call(auth(delete(BATCH + "/members/{no}", KLASS, no), t), 403).path("code").asText());
+    }
+
+    @Test
+    void reopenReturnsConfirmedBatchToDraft() throws Exception {
+        String t = login("T0012");
+        fillAll(t, 80);
+        confirm(t, 200);
+        int confirmedVersion = version(batch(t));
+
+        // 版本落后：冲突
+        assertEquals("VERSION_CONFLICT", reopen(t, confirmedVersion - 1, 409).path("code").asText());
+
+        JsonNode n = reopen(t, confirmedVersion, 200);
+        JsonNode view = n.path("data").path("batch");
+        assertEquals("draft", view.path("status").asText());
+        assertEquals(confirmedVersion + 1, view.path("version").asInt());
+        assertTrue(view.path("confirmedAt").isNull());
+
+        // 退回后可以改分；已是草稿再退回会被拒绝
+        JsonNode b = batch(t);
+        String no = b.path("grades").get(0).path("no").asText();
+        saveGrades(t, version(b), 200, gradeItem(no, 66.0));
+        assertEquals("BAD_REQUEST", reopen(t, version(batch(t)), 400).path("code").asText());
+    }
+
+    @Test
+    void addingMemberToConfirmedBatchReturnsItToDraft() throws Exception {
+        String t = login("T0012");
+        fillAll(t, 80);
+        confirm(t, 200);
+
+        ObjectNode body = om.createObjectNode();
+        body.putArray("nos").add("20230110");     // 种子里无班级归属的学生
+        call(auth(post(BATCH + "/members", KLASS), t)
+                .contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(body)), 200);
+
+        assertEquals("draft", batch(t).path("batch").path("status").asText());
+    }
+
+    /* ===================== 学生端公布口径 ===================== */
+
+    @Test
+    void draftScoresNeverReachTheStudent() throws Exception {
+        String t = login("T0012");
+        String s = login("20230101");
+        JsonNode b = batch(t);
+        // 草稿批次里 20230101 已有分数，但学生端必须是「待公布」且不带分数
+        assertNotNull(scoreOf(b, "20230101"));
+        JsonNode row = studentRow(s, "CS101");
+        assertEquals("pending", row.path("status").asText());
+        assertTrue(row.path("score").isNull());
+    }
+
+    @Test
+    void confirmPublishesAndReopenWithdraws() throws Exception {
+        String t = login("T0012");
+        String s = login("20230101");
+        fillAll(t, 80);
+        confirm(t, 200);
+
+        JsonNode published = studentRow(s, "CS101");
+        assertEquals("published", published.path("status").asText());
+        assertEquals(80, published.path("score").asInt());
+
+        reopen(t, version(batch(t)), 200);
+        JsonNode withdrawn = studentRow(s, "CS101");
+        assertEquals("pending", withdrawn.path("status").asText());
+        assertTrue(withdrawn.path("score").isNull());
+    }
+
+    /* ===================== 数据一致性 ===================== */
+
+    @Test
+    void renamingStudentUpdatesGradeRows() throws Exception {
+        String t = login("T0012");
+        call(auth(patch("/api/students/{no}", "20230101"), t)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsBytes(obj("name", "李明新"))), 200);
+        assertEquals("李明新", gradeOf(batch(t), "20230101").path("name").asText());
+    }
+
+    @Test
+    void restartSeedingDoesNotOverwriteTeacherEdits() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        String no = b.path("grades").get(0).path("no").asText();
+        saveGrades(t, version(b), 200, gradeItem(no, 51.0));
+
+        seedInitializer.run(null);      // 模拟重启：库里已有账号，必须跳过种子
+
+        assertEquals(Integer.valueOf(51), scoreOf(batch(t), no));
+    }
+
+    /* ===================== 辅助方法 ===================== */
+
+    private JsonNode call(MockHttpServletRequestBuilder req, int status) throws Exception {
+        MvcResult r = mvc.perform(req).andExpect(status().is(status)).andReturn();
+        String body = r.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return body.isEmpty() ? om.createObjectNode() : om.readTree(body);
+    }
+
+    private MockHttpServletRequestBuilder loginRequest(String username, String password) throws Exception {
+        return post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsBytes(obj("username", username, "password", password)));
+    }
+
+    private String login(String username) throws Exception {
+        return call(loginRequest(username, "123456"), 200).path("data").path("token").asText();
+    }
+
+    private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder b, String token) {
+        return b.header("Authorization", "Bearer " + token);
+    }
+
+    private Integer dbScore(String no) {
+        return jdbc.queryForObject(
+                "SELECT g.score FROM t_grade g JOIN t_batch b ON g.batch_id = b.id JOIN t_course c ON b.course_id = c.id "
+                        + "WHERE c.code = 'CS101' AND b.class_name = ? AND g.student_no = ?",
+                Integer.class, KLASS, no);
+    }
+
+    private int dbVersion() {
+        return jdbc.queryForObject(
+                "SELECT b.version FROM t_batch b JOIN t_course c ON b.course_id = c.id "
+                        + "WHERE c.code = 'CS101' AND b.class_name = ?",
+                Integer.class, KLASS);
+    }
+
+    private String passwordOf(String username) {
+        User u = userMapper.selectOne(new QueryWrapper<User>().eq("username", username));
+        return u.getPassword();
+    }
+
+    private ObjectNode obj(Object... kv) {
+        ObjectNode n = om.createObjectNode();
+        for (int i = 0; i + 1 < kv.length; i += 2) {
+            n.set(String.valueOf(kv[i]), om.valueToTree(kv[i + 1]));
+        }
+        return n;
+    }
+
+    private ObjectNode gradeItem(String no, Double score) {
+        ObjectNode n = om.createObjectNode();
+        n.put("no", no);
+        if (score == null) {
+            n.putNull("score");
+        } else {
+            n.put("score", score);
+        }
+        return n;
+    }
+
+    private JsonNode batch(String teacherToken) throws Exception {
+        return call(auth(get(BATCH, KLASS), teacherToken), 200).path("data");
+    }
+
+    private int version(JsonNode batchData) {
+        return batchData.path("batch").path("version").asInt();
+    }
+
+    private JsonNode gradeOf(JsonNode batchData, String no) {
+        for (JsonNode g : batchData.path("grades")) {
+            if (no.equals(g.path("no").asText())) {
+                return g;
+            }
+        }
+        throw new AssertionError("批次中没有学生 " + no);
+    }
+
+    private Integer scoreOf(JsonNode batchData, String no) {
+        JsonNode s = gradeOf(batchData, no).path("score");
+        return s.isNull() ? null : s.asInt();
+    }
+
+    private JsonNode saveGrades(String t, int version, int expectedStatus, ObjectNode... items) throws Exception {
+        ObjectNode body = om.createObjectNode();
+        body.put("version", version);
+        ArrayNode arr = body.putArray("grades");
+        for (ObjectNode item : items) {
+            arr.add(item);
+        }
+        return call(auth(put(BATCH + "/grades", KLASS), t)
+                .contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(body)), expectedStatus);
+    }
+
+    /** 把全班成绩都填成同一个合法分数，使批次满足确认条件 */
+    private void fillAll(String t, int score) throws Exception {
+        JsonNode b = batch(t);
+        ObjectNode[] items = new ObjectNode[b.path("grades").size()];
+        for (int i = 0; i < items.length; i++) {
+            items[i] = gradeItem(b.path("grades").get(i).path("no").asText(), (double) score);
+        }
+        saveGrades(t, version(b), 200, items);
+    }
+
+    private JsonNode confirm(String t, int expectedStatus) throws Exception {
+        return call(auth(post(BATCH + "/confirm", KLASS), t).contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsBytes(obj("version", version(batch(t))))), expectedStatus);
+    }
+
+    private JsonNode reopen(String t, int version, int expectedStatus) throws Exception {
+        return call(auth(post(BATCH + "/reopen", KLASS), t).contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsBytes(obj("version", version))), expectedStatus);
+    }
+
+    private JsonNode studentRow(String studentToken, String code) throws Exception {
+        JsonNode grades = call(auth(get("/api/student/grades"), studentToken), 200).path("data").path("grades");
+        for (JsonNode g : grades) {
+            if (code.equals(g.path("code").asText())) {
+                return g;
+            }
+        }
+        throw new AssertionError("学生端没有课程 " + code);
+    }
+}
