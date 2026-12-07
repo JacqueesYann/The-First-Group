@@ -211,7 +211,19 @@
 | DELETE | `/api/courses/{code}` | 删除课程；课程下还有批次 → 409 `COURSE_HAS_BATCHES` |
 | POST | `/api/courses/{code}/batches` | `{ klass }` 开设批次 → 201，该班当前学生全部加入（成绩未录入）；班级无学生时状态为 `empty`。已存在 → 409 `BATCH_EXISTS`；班级不存在 → 404 |
 | DELETE | `/api/courses/{code}/batches/{klass}` | 删除批次及其成员行；已确认 → 403 `CONFIRMED_LOCKED`；已录入任何成绩 → 409 `BATCH_HAS_SCORES`（不提供级联删除成绩） |
-| GET | `/api/courses/{code}/stats` | 课程级统计：`[ { klass, total, entered, missing, fail, zero, status } ]` |
+| GET | `/api/courses/{code}/stats` | 课程级统计，见下方「统计字段」 |
+
+#### 统计字段
+
+`/stats` 与批次详情里的 `batch` 都包含以下字段（只增不改，旧字段含义不变）：
+
+| 字段 | 说明 |
+|---|---|
+| `avg` | 已录入合法成绩的平均分，保留一位小数；全部未录入时为 `null` |
+| `max` / `min` | 最高 / 最低分；全部未录入时为 `null` |
+| `bands` | 分数段人数：`fail`（<60）、`60-69`、`70-79`、`80-89`、`90-100`（含 100 分） |
+
+未录入（`null`）和非法值不计入平均分与分数段；`fail` 段人数与原有的 `fail` 字段一致。
 
 > 教师账号的新增 / 停用暂未提供接口：系统目前没有管理员角色，任何教师都能管理其他教师账号存在越权风险，需先设计权限模型。
 

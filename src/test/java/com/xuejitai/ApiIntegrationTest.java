@@ -801,6 +801,42 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void statsIncludeDistributionWithoutChangingExistingFields() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        int[] scores = {55, 62, 69, 76, 83, 90};
+        ObjectNode[] items = new ObjectNode[b.path("grades").size()];
+        for (int i = 0; i < items.length; i++) {
+            Double score = i < scores.length ? (double) scores[i] : null;   // 6 人有分，其余未录入
+            items[i] = gradeItem(b.path("grades").get(i).path("no").asText(), score);
+        }
+        saveGrades(t, version(b), 200, items);
+
+        JsonNode row = null;
+        for (JsonNode r : call(auth(get("/api/courses/CS101/stats"), t), 200).path("data")) {
+            if (KLASS.equals(r.path("klass").asText())) {
+                row = r;
+            }
+        }
+        assertNotNull(row);
+        assertEquals(6, row.path("entered").asInt());
+        assertEquals(items.length - 6, row.path("missing").asInt());
+        assertEquals(1, row.path("fail").asInt());
+        assertEquals(72.5, row.path("avg").asDouble());
+        assertEquals(90, row.path("max").asInt());
+        assertEquals(55, row.path("min").asInt());
+        assertEquals(1, row.path("bands").path("fail").asInt());
+        assertEquals(2, row.path("bands").path("60-69").asInt());
+        assertEquals(1, row.path("bands").path("70-79").asInt());
+        assertEquals(1, row.path("bands").path("80-89").asInt());
+        assertEquals(1, row.path("bands").path("90-100").asInt());
+
+        JsonNode batchView = batch(t).path("batch");
+        assertEquals(72.5, batchView.path("avg").asDouble());
+        call(auth(get("/api/courses/CS101/stats"), login("20230101")), 403);
+    }
+
+    @Test
     void restartSeedingDoesNotOverwriteTeacherEdits() throws Exception {
         String t = login("T0012");
         JsonNode b = batch(t);
