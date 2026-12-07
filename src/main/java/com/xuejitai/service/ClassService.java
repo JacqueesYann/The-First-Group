@@ -6,11 +6,13 @@ import com.xuejitai.common.ApiException;
 import com.xuejitai.common.ApiResponse;
 import com.xuejitai.config.PasswordHasher;
 import com.xuejitai.entity.Batch;
+import com.xuejitai.entity.Grade;
 import com.xuejitai.entity.Clazz;
 import com.xuejitai.entity.Student;
 import com.xuejitai.entity.User;
 import com.xuejitai.mapper.BatchMapper;
 import com.xuejitai.mapper.ClazzMapper;
+import com.xuejitai.mapper.GradeMapper;
 import com.xuejitai.mapper.StudentMapper;
 import com.xuejitai.mapper.UserMapper;
 import org.springframework.http.HttpStatus;
@@ -37,15 +39,18 @@ public class ClassService {
     private final BatchMapper batchMapper;
     private final ChangeService changeService;
     private final PasswordHasher passwordHasher;
+    private final GradeMapper gradeMapper;
 
     public ClassService(ClazzMapper clazzMapper, StudentMapper studentMapper, UserMapper userMapper,
-                        BatchMapper batchMapper, ChangeService changeService, PasswordHasher passwordHasher) {
+                        BatchMapper batchMapper, ChangeService changeService, PasswordHasher passwordHasher,
+                        GradeMapper gradeMapper) {
         this.clazzMapper = clazzMapper;
         this.studentMapper = studentMapper;
         this.userMapper = userMapper;
         this.batchMapper = batchMapper;
         this.changeService = changeService;
         this.passwordHasher = passwordHasher;
+        this.gradeMapper = gradeMapper;
     }
 
     public Map<String, Object> list() {
@@ -212,6 +217,9 @@ public class ClassService {
             u.setDisplayName(clean);
             userMapper.updateById(u);
         }
+        // 成绩表里冗余了学生姓名，必须同步，否则批次与学生端仍显示旧名字
+        gradeMapper.update(null, new UpdateWrapper<Grade>()
+                .eq("student_no", no).set("student_name", clean));
         return ApiResponse.map("no", no, "name", clean);
     }
 
