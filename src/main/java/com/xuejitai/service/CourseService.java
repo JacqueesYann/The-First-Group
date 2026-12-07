@@ -1,6 +1,7 @@
 package com.xuejitai.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.xuejitai.common.ApiException;
 import com.xuejitai.common.ApiResponse;
 import com.xuejitai.common.Stats;
@@ -30,14 +31,16 @@ public class CourseService {
     private final GradeMapper gradeMapper;
     private final UserMapper userMapper;
     private final ClassService classService;
+    private final ChangeService changeService;
 
     public CourseService(CourseMapper courseMapper, BatchMapper batchMapper, GradeMapper gradeMapper,
-                         UserMapper userMapper, ClassService classService) {
+                         UserMapper userMapper, ClassService classService, ChangeService changeService) {
         this.courseMapper = courseMapper;
         this.batchMapper = batchMapper;
         this.gradeMapper = gradeMapper;
         this.userMapper = userMapper;
         this.classService = classService;
+        this.changeService = changeService;
     }
 
     public List<Map<String, Object>> list() {
@@ -93,6 +96,40 @@ public class CourseService {
         courseMapper.insert(c);
         return ApiResponse.map("code", c.getCode(), "name", c.getName(), "tone", c.getTone(),
                 "teacher", teacherName(c.getTeacherNo()), "batches", new ArrayList<Object>());
+    }
+
+    /** 只改名称；课程代码是各处引用的键（变更记录、学生历史学期），不允许修改 */
+    @Transactional
+    public Map<String, Object> rename(String code, String name) {
+        Course c = requireCourse(code);
+        String cleanName = name == null ? "" : name.trim();
+        if (cleanName.isEmpty()) {
+            throw ApiException.badRequest("课程名称不能为空");
+        }
+        if (cleanName.length() > 80) {
+            throw ApiException.badRequest("课程名称不能超过 80 个字");
+        }
+        String old = c.getName();
+        if (!cleanName.equals(old)) {
+            courseMapper.update(null, new UpdateWrapper<Course>().eq("id", c.getId()).set("name", cleanName));
+            changeService.log(c.getCode(), "课程 " + c.getCode(), "课程名称 " + old + " → " + cleanName,
+                    old, cleanName, "历史学期的课程名保持原样", "sky", "batch");
+        }
+        return ApiResponse.map("code", c.getCode(), "name", cleanName);
+    }
+
+    /** 只能删除没有任何批次的课程；有批次时须先逐个删除（批次有成绩时不允许删除） */
+    @Transactional
+    public Map<String, Object> delete(String code) {
+        Course c = requireCourse(code);
+        long batches = batchMapper.selectCount(new QueryWrapper<Batch>().eq("course_id", c.getId()));
+        if (batches > 0) {
+            throw ApiException.conflict("COURSE_HAS_BATCHES", "课程下还有 " + batches + " 个批次，不能删除");
+        }
+        courseMapper.deleteById(c.getId());
+        changeService.log(c.getCode(), "课程 " + c.getCode(), "删除课程 " + c.getName(),
+                c.getName(), "已删除", "课程下没有批次", "rose", "batch");
+        return ApiResponse.map("deleted", true, "code", c.getCode());
     }
 
     /**

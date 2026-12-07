@@ -9,6 +9,7 @@ import com.xuejitai.common.Stats;
 import com.xuejitai.dto.GradeItem;
 import com.xuejitai.dto.SaveGradesRequest;
 import com.xuejitai.entity.Batch;
+import com.xuejitai.entity.Clazz;
 import com.xuejitai.entity.Course;
 import com.xuejitai.entity.Grade;
 import com.xuejitai.entity.Student;
@@ -259,6 +260,67 @@ public class BatchService {
 
         return ApiResponse.map("batch", Stats.batchView(batch, gradesOf(batch.getId())),
                 "added", added.size());
+    }
+
+    /**
+     * 为课程开设一个班级批次，并把该班当前学生全部加入（成绩为未录入）。
+     * 班级没有学生时批次状态为 empty，之后加成员会自动转为草稿。
+     */
+    @Transactional
+    public Map<String, Object> createBatch(String code, String klass) {
+        Course course = courseService.requireCourse(code);
+        Clazz clazz = classService.requireClass(klass);
+        if (batchMapper.selectCount(new QueryWrapper<Batch>()
+                .eq("course_id", course.getId()).eq("class_name", clazz.getName())) > 0) {
+            throw ApiException.conflict("BATCH_EXISTS", course.getCode() + " × " + clazz.getName() + " 批次已存在");
+        }
+        List<Student> students = studentMapper.selectList(new QueryWrapper<Student>()
+                .eq("class_id", clazz.getId()).orderByAsc("student_no"));
+
+        Batch batch = new Batch();
+        batch.setCourseId(course.getId());
+        batch.setClassId(clazz.getId());
+        batch.setClassName(clazz.getName());
+        batch.setStatus(students.isEmpty() ? "empty" : "draft");
+        batch.setVersion(0);
+        batchMapper.insert(batch);
+        for (Student s : students) {
+            Grade g = new Grade();
+            g.setBatchId(batch.getId());
+            g.setStudentNo(s.getStudentNo());
+            g.setStudentName(s.getName());
+            gradeMapper.insert(g);
+        }
+        changeService.log(course.getCode(), course.getCode() + " × " + clazz.getName(), "开设批次",
+                "—", students.size() + " 人", "按班级当前名单生成", "sky", "batch");
+        return ApiResponse.map("batch", Stats.batchView(batch, gradesOf(batch.getId())));
+    }
+
+    /**
+     * 删除批次：只允许删除未确认且一个成绩都没录入的批次，避免误删已有成绩。
+     * 有成绩时先清空或保留，不提供级联删除。
+     */
+    @Transactional
+    public Map<String, Object> deleteBatch(String code, String klass) {
+        Batch batch = requireBatch(code, klass);
+        if ("confirmed".equals(batch.getStatus())) {
+            throw ApiException.forbidden("CONFIRMED_LOCKED", "已确认批次不能删除；如需调整请先退回草稿");
+        }
+        long entered = gradeMapper.selectCount(new QueryWrapper<Grade>()
+                .eq("batch_id", batch.getId()).isNotNull("score"));
+        if (entered > 0) {
+            throw ApiException.conflict("BATCH_HAS_SCORES", "该批次已录入 " + entered + " 个成绩，不能删除");
+        }
+        int members = gradeMapper.delete(new QueryWrapper<Grade>().eq("batch_id", batch.getId()));
+        int rows = batchMapper.delete(new QueryWrapper<Batch>()
+                .eq("id", batch.getId()).eq("version", batch.getVersion() == null ? 0 : batch.getVersion()));
+        if (rows == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "VERSION_CONFLICT", "批次已被他人修改，请刷新后重试");
+        }
+        String courseCode = courseService.requireCourse(code).getCode();
+        changeService.log(courseCode, courseCode + " × " + batch.getClassName(), "删除批次",
+                members + " 人", "已删除", "批次未录入任何成绩", "rose", "batch");
+        return ApiResponse.map("deleted", true, "klass", batch.getClassName(), "members", members);
     }
 
     @Transactional

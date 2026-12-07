@@ -2,8 +2,10 @@ package com.xuejitai.controller;
 
 import com.xuejitai.common.ApiResponse;
 import com.xuejitai.common.Guards;
+import com.xuejitai.dto.BatchRequest;
 import com.xuejitai.dto.CourseRequest;
 import com.xuejitai.dto.MembersRequest;
+import com.xuejitai.dto.NameRequest;
 import com.xuejitai.dto.SaveGradesRequest;
 import com.xuejitai.dto.VersionRequest;
 import com.xuejitai.service.BatchService;
@@ -17,6 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -63,6 +66,31 @@ public class CourseController {
     public ApiResponse detail(@PathVariable String code) {
         Guards.teacher();
         return ApiResponse.ok(courseService.detail(code));
+    }
+
+    @PatchMapping("/courses/{code}")
+    public ApiResponse rename(@PathVariable String code, @RequestBody NameRequest req) {
+        Guards.teacher();
+        return ApiResponse.ok("课程名称已更新", courseService.rename(code, req.getName()));
+    }
+
+    @DeleteMapping("/courses/{code}")
+    public ApiResponse delete(@PathVariable String code) {
+        Guards.teacher();
+        return ApiResponse.ok("课程已删除", courseService.delete(code));
+    }
+
+    @PostMapping("/courses/{code}/batches")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse createBatch(@PathVariable String code, @RequestBody BatchRequest req) {
+        Guards.teacher();
+        return ApiResponse.ok("批次已开设", batchService.createBatch(code, req.getKlass()));
+    }
+
+    @DeleteMapping("/courses/{code}/batches/{klass}")
+    public ApiResponse deleteBatch(@PathVariable String code, @PathVariable String klass) {
+        Guards.teacher();
+        return ApiResponse.ok("批次已删除", batchService.deleteBatch(code, klass));
     }
 
     @GetMapping("/courses/{code}/stats")

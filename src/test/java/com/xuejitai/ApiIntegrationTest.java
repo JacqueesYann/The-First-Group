@@ -716,6 +716,65 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void courseAndBatchLifecycle() throws Exception {
+        String t = login("T0012");
+        call(json(post("/api/courses"), t, obj("code", "CS199", "name", "测试课程")), 201);
+        int inClass = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM t_student s JOIN t_class c ON s.class_id = c.id WHERE c.name = ?", Integer.class, KLASS);
+
+        JsonNode b = call(json(post("/api/courses/CS199/batches"), t, obj("klass", KLASS)), 201).path("data").path("batch");
+        assertEquals(inClass, b.path("total").asInt());
+        assertEquals(inClass, b.path("missing").asInt());
+        assertEquals("draft", b.path("status").asText());
+        assertEquals("BATCH_EXISTS", call(json(post("/api/courses/CS199/batches"), t, obj("klass", KLASS)), 409).path("code").asText());
+        call(json(post("/api/courses/CS199/batches"), t, obj("klass", "不存在的班")), 404);
+
+        // 本班学生当前学期立即看到这门课，未公布不显示分数
+        JsonNode row = studentRow(login("20230101"), "CS199");
+        assertNotNull(row);
+        assertEquals("pending", row.path("status").asText());
+
+        assertEquals("COURSE_HAS_BATCHES", call(auth(delete("/api/courses/CS199"), t), 409).path("code").asText());
+        assertEquals(inClass, call(auth(delete("/api/courses/CS199/batches/{k}", KLASS), t), 200).path("data").path("members").asInt());
+        assertEquals(0, (int) jdbc.queryForObject(
+                "SELECT COUNT(*) FROM t_grade g LEFT JOIN t_batch b ON g.batch_id = b.id WHERE b.id IS NULL", Integer.class));
+        call(auth(delete("/api/courses/CS199"), t), 200);
+        call(auth(get("/api/courses/CS199"), t), 404);
+    }
+
+    @Test
+    void batchesWithScoresOrConfirmedCannotBeDeleted() throws Exception {
+        String t = login("T0012");
+        call(json(post("/api/courses"), t, obj("code", "CS198", "name", "测试课程")), 201);
+        JsonNode b = call(json(post("/api/courses/CS198/batches"), t, obj("klass", KLASS)), 201).path("data").path("batch");
+        String no = jdbc.queryForObject(
+                "SELECT MIN(s.student_no) FROM t_student s JOIN t_class c ON s.class_id = c.id WHERE c.name = ?", String.class, KLASS);
+        call(json(put("/api/courses/CS198/batches/{k}/grades", KLASS), t,
+                obj("version", b.path("version").asInt(), "grades", om.createArrayNode().add(gradeItem(no, 60.0)))), 200);
+        assertEquals("BATCH_HAS_SCORES", call(auth(delete("/api/courses/CS198/batches/{k}", KLASS), t), 409).path("code").asText());
+
+        fillAll(t, 80);
+        confirm(t, 200);
+        assertEquals("CONFIRMED_LOCKED", call(auth(delete(BATCH, KLASS), t), 403).path("code").asText());
+        assertEquals(1, (int) jdbc.queryForObject(
+                "SELECT COUNT(*) FROM t_batch b JOIN t_course c ON b.course_id = c.id WHERE c.code = 'CS198'", Integer.class));
+    }
+
+    @Test
+    void renamingACourseUpdatesTheCurrentSemesterOnly() throws Exception {
+        String t = login("T0012");
+        int changesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class);
+        call(json(patch("/api/courses/CS101"), t, obj("name", "程序设计（新版）")), 200);
+        assertEquals("程序设计（新版）", call(auth(get("/api/courses/CS101"), t), 200).path("data").path("name").asText());
+        assertEquals("程序设计（新版）", studentRow(login("20230101"), "CS101").path("name").asText());
+        assertEquals(changesBefore + 1, (int) jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class));
+
+        call(json(patch("/api/courses/CS101"), t, obj("name", "  ")), 400);
+        call(json(patch("/api/courses/CS101"), login("20230101"), obj("name", "x")), 403);
+        call(auth(delete("/api/courses/CS101"), login("20230101")), 403);
+    }
+
+    @Test
     void restartSeedingDoesNotOverwriteTeacherEdits() throws Exception {
         String t = login("T0012");
         JsonNode b = batch(t);
@@ -742,6 +801,10 @@ class ApiIntegrationTest {
 
     private String login(String username) throws Exception {
         return call(loginRequest(username, "123456"), 200).path("data").path("token").asText();
+    }
+
+    private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder b, String token, Object body) throws Exception {
+        return auth(b, token).contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(body));
     }
 
     private JsonNode importCsv(String t, int version, byte[] csv, int expectedStatus) throws Exception {
