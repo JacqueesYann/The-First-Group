@@ -36,6 +36,7 @@
 | 401 | `UNAUTHORIZED` | 无 token / token 失效 |
 | 401 | `INVALID_CREDENTIALS` | 账号或口令不匹配 |
 | 401 | `ACCOUNT_DISABLED` | 账号已停用 |
+| 429 | `TOO_MANY_ATTEMPTS` | 同一登录名连续失败 5 次后锁定 5 分钟（`xjt.auth.max-failures` / `lock-minutes` 可调），锁定期间连正确口令也拒绝 |
 | 403 | `FORBIDDEN` | 角色不符（学生访问教师接口、教师访问学生接口） |
 | 403 | `CONFIRMED_LOCKED` | 已确认批次尝试改分或移出成员 |
 | 404 | `NOT_FOUND` | 资源不存在（统一中性表述，不泄漏细节） |
@@ -112,7 +113,9 @@
 ```
 
 判定顺序（服务端）：① 字段缺失 → 400 `BAD_REQUEST`；② `X-Simulate-Failure: 1` → 500 `SIMULATED_FAILURE`；
-③ 账号不存在或口令不匹配 → 401 `INVALID_CREDENTIALS`；④ `status = disabled` → 401 `ACCOUNT_DISABLED`；⑤ 通过。
+③ 该登录名处于锁定期 → 429 `TOO_MANY_ATTEMPTS`；
+④ 账号不存在或口令不匹配 → 401 `INVALID_CREDENTIALS`（计入失败次数，不存在的账号同样计数）；
+⑤ `status = disabled` → 401 `ACCOUNT_DISABLED`；⑥ 通过（失败计数清零）。
 **角色来自数据库记录，绝不按登录名格式推断。**
 
 ### 3.2 `POST /api/auth/logout`
@@ -201,6 +204,15 @@
 - 有未录入或非法值 → 400 `INCOMPLETE`，`data.offenders = [{ no, name, reason }]`；
 - 全部合法 → 批次 `status = confirmed`，记录 `confirmedAt`，写变更记录；
 - 版本冲突 → 409；已确认 → 直接返回当前状态（幂等）。
+
+#### `POST /api/courses/{code}/batches/{klass}/reopen`
+
+```json
+{ "version": 9 }
+```
+- 仅**已确认**批次可退回；草稿 / 暂无学生 → 400 `BAD_REQUEST`；
+- 退回后 `status = draft`、`confirmedAt = null`、版本 +1，**公布随之撤销**（学生端回到「待公布」，不再带分数），写变更记录；
+- 版本落后 → 409 `VERSION_CONFLICT`。
 
 #### `POST /api/courses/{code}/batches/{klass}/members`
 

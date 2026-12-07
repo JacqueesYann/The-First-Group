@@ -49,6 +49,9 @@ xjt:
     # 生产必须通过环境变量 XJT_AUTH_SECRET 注入；未设置时使用演示密钥并在启动时告警
     secret: ${XJT_AUTH_SECRET:xuejitai-demo-secret-2026}
     ttl-hours: 12
+    # 登录失败限流：同一登录名连续失败 max-failures 次后锁定 lock-minutes 分钟（429 TOO_MANY_ATTEMPTS）
+    max-failures: 5
+    lock-minutes: 5
 
 logging:
   level:

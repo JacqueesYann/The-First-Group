@@ -5,9 +5,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.xuejitai.config.LoginAttemptService;
 import com.xuejitai.config.SeedInitializer;
 import com.xuejitai.entity.User;
 import com.xuejitai.mapper.UserMapper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -64,6 +67,15 @@ class ApiIntegrationTest {
     private SeedInitializer seedInitializer;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private LoginAttemptService loginAttempts;
+
+    /** 限流计数在内存里，不会随事务回滚，用例之间要手动复位，否则会互相锁住 */
+    @BeforeEach
+    @AfterEach
+    void resetLoginAttempts() {
+        loginAttempts.clear();
+    }
 
     /* ===================== 登录与权限 ===================== */
 
@@ -101,6 +113,44 @@ class ApiIntegrationTest {
         // 升级后仍能用同一口令登录，错误口令仍被拒绝
         call(loginRequest("20230101", "123456"), 200);
         call(loginRequest("20230101", "654321"), 401);
+    }
+
+    @Test
+    void repeatedFailuresLockTheAccountEvenForTheCorrectPassword() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            assertEquals("INVALID_CREDENTIALS", call(loginRequest("20230103", "bad"), 401).path("code").asText());
+        }
+        JsonNode locked = call(loginRequest("20230103", "123456"), 429);
+        assertEquals("TOO_MANY_ATTEMPTS", locked.path("code").asText());
+        // 其他账号不受影响
+        call(loginRequest("20230104", "123456"), 200);
+    }
+
+    @Test
+    void successfulLoginResetsTheFailureCounter() throws Exception {
+        for (int round = 0; round < 3; round++) {
+            for (int i = 0; i < 4; i++) {
+                call(loginRequest("20230105", "bad"), 401);
+            }
+            call(loginRequest("20230105", "123456"), 200);   // 每轮只失败 4 次再成功，永远不该被锁
+        }
+    }
+
+    @Test
+    void loginNameCaseCannotBypassTheLock() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            call(loginRequest("T0012", "bad"), 401);
+        }
+        assertEquals("TOO_MANY_ATTEMPTS", call(loginRequest("t0012", "123456"), 429).path("code").asText());
+    }
+
+    @Test
+    void unknownUsernamesAreCountedToo() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            call(loginRequest("no_such_user", "bad"), 401);
+        }
+        // 不存在的账号同样被锁定，不能靠「是否被锁」判断账号是否存在
+        assertEquals("TOO_MANY_ATTEMPTS", call(loginRequest("no_such_user", "bad"), 429).path("code").asText());
     }
 
     @Test

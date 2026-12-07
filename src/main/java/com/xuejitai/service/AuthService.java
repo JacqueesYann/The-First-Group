@@ -3,6 +3,7 @@ package com.xuejitai.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.xuejitai.common.ApiException;
 import com.xuejitai.common.ApiResponse;
+import com.xuejitai.config.LoginAttemptService;
 import com.xuejitai.config.PasswordHasher;
 import com.xuejitai.config.TokenService;
 import com.xuejitai.entity.User;
@@ -23,11 +24,14 @@ public class AuthService {
     private final UserMapper userMapper;
     private final TokenService tokenService;
     private final PasswordHasher passwordHasher;
+    private final LoginAttemptService loginAttempts;
 
-    public AuthService(UserMapper userMapper, TokenService tokenService, PasswordHasher passwordHasher) {
+    public AuthService(UserMapper userMapper, TokenService tokenService, PasswordHasher passwordHasher,
+                       LoginAttemptService loginAttempts) {
         this.userMapper = userMapper;
         this.tokenService = tokenService;
         this.passwordHasher = passwordHasher;
+        this.loginAttempts = loginAttempts;
     }
 
     public Map<String, Object> login(String username, String password, boolean simulateFailure) {
@@ -41,11 +45,20 @@ public class AuthService {
                     "请求失败：服务暂时不可用，请稍后重试。");
         }
 
+        long locked = loginAttempts.remainingLockMillis(name);
+        if (locked > 0) {
+            long minutes = (locked + 59_999) / 60_000;
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS",
+                    "登录失败次数过多，请 " + minutes + " 分钟后再试。");
+        }
+
         QueryWrapper<User> qw = new QueryWrapper<User>().eq("username", name);
         User user = userMapper.selectOne(qw);
         if (user == null || !passwordHasher.matches(pass, user.getPassword())) {
+            loginAttempts.recordFailure(name);
             throw ApiException.unauthorized("INVALID_CREDENTIALS", "登录名或口令不正确，请重新输入。");
         }
+        loginAttempts.recordSuccess(name);
         if ("disabled".equals(user.getStatus())) {
             throw ApiException.unauthorized("ACCOUNT_DISABLED", "该账号已停用，请联系教学管理员恢复。");
         }
