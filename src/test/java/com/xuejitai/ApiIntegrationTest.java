@@ -775,6 +775,32 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void transferKeepsGradesInTheOldBatches() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        String no = b.path("grades").get(0).path("no").asText();
+        saveGrades(t, version(b), 200, gradeItem(no, 88.0));
+        String target = jdbc.queryForObject("SELECT MIN(name) FROM t_class WHERE name <> ?", String.class, KLASS);
+        int gradeRows = jdbc.queryForObject("SELECT COUNT(*) FROM t_grade WHERE student_no = ?", Integer.class, no);
+        int targetBatchesWithStudent = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM t_grade g JOIN t_batch bt ON g.batch_id = bt.id WHERE bt.class_name = ? AND g.student_no = ?",
+                Integer.class, target, no);
+
+        call(json(post("/api/students/{no}/transfer", no), t, obj("toClass", target)), 200);
+
+        assertEquals(target, jdbc.queryForObject(
+                "SELECT c.name FROM t_student s JOIN t_class c ON s.class_id = c.id WHERE s.student_no = ?", String.class, no));
+        // 成绩行一条不增不减，仍留在原班批次；原批次版本不变
+        assertEquals(gradeRows, (int) jdbc.queryForObject("SELECT COUNT(*) FROM t_grade WHERE student_no = ?", Integer.class, no));
+        assertEquals(Integer.valueOf(88), dbScore(no));
+        assertEquals(version(b) + 1, dbVersion());
+        // 不会自动加入新班批次
+        assertEquals(targetBatchesWithStudent, (int) jdbc.queryForObject(
+                "SELECT COUNT(*) FROM t_grade g JOIN t_batch bt ON g.batch_id = bt.id WHERE bt.class_name = ? AND g.student_no = ?",
+                Integer.class, target, no));
+    }
+
+    @Test
     void restartSeedingDoesNotOverwriteTeacherEdits() throws Exception {
         String t = login("T0012");
         JsonNode b = batch(t);
