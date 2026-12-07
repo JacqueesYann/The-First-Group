@@ -7,8 +7,10 @@ spring:
 
   # 默认使用 H2（MySQL 兼容模式），文件落盘，重启后账号与成绩仍在。
   # 切 MySQL：--spring.profiles.active=mysql 并修改 application-mysql.yml。
+  # WRITE_DELAY=0：每次提交立即写入数据文件。H2 默认延迟约 0.5~1 秒才落盘，
+  # 直接关窗口 / 强杀进程会丢掉最后一刻的改动（教师刚保存的成绩、刚建的账号）。
   datasource:
-    url: jdbc:h2:file:./data/xuejitai;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;AUTO_SERVER=TRUE
+    url: jdbc:h2:file:./data/xuejitai;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;AUTO_SERVER=TRUE;WRITE_DELAY=0
     driver-class-name: org.h2.Driver
     username: sa
     password: ""
