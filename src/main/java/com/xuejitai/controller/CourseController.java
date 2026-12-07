@@ -9,7 +9,12 @@ import com.xuejitai.dto.VersionRequest;
 import com.xuejitai.service.BatchService;
 import com.xuejitai.service.ChangeService;
 import com.xuejitai.service.CourseService;
+import com.xuejitai.service.GradeCsvService;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,6 +26,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
+
 /** 课程、批次成绩、成员、变更记录（教师端） */
 @RestController
 @RequestMapping("/api")
@@ -29,11 +36,14 @@ public class CourseController {
     private final CourseService courseService;
     private final BatchService batchService;
     private final ChangeService changeService;
+    private final GradeCsvService gradeCsvService;
 
-    public CourseController(CourseService courseService, BatchService batchService, ChangeService changeService) {
+    public CourseController(CourseService courseService, BatchService batchService, ChangeService changeService,
+                            GradeCsvService gradeCsvService) {
         this.courseService = courseService;
         this.batchService = batchService;
         this.changeService = changeService;
+        this.gradeCsvService = gradeCsvService;
     }
 
     @GetMapping("/courses")
@@ -72,6 +82,25 @@ public class CourseController {
                                   @RequestBody SaveGradesRequest req) {
         Guards.teacher();
         return ApiResponse.ok("已阶段性保存（草稿，不公布）", batchService.saveGrades(code, klass, req));
+    }
+
+    @GetMapping("/courses/{code}/batches/{klass}/grades.csv")
+    public ResponseEntity<byte[]> exportGrades(@PathVariable String code, @PathVariable String klass) {
+        Guards.teacher();
+        byte[] body = gradeCsvService.export(code, klass);
+        ContentDisposition disposition = ContentDisposition.attachment()
+                .filename(code + "_" + klass + "_成绩.csv", StandardCharsets.UTF_8).build();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .body(body);
+    }
+
+    @PostMapping("/courses/{code}/batches/{klass}/grades/import")
+    public ApiResponse importGrades(@PathVariable String code, @PathVariable String klass,
+                                    @RequestParam Integer version, @RequestBody byte[] content) {
+        Guards.teacher();
+        return ApiResponse.ok("已导入（草稿，不公布）", gradeCsvService.importCsv(code, klass, version, content));
     }
 
     @PostMapping("/courses/{code}/batches/{klass}/confirm")

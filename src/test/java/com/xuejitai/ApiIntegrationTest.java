@@ -613,6 +613,109 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void exportedCsvOpensInExcelAndMatchesTheBatch() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        String no = b.path("grades").get(0).path("no").asText();
+        saveGrades(t, version(b), 200, gradeItem(no, 77.0));
+
+        MvcResult r = mvc.perform(auth(get(BATCH + "/grades.csv", KLASS), t)).andExpect(status().isOk()).andReturn();
+        assertTrue(r.getResponse().getContentType().startsWith("text/csv"));
+        assertTrue(r.getResponse().getHeader("Content-Disposition").contains("attachment"));
+        byte[] bytes = r.getResponse().getContentAsByteArray();
+        assertEquals((byte) 0xEF, bytes[0]);
+        String[] lines = new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8).split("\r\n");
+        assertEquals("学号,姓名,成绩", lines[0]);
+        assertEquals(b.path("grades").size() + 1, lines.length);
+        boolean found = false;
+        for (String line : lines) {
+            if (line.startsWith(no + ",")) {
+                assertTrue(line.endsWith(",77"), line);
+                found = true;
+            }
+        }
+        assertTrue(found);
+        call(auth(get(BATCH + "/grades.csv", KLASS), login("20230101")), 403);
+    }
+
+    @Test
+    void csvRoundTripImportsChangedScores() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        String no = b.path("grades").get(0).path("no").asText();
+        byte[] exported = mvc.perform(auth(get(BATCH + "/grades.csv", KLASS), t)).andReturn().getResponse().getContentAsByteArray();
+        String csv = new String(exported, StandardCharsets.UTF_8).replaceFirst("(?m)^(" + no + ",[^,\\r\\n]*),[^\\r\\n]*", "$1,93");
+
+        int changesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE reason = 'CSV 导入'", Integer.class);
+        JsonNode data = importCsv(t, version(b), csv.getBytes(StandardCharsets.UTF_8), 200).path("data");
+        assertEquals(1, data.path("changed").asInt());
+        assertEquals(Integer.valueOf(93), dbScore(no));
+        assertEquals(version(b) + 1, dbVersion());
+        assertEquals(changesBefore + 1, (int) jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE reason = 'CSV 导入'", Integer.class));
+    }
+
+    @Test
+    void csvSavedByExcelAsGbkIsAccepted() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        String no = b.path("grades").get(1).path("no").asText();
+        String name = b.path("grades").get(1).path("name").asText();
+        byte[] gbk = ("学号,姓名,成绩\r\n" + no + "," + name + ",66\r\n").getBytes("GBK");
+        importCsv(t, version(b), gbk, 200);
+        assertEquals(Integer.valueOf(66), dbScore(no));
+    }
+
+    @Test
+    void blankCsvCellsKeepExistingScores() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        String a = b.path("grades").get(0).path("no").asText();
+        String c = b.path("grades").get(1).path("no").asText();
+        saveGrades(t, version(b), 200, gradeItem(a, 70.0));
+        JsonNode data = importCsv(t, dbVersion(), ("学号,姓名,成绩\n" + a + ",x,\n" + c + ",\"王, 某\",81\n")
+                .getBytes(StandardCharsets.UTF_8), 200).path("data");
+        assertEquals(1, data.path("imported").asInt());
+        assertEquals(1, data.path("skipped").asInt());
+        assertEquals(Integer.valueOf(70), dbScore(a));
+        assertEquals(Integer.valueOf(81), dbScore(c));
+    }
+
+    @Test
+    void invalidCsvIsRejectedWithoutWritingAnything() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        String a = b.path("grades").get(0).path("no").asText();
+        String c = b.path("grades").get(1).path("no").asText();
+        Integer before = dbScore(a);
+        int v = version(b);
+
+        JsonNode bad = importCsv(t, v, (a + ",x,90\n" + c + ",y,abc\n").getBytes(StandardCharsets.UTF_8), 400);
+        assertEquals("INVALID_SCORE", bad.path("code").asText());
+        assertEquals(1, bad.path("data").path("offenders").size());
+        assertEquals("INVALID_SCORE", importCsv(t, v, (a + ",x,101\n").getBytes(StandardCharsets.UTF_8), 400).path("code").asText());
+        assertEquals("INVALID_CSV", importCsv(t, v, (a + ",x,90\n" + a + ",x,91\n").getBytes(StandardCharsets.UTF_8), 400).path("code").asText());
+        assertEquals("INVALID_CSV", importCsv(t, v, (a + ",90\n").getBytes(StandardCharsets.UTF_8), 400).path("code").asText());
+        importCsv(t, v, "99999999,x,90\n".getBytes(StandardCharsets.UTF_8), 400);
+        importCsv(t, v, new byte[0], 400);
+
+        assertEquals(before, dbScore(a));
+        assertEquals(v, dbVersion());
+    }
+
+    @Test
+    void csvImportHonoursVersionAndConfirmedLock() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        String a = b.path("grades").get(0).path("no").asText();
+        byte[] csv = (a + ",x,88\n").getBytes(StandardCharsets.UTF_8);
+        assertEquals("VERSION_CONFLICT", importCsv(t, version(b) - 1, csv, 409).path("code").asText());
+
+        fillAll(t, 80);
+        confirm(t, 200);
+        assertEquals("CONFIRMED_LOCKED", importCsv(t, dbVersion(), csv, 403).path("code").asText());
+    }
+
+    @Test
     void restartSeedingDoesNotOverwriteTeacherEdits() throws Exception {
         String t = login("T0012");
         JsonNode b = batch(t);
@@ -639,6 +742,11 @@ class ApiIntegrationTest {
 
     private String login(String username) throws Exception {
         return call(loginRequest(username, "123456"), 200).path("data").path("token").asText();
+    }
+
+    private JsonNode importCsv(String t, int version, byte[] csv, int expectedStatus) throws Exception {
+        return call(auth(post(BATCH + "/grades/import", KLASS), t).param("version", String.valueOf(version))
+                .contentType("text/csv").content(csv), expectedStatus);
     }
 
     private MockHttpServletRequestBuilder changePassword(String token, String oldPass, String newPass) throws Exception {

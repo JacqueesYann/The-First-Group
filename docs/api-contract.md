@@ -223,6 +223,20 @@
 - 成功 → `version + 1`，`savedAt` 更新，写入变更记录（有分数变化时），批次仍为 `draft`；
 - 已确认批次 → 403 `CONFIRMED_LOCKED`。
 
+#### `GET /api/courses/{code}/batches/{klass}/grades.csv`
+导出本批次成绩为 CSV（`text/csv; charset=UTF-8`，带 BOM，Excel 双击打开不乱码），以附件下载。
+表头 `学号,姓名,成绩`，成绩为空表示未录入。以 `= + - @` 开头的文本会加前缀 `'`，防止被 Excel 当作公式执行。
+
+#### `POST /api/courses/{code}/batches/{klass}/grades/import?version=3`
+请求体为 CSV 文件原始内容（`Content-Type: text/csv`），格式同导出；支持 UTF-8（可带 BOM）和 Excel 默认的 GBK，最大 1MB / 2000 行。
+
+- 按学号匹配，姓名列仅供人工核对；首行不是数字学号时视为表头跳过。
+- **成绩为空的行跳过、不清空已有成绩**；只想改几个人时，表里只放这几行即可。
+- 校验与 `PUT …/grades` 完全一致：非法值 → 400 `INVALID_SCORE`（附 `offenders`）；学生不在批次 → 400；
+  版本不一致 → 409 `VERSION_CONFLICT`；已确认 → 403 `CONFIRMED_LOCKED`。
+  学号重复或列数不足 → 400 `INVALID_CSV`。任何一处出错整份文件都不写入。
+- 成功响应在保存结果基础上增加 `imported`（导入行数）、`skipped`（空成绩跳过行数），变更记录原因记为「CSV 导入」。
+
 #### `POST /api/courses/{code}/batches/{klass}/confirm`
 
 ```json

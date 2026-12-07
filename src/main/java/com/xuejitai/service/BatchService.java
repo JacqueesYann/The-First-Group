@@ -93,6 +93,12 @@ public class BatchService {
 
     @Transactional
     public Map<String, Object> saveGrades(String code, String klass, SaveGradesRequest req) {
+        return saveGrades(code, klass, req, "阶段性保存时更正");
+    }
+
+    /** reason 写入每条改分的变更记录，用来区分手工保存与 CSV 导入 */
+    @Transactional
+    public Map<String, Object> saveGrades(String code, String klass, SaveGradesRequest req, String reason) {
         Batch batch = requireBatch(code, klass);
         if ("confirmed".equals(batch.getStatus())) {
             throw ApiException.forbidden("CONFIRMED_LOCKED", "该批次已最终确认，成绩只读；如需修改请先退回草稿");
@@ -143,7 +149,7 @@ public class BatchService {
             changeService.log(code, item.get("no") + " " + item.get("name"),
                     "成绩 " + text(item.get("from")) + " → " + text(item.get("to")),
                     text(item.get("from")), text(item.get("to")),
-                    "阶段性保存时更正", "rose", "score");
+                    reason, "rose", "score");
         }
 
         batch.setSavedAt(ScoreUtil.nowShort());
@@ -276,7 +282,7 @@ public class BatchService {
 
     /* ---------------- 内部 ---------------- */
 
-    private List<Grade> gradesOf(Long batchId) {
+    List<Grade> gradesOf(Long batchId) {
         return gradeMapper.selectList(new QueryWrapper<Grade>()
                 .eq("batch_id", batchId).orderByAsc("student_no"));
     }
