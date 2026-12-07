@@ -43,16 +43,8 @@ public class CourseService {
     public List<Map<String, Object>> list() {
         List<Course> courses = courseMapper.selectList(new QueryWrapper<Course>().orderByAsc("code"));
         List<Batch> batches = batchMapper.selectList(new QueryWrapper<Batch>().orderByAsc("class_id").orderByAsc("class_name"));
-        List<Grade> grades = gradeMapper.selectList(null);
+        Map<Long, List<Grade>> gradesByBatch = gradesByBatchIds(batches);
 
-        Map<Long, List<Grade>> gradesByBatch = new LinkedHashMap<Long, List<Grade>>();
-        for (Grade g : grades) {
-            List<Grade> list = gradesByBatch.get(g.getBatchId());
-            if (list == null) {
-                gradesByBatch.put(g.getBatchId(), list = new ArrayList<Grade>());
-            }
-            list.add(g);
-        }
         Map<Long, List<Batch>> batchesByCourse = new LinkedHashMap<Long, List<Batch>>();
         for (Batch b : batches) {
             List<Batch> list = batchesByCourse.get(b.getCourseId());
@@ -73,15 +65,8 @@ public class CourseService {
         Course c = requireCourse(code);
         List<Batch> batches = batchMapper.selectList(
                 new QueryWrapper<Batch>().eq("course_id", c.getId()).orderByAsc("class_id").orderByAsc("class_name"));
-        List<Grade> grades = gradeMapper.selectList(null);
-        Map<Long, List<Grade>> gradesByBatch = new LinkedHashMap<Long, List<Grade>>();
-        for (Grade g : grades) {
-            List<Grade> list = gradesByBatch.get(g.getBatchId());
-            if (list == null) {
-                gradesByBatch.put(g.getBatchId(), list = new ArrayList<Grade>());
-            }
-            list.add(g);
-        }
+        // 只取本课程批次的成绩，不再加载全库成绩
+        Map<Long, List<Grade>> gradesByBatch = gradesByBatchIds(batches);
         return ApiResponse.map("code", c.getCode(), "name", c.getName(),
                 "tone", c.getTone(), "teacher", teacherName(c.getTeacherNo()),
                 "batches", batchViews(batches, gradesByBatch));
@@ -118,16 +103,7 @@ public class CourseService {
         List<Course> courses = courseMapper.selectList(new QueryWrapper<Course>().orderByAsc("code"));
         List<Batch> batches = batchMapper.selectList(
                 new QueryWrapper<Batch>().orderByAsc("course_id").orderByAsc("class_id").orderByAsc("class_name"));
-        List<Grade> grades = gradeMapper.selectList(null);
-
-        Map<Long, List<Grade>> gradesByBatch = new LinkedHashMap<Long, List<Grade>>();
-        for (Grade g : grades) {
-            List<Grade> list = gradesByBatch.get(g.getBatchId());
-            if (list == null) {
-                gradesByBatch.put(g.getBatchId(), list = new ArrayList<Grade>());
-            }
-            list.add(g);
-        }
+        Map<Long, List<Grade>> gradesByBatch = gradesByBatchIds(batches);
 
         List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
         for (Course c : courses) {
@@ -178,6 +154,26 @@ public class CourseService {
     }
 
     /* ---------------- 内部 ---------------- */
+
+    /** 只查给定批次的成绩并按批次分组；没有批次时不发 SQL。原先三处各写一遍全表加载 + 分组。 */
+    private Map<Long, List<Grade>> gradesByBatchIds(List<Batch> batches) {
+        Map<Long, List<Grade>> out = new LinkedHashMap<Long, List<Grade>>();
+        if (batches == null || batches.isEmpty()) {
+            return out;
+        }
+        List<Long> ids = new ArrayList<Long>();
+        for (Batch b : batches) {
+            ids.add(b.getId());
+        }
+        for (Grade g : gradeMapper.selectList(new QueryWrapper<Grade>().in("batch_id", ids))) {
+            List<Grade> list = out.get(g.getBatchId());
+            if (list == null) {
+                out.put(g.getBatchId(), list = new ArrayList<Grade>());
+            }
+            list.add(g);
+        }
+        return out;
+    }
 
     private List<Map<String, Object>> batchViews(List<Batch> batches, Map<Long, List<Grade>> gradesByBatch) {
         List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
