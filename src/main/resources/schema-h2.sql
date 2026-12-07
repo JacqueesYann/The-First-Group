@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS t_user (
   status       VARCHAR(16)  NOT NULL DEFAULT 'active'
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_user_username ON t_user (username);
+-- 口令改为 PBKDF2 哈希存储（约 80 字符），旧库列宽 64 需要放宽；重复执行无副作用
+ALTER TABLE t_user ALTER COLUMN password VARCHAR(160) NOT NULL;
 
 CREATE TABLE IF NOT EXISTS t_class (
   id   BIGINT      NOT NULL PRIMARY KEY,

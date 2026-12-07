@@ -1,8 +1,11 @@
 package com.xuejitai.config;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import javax.annotation.PostConstruct;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
@@ -20,6 +23,16 @@ public class TokenService {
 
     @Value("${xjt.auth.ttl-hours:12}")
     private int ttlHours;
+
+    private static final String DEMO_SECRET = "xuejitai-demo-secret-2026";
+    private static final Logger log = LoggerFactory.getLogger(TokenService.class);
+
+    @PostConstruct
+    void warnIfDemoSecret() {
+        if (DEMO_SECRET.equals(secret)) {
+            log.warn("正在使用演示用 token 密钥，生产环境请设置环境变量 XJT_AUTH_SECRET");
+        }
+    }
 
     public String issue(String username, String role) {
         long expireAt = System.currentTimeMillis() + ttlHours * 3600_000L;

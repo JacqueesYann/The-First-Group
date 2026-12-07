@@ -3,6 +3,7 @@ package com.xuejitai.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.xuejitai.common.ApiException;
 import com.xuejitai.common.ApiResponse;
+import com.xuejitai.config.PasswordHasher;
 import com.xuejitai.config.TokenService;
 import com.xuejitai.entity.User;
 import com.xuejitai.mapper.UserMapper;
@@ -21,10 +22,12 @@ public class AuthService {
 
     private final UserMapper userMapper;
     private final TokenService tokenService;
+    private final PasswordHasher passwordHasher;
 
-    public AuthService(UserMapper userMapper, TokenService tokenService) {
+    public AuthService(UserMapper userMapper, TokenService tokenService, PasswordHasher passwordHasher) {
         this.userMapper = userMapper;
         this.tokenService = tokenService;
+        this.passwordHasher = passwordHasher;
     }
 
     public Map<String, Object> login(String username, String password, boolean simulateFailure) {
@@ -40,11 +43,16 @@ public class AuthService {
 
         QueryWrapper<User> qw = new QueryWrapper<User>().eq("username", name);
         User user = userMapper.selectOne(qw);
-        if (user == null || !user.getPassword().equals(pass)) {
+        if (user == null || !passwordHasher.matches(pass, user.getPassword())) {
             throw ApiException.unauthorized("INVALID_CREDENTIALS", "登录名或口令不正确，请重新输入。");
         }
         if ("disabled".equals(user.getStatus())) {
             throw ApiException.unauthorized("ACCOUNT_DISABLED", "该账号已停用，请联系教学管理员恢复。");
+        }
+        if (passwordHasher.isLegacy(user.getPassword())) {
+            // 旧数据是明文：验证通过后就地升级为哈希
+            user.setPassword(passwordHasher.hash(pass));
+            userMapper.updateById(user);
         }
 
         String token = tokenService.issue(user.getUsername(), user.getRole());

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.xuejitai.common.ApiException;
 import com.xuejitai.common.ApiResponse;
+import com.xuejitai.config.PasswordHasher;
 import com.xuejitai.entity.Batch;
 import com.xuejitai.entity.Clazz;
 import com.xuejitai.entity.Student;
@@ -35,14 +36,16 @@ public class ClassService {
     private final UserMapper userMapper;
     private final BatchMapper batchMapper;
     private final ChangeService changeService;
+    private final PasswordHasher passwordHasher;
 
     public ClassService(ClazzMapper clazzMapper, StudentMapper studentMapper, UserMapper userMapper,
-                        BatchMapper batchMapper, ChangeService changeService) {
+                        BatchMapper batchMapper, ChangeService changeService, PasswordHasher passwordHasher) {
         this.clazzMapper = clazzMapper;
         this.studentMapper = studentMapper;
         this.userMapper = userMapper;
         this.batchMapper = batchMapper;
         this.changeService = changeService;
+        this.passwordHasher = passwordHasher;
     }
 
     public Map<String, Object> list() {
@@ -186,7 +189,7 @@ public class ClassService {
         // 学号即登录名，账号同步创建
         User u = new User();
         u.setUsername(cleanNo);
-        u.setPassword("123456");
+        u.setPassword(passwordHasher.hash("123456"));
         u.setRole("student");
         u.setDisplayName(cleanName);
         u.setStatus("active");

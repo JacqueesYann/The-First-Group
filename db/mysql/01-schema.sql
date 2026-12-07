@@ -18,7 +18,7 @@ DROP TABLE IF EXISTS t_user;
 CREATE TABLE t_user (
   id           BIGINT      NOT NULL COMMENT '主键（MyBatis-Plus 雪花算法生成）',
   username     VARCHAR(32) NOT NULL COMMENT '登录名：教师工号 / 学生学号',
-  password     VARCHAR(64) NOT NULL COMMENT '口令（演示为明文，生产须加盐哈希）',
+  password     VARCHAR(160) NOT NULL COMMENT '口令：PBKDF2-HMAC-SHA256 哈希（pbkdf2$迭代$盐$哈希）；旧库为明文，登录时自动升级',
   role         VARCHAR(16) NOT NULL COMMENT 'teacher / student',
   display_name VARCHAR(50) NOT NULL COMMENT '显示名',
   status       VARCHAR(16) NOT NULL DEFAULT 'active' COMMENT 'active / disabled',
