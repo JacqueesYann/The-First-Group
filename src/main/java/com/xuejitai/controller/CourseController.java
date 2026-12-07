@@ -108,4 +108,16 @@ public class CourseController {
         Guards.teacher();
         return ApiResponse.ok(changeService.recent(course, limit));
     }
+
+    @GetMapping("/changes/page")
+    public ApiResponse changePage(@RequestParam(required = false) String course,
+                                  @RequestParam(required = false) String kind,
+                                  @RequestParam(required = false) String keyword,
+                                  @RequestParam(required = false) String from,
+                                  @RequestParam(required = false) String to,
+                                  @RequestParam(defaultValue = "1") int page,
+                                  @RequestParam(defaultValue = "20") int size) {
+        Guards.teacher();
+        return ApiResponse.ok(changeService.page(course, kind, keyword, from, to, page, size));
+    }
 }

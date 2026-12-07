@@ -19,6 +19,8 @@ import java.util.Map;
 @Service
 public class ChangeService {
 
+    private static final int MAX_PAGE_SIZE = 200;
+
     private final ChangeLogMapper changeLogMapper;
 
     public ChangeService(ChangeLogMapper changeLogMapper) {
@@ -44,11 +46,60 @@ public class ChangeService {
     /** 按课程取最近的记录；courseCode 为空则取全局 */
     public List<Map<String, Object>> recent(String courseCode, int limit) {
         QueryWrapper<ChangeLog> qw = new QueryWrapper<ChangeLog>();
-        if (courseCode != null && !courseCode.isEmpty()) {
+        if (notBlank(courseCode)) {
             qw.eq("course_code", courseCode);
         }
-        qw.orderByDesc("created_at").orderByDesc("id").last("limit " + Math.max(1, limit));
-        List<ChangeLog> rows = changeLogMapper.selectList(qw);
+        int n = Math.min(MAX_PAGE_SIZE, Math.max(1, limit));
+        qw.orderByDesc("created_at").orderByDesc("id").last("limit " + n);
+        return views(changeLogMapper.selectList(qw));
+    }
+
+    /**
+     * 分页 + 筛选。时间是 "yyyy-MM-dd HH:mm" 字符串，按字典序比较即按时间比较；
+     * to 只给日期时包含当天全部记录。
+     */
+    public Map<String, Object> page(String courseCode, String kind, String keyword,
+                                    String from, String to, int page, int size) {
+        int p = Math.max(1, page);
+        int s = Math.min(MAX_PAGE_SIZE, Math.max(1, size));
+
+        QueryWrapper<ChangeLog> qw = new QueryWrapper<ChangeLog>();
+        if (notBlank(courseCode)) {
+            qw.eq("course_code", courseCode.trim());
+        }
+        if (notBlank(kind)) {
+            qw.eq("kind", kind.trim());
+        }
+        if (notBlank(keyword)) {
+            final String k = keyword.trim();
+            qw.and(w -> w.like("target", k).or().like("change_text", k)
+                    .or().like("reason", k).or().like("operator", k));
+        }
+        if (notBlank(from)) {
+            qw.ge("created_at", from.trim());
+        }
+        if (notBlank(to)) {
+            String end = to.trim();
+            qw.le("created_at", end.length() <= 10 ? end + " 23:59:59" : end);
+        }
+
+        long total = changeLogMapper.selectCount(qw);
+        qw.orderByDesc("created_at").orderByDesc("id")
+                .last("limit " + s + " offset " + (long) (p - 1) * s);
+        List<Map<String, Object>> items = views(changeLogMapper.selectList(qw));
+        return ApiResponse.map(
+                "items", items,
+                "total", total,
+                "page", p,
+                "size", s,
+                "pages", (total + s - 1) / s);
+    }
+
+    private static boolean notBlank(String v) {
+        return v != null && !v.trim().isEmpty();
+    }
+
+    private List<Map<String, Object>> views(List<ChangeLog> rows) {
         List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
         for (ChangeLog c : rows) {
             out.add(ApiResponse.map(

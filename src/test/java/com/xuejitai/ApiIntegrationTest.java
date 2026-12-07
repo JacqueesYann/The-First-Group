@@ -553,6 +553,66 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void changePagesCoverEveryRecordExactlyOnce() throws Exception {
+        String t = login("T0012");
+        fillAll(t, 80);                       // 多造几条记录
+        int total = jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class);
+        assertTrue(total > 3);
+
+        java.util.Set<Long> seen = new java.util.HashSet<Long>();
+        JsonNode first = call(auth(get("/api/changes/page?page=1&size=3"), t), 200).path("data");
+        assertEquals(total, first.path("total").asInt());
+        int pages = first.path("pages").asInt();
+        assertEquals((total + 2) / 3, pages);
+        String prevTime = "9999";
+        for (int p = 1; p <= pages; p++) {
+            for (JsonNode c : call(auth(get("/api/changes/page?page=" + p + "&size=3"), t), 200).path("data").path("items")) {
+                assertTrue(seen.add(c.path("id").asLong()), "第 " + p + " 页出现重复记录");
+                assertTrue(c.path("time").asText().compareTo(prevTime) <= 0, "未按时间倒序");
+                prevTime = c.path("time").asText();
+            }
+        }
+        assertEquals(total, seen.size());
+        assertEquals(0, call(auth(get("/api/changes/page?page=" + (pages + 1) + "&size=3"), t), 200)
+                .path("data").path("items").size());
+    }
+
+    @Test
+    void changePageFilters() throws Exception {
+        String t = login("T0012");
+        fillAll(t, 80);
+        int cs101 = jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE course_code = 'CS101'", Integer.class);
+        assertEquals(cs101, call(auth(get("/api/changes/page?course=CS101&size=200"), t), 200)
+                .path("data").path("total").asInt());
+
+        int byKind = jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE kind = 'score'", Integer.class);
+        assertTrue(byKind > 0);
+        assertEquals(byKind, call(auth(get("/api/changes/page?kind=score"), t), 200).path("data").path("total").asInt());
+
+        JsonNode kw = call(auth(get("/api/changes/page").param("keyword", "阶段性保存"), t), 200).path("data");
+        assertTrue(kw.path("total").asInt() > 0);
+        assertTrue(kw.path("total").asInt() < jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class));
+        for (JsonNode c : kw.path("items")) {
+            String text = c.path("target").asText() + c.path("change").asText() + c.path("reason").asText() + c.path("who").asText();
+            assertTrue(text.contains("阶段性保存"), text);
+        }
+
+        String today = java.time.LocalDate.now().toString();
+        int todayCount = jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE created_at LIKE ?", Integer.class, today + "%");
+        assertTrue(todayCount > 0);
+        assertEquals(todayCount, call(auth(get("/api/changes/page?from=" + today + "&to=" + today), t), 200)
+                .path("data").path("total").asInt());
+    }
+
+    @Test
+    void changeListSizeIsCappedAndTeacherOnly() throws Exception {
+        String t = login("T0012");
+        assertEquals(200, call(auth(get("/api/changes/page?size=100000"), t), 200).path("data").path("size").asInt());
+        assertTrue(call(auth(get("/api/changes?limit=100000"), t), 200).path("data").size() <= 200);
+        call(auth(get("/api/changes/page"), login("20230101")), 403);
+    }
+
+    @Test
     void restartSeedingDoesNotOverwriteTeacherEdits() throws Exception {
         String t = login("T0012");
         JsonNode b = batch(t);

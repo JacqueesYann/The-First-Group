@@ -255,7 +255,22 @@
 - 已确认批次：403 `CONFIRMED_LOCKED`，数据不变。
 
 #### `GET /api/changes?course=CS101&limit=10`
-变更记录（按时间倒序，只读）。
+变更记录（按时间倒序，只读），`data` 为数组。`limit` 上限 200。
+
+#### `GET /api/changes/page`
+变更记录分页 + 筛选（仅教师）。参数均可选：
+
+| 参数 | 说明 |
+|---|---|
+| `course` | 课程代码，精确匹配 |
+| `kind` | 类型：`score`（改分）/ `batch`（批次、成员、班级） |
+| `keyword` | 在对象、变更内容、原因、操作人中模糊匹配 |
+| `from` / `to` | 时间范围，`yyyy-MM-dd` 或 `yyyy-MM-dd HH:mm`；`to` 只给日期时包含当天 |
+| `page` / `size` | 页码从 1 开始，默认 1；每页默认 20，上限 200 |
+
+```json
+{ "code": "OK", "data": { "items": [ /* Change */ ], "total": 57, "page": 1, "size": 20, "pages": 3 } }
+```
 
 ---
 
