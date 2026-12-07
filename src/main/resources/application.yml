@@ -19,7 +19,8 @@ spring:
       # Windows 默认用 GBK 读脚本，会把手写的中文种子写成乱码，必须显式指定
       encoding: UTF-8
       schema-locations: classpath:schema-h2.sql
-      data-locations: classpath:data-h2.sql
+      # 种子数据不再由 sql.init 每次执行（MERGE 会覆盖业务数据），
+      # 改由 SeedInitializer 仅在空库时导入 data-h2.sql
       continue-on-error: false
 
   h2:

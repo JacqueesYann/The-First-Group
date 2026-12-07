@@ -174,3 +174,11 @@ mvn.cmd clean package -DskipTests
 ```
 
 # The-First-Group
+
+## 优化修改记录
+
+> 每完成一项优化，在此追加一行并单独提交一次。
+
+| 序号 | 修改时间 | 对应优化项 | 修改内容 |
+|---|---|---|---|
+| 1 | 2026-12-07 14:58 | 重启会覆盖已修改的数据 | 新增 `SeedInitializer`：种子数据 `data-h2.sql` 仅在 `t_user` 为空（空库）时导入一次；`application.yml` 移除 `spring.sql.init.data-locations`，不再每次启动执行 `MERGE` 覆盖教师改过的成绩、已确认的批次和学生口令。想回到初始种子：删除 `data/` 目录再启动。MySQL profile 不受影响。 |
