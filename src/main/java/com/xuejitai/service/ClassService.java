@@ -87,9 +87,11 @@ public class ClassService {
         Clazz c = requireClass(klass);
         List<Student> rows = studentMapper.selectList(
                 new QueryWrapper<Student>().eq("class_id", c.getId()).orderByAsc("student_no"));
+        // 账号状态一次查出，不再每个学生查一次 t_user（N+1）
+        Map<String, String> statuses = accountStatuses(rows);
         List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
         for (Student s : rows) {
-            out.add(studentView(s, c.getName()));
+            out.add(studentView(s, c.getName(), statuses));
         }
         return ApiResponse.map("klass", c.getName(), "students", out);
     }
@@ -254,11 +256,32 @@ public class ClassService {
 
     /* ---------------- 内部 ---------------- */
 
+    /** 单个学生（新建后返回）：只有一个，直接按学号查账号 */
     private Map<String, Object> studentView(Student s, String klass) {
-        User u = userMapper.selectOne(new QueryWrapper<User>().eq("username", s.getStudentNo()));
-        String account = u == null ? "none" : u.getStatus();
+        return studentView(s, klass, accountStatuses(java.util.Collections.singletonList(s)));
+    }
+
+    private Map<String, Object> studentView(Student s, String klass, Map<String, String> statuses) {
+        String account = statuses.get(s.getStudentNo());
         return ApiResponse.map("no", s.getStudentNo(), "name", s.getName(),
-                "klass", klass, "accountStatus", account, "unassigned", s.getClassId() == null);
+                "klass", klass, "accountStatus", account == null ? "none" : account,
+                "unassigned", s.getClassId() == null);
+    }
+
+    /** 一次查询取回一批学生的账号状态：学号 → status；没有账号的学号不在结果里 */
+    private Map<String, String> accountStatuses(List<Student> students) {
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        if (students.isEmpty()) {
+            return out;
+        }
+        List<String> nos = new ArrayList<String>();
+        for (Student s : students) {
+            nos.add(s.getStudentNo());
+        }
+        for (User u : userMapper.selectList(new QueryWrapper<User>().in("username", nos))) {
+            out.put(u.getUsername(), u.getStatus());
+        }
+        return out;
     }
 
     public Clazz requireClass(String name) {

@@ -9,12 +9,22 @@ import com.xuejitai.config.LoginAttemptService;
 import com.xuejitai.config.SeedInitializer;
 import com.xuejitai.entity.User;
 import com.xuejitai.mapper.UserMapper;
+import org.apache.ibatis.executor.Executor;
+import org.apache.ibatis.mapping.MappedStatement;
+import org.apache.ibatis.plugin.Interceptor;
+import org.apache.ibatis.plugin.Intercepts;
+import org.apache.ibatis.plugin.Invocation;
+import org.apache.ibatis.plugin.Signature;
+import org.apache.ibatis.session.ResultHandler;
+import org.apache.ibatis.session.RowBounds;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
@@ -24,6 +34,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -69,6 +82,49 @@ class ApiIntegrationTest {
     private JdbcTemplate jdbc;
     @Autowired
     private LoginAttemptService loginAttempts;
+    @Autowired
+    private QueryCounter queryCounter;
+
+    /** 统计各 Mapper 的查询次数，用来防止 N+1 回归 */
+    @Intercepts(@Signature(type = Executor.class, method = "query",
+            args = {MappedStatement.class, Object.class, RowBounds.class, ResultHandler.class}))
+    static class QueryCounter implements Interceptor {
+        private final Map<String, AtomicInteger> counts = new ConcurrentHashMap<String, AtomicInteger>();
+
+        @Override
+        public Object intercept(Invocation invocation) throws Throwable {
+            String id = ((MappedStatement) invocation.getArgs()[0]).getId();
+            AtomicInteger c = counts.get(id);
+            if (c == null) {
+                counts.putIfAbsent(id, new AtomicInteger());
+                c = counts.get(id);
+            }
+            c.incrementAndGet();
+            return invocation.proceed();
+        }
+
+        void reset() {
+            counts.clear();
+        }
+
+        int count(String mapperName) {
+            int n = 0;
+            for (Map.Entry<String, AtomicInteger> e : counts.entrySet()) {
+                if (e.getKey().contains(mapperName)) {
+                    n += e.getValue().get();
+                }
+            }
+            return n;
+        }
+    }
+
+    @TestConfiguration
+    static class CounterConfig {
+        @Bean
+        QueryCounter queryCounter() {
+            return new QueryCounter();
+        }
+    }
 
     /** 限流计数在内存里，不会随事务回滚，用例之间要手动复位，否则会互相锁住 */
     @BeforeEach
@@ -374,6 +430,32 @@ class ApiIntegrationTest {
 
         // 只新增一条汇总变更记录，而不是每个学生一条
         assertEquals(changesBefore + 1, (int) jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class));
+    }
+
+    @Test
+    void rosterLooksUpAccountsOnceNotPerStudent() throws Exception {
+        String t = login("T0012");
+        queryCounter.reset();
+        JsonNode n = call(auth(get("/api/classes/{name}/students", KLASS), t), 200);
+        int students = n.path("data").path("students").size();
+        assertTrue(students > 3);
+        for (JsonNode s : n.path("data").path("students")) {
+            assertTrue(s.path("accountStatus").asText().matches("active|disabled|none"));
+        }
+        // 鉴权拦截器 1 次 + 名单 1 次；修复前是「1 + 学生人数」
+        assertTrue(queryCounter.count("UserMapper") <= 2,
+                "t_user 查询 " + queryCounter.count("UserMapper") + " 次，学生 " + students + " 人");
+
+        queryCounter.reset();
+        JsonNode boot = call(auth(get("/api/teacher/bootstrap"), t), 200).path("data");
+        int total = 0;
+        for (JsonNode c : boot.path("classes")) {
+            total += c.path("students").size();
+        }
+        assertTrue(total > 10);
+        // 每个班一次，加上鉴权与课程教师名；远小于学生总数
+        assertTrue(queryCounter.count("UserMapper") < total / 2,
+                "t_user 查询 " + queryCounter.count("UserMapper") + " 次，学生共 " + total + " 人");
     }
 
     @Test
