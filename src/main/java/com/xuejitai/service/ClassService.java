@@ -149,26 +149,34 @@ public class ClassService {
     @Transactional
     public Map<String, Object> delete(String klass) {
         Clazz c = requireClass(klass);
-        List<Student> students = studentMapper.selectList(new QueryWrapper<Student>().eq("class_id", c.getId()));
-        List<Batch> batches = batchMapper.selectList(new QueryWrapper<Batch>().eq("class_id", c.getId()));
+        List<Student> students = studentMapper.selectList(
+                new QueryWrapper<Student>().eq("class_id", c.getId()).orderByAsc("student_no"));
+        int batchCount = batchMapper.selectCount(new QueryWrapper<Batch>().eq("class_id", c.getId())).intValue();
 
-        for (Student s : students) {
-            // 注意：MyBatis-Plus 的 updateById 会忽略 null 字段，置空必须用 UpdateWrapper.set(...)
-            studentMapper.update(null, new UpdateWrapper<Student>()
-                    .eq("id", s.getId())
-                    .set("class_id", null)
-                    .set("former_class", c.getName()));
-            changeService.log(null, s.getStudentNo() + " " + s.getName(),
-                    "班级归属 " + c.getName() + " → 无班级归属", c.getName(), "无班级归属",
-                    "删除班级 " + c.getName() + "，学生与成绩保留", "amber", "batch");
+        // 一次 UPDATE 完成，不再逐个学生更新。
+        // 注意：MyBatis-Plus 的 updateById 会忽略 null 字段，置空必须用 UpdateWrapper.set(...)
+        studentMapper.update(null, new UpdateWrapper<Student>()
+                .eq("class_id", c.getId())
+                .set("class_id", null)
+                .set("former_class", c.getName()));
+        batchMapper.update(null, new UpdateWrapper<Batch>()
+                .eq("class_id", c.getId())
+                .set("class_id", null));
+
+        // 一条汇总记录代替「每人一条」：删一个 50 人的班不再刷出 50 条变更
+        StringBuilder who = new StringBuilder();
+        for (int i = 0; i < students.size() && i < 8; i++) {
+            who.append(i == 0 ? "" : "、").append(students.get(i).getName());
         }
-        for (Batch b : batches) {
-            batchMapper.update(null, new UpdateWrapper<Batch>()
-                    .eq("id", b.getId())
-                    .set("class_id", null));
+        if (students.size() > 8) {
+            who.append(" 等");
         }
+        changeService.log(null, "班级 " + c.getName(),
+                "删除班级，" + students.size() + " 名学生转为无班级归属", c.getName(), "已删除",
+                "学生与成绩保留，批次保留" + (students.isEmpty() ? "" : "；涉及：" + who), "amber", "batch");
+
         clazzMapper.deleteById(c.getId());
-        return ApiResponse.map("movedStudents", students.size(), "keptBatches", batches.size());
+        return ApiResponse.map("movedStudents", students.size(), "keptBatches", batchCount);
     }
 
     @Transactional

@@ -296,6 +296,37 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void deletingClassKeepsStudentsGradesAndBatchesAndLogsOnce() throws Exception {
+        String t = login("T0012");
+        int studentsInClass = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM t_student s JOIN t_class c ON s.class_id = c.id WHERE c.name = ?",
+                Integer.class, KLASS);
+        int gradesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM t_grade", Integer.class);
+        int batchesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM t_batch", Integer.class);
+        int changesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class);
+        // 种子里本来就有原班级为该班的无归属学生，所以按差值比较
+        int formerBefore = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM t_student WHERE former_class = ? AND class_id IS NULL", Integer.class, KLASS);
+        assertTrue(studentsInClass > 1);
+
+        JsonNode n = call(auth(delete("/api/classes/{name}", KLASS), t), 200);
+        assertEquals(studentsInClass, n.path("data").path("movedStudents").asInt());
+
+        // 学生、成绩、批次都保留；学生变为无班级归属并记住原班级
+        assertEquals(gradesBefore, (int) jdbc.queryForObject("SELECT COUNT(*) FROM t_grade", Integer.class));
+        assertEquals(batchesBefore, (int) jdbc.queryForObject("SELECT COUNT(*) FROM t_batch", Integer.class));
+        assertEquals(0, (int) jdbc.queryForObject(
+                "SELECT COUNT(*) FROM t_student WHERE former_class = ? AND class_id IS NOT NULL", Integer.class, KLASS));
+        assertEquals(formerBefore + studentsInClass, (int) jdbc.queryForObject(
+                "SELECT COUNT(*) FROM t_student WHERE former_class = ? AND class_id IS NULL", Integer.class, KLASS));
+        assertEquals(0, (int) jdbc.queryForObject(
+                "SELECT COUNT(*) FROM t_batch WHERE class_name = ? AND class_id IS NOT NULL", Integer.class, KLASS));
+
+        // 只新增一条汇总变更记录，而不是每个学生一条
+        assertEquals(changesBefore + 1, (int) jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class));
+    }
+
+    @Test
     void restartSeedingDoesNotOverwriteTeacherEdits() throws Exception {
         String t = login("T0012");
         JsonNode b = batch(t);
