@@ -1,0 +1,5 @@
+# 排查问题时打开 SQL 日志：--spring.profiles.active=sqllog
+# 日常运行不要开，每个请求都会往标准输出打印全部 SQL。
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl

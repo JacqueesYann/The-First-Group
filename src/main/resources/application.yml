@@ -36,8 +36,8 @@ spring:
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
-    # 打开后可在控制台看到 SQL（排查用）
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    # SQL 日志默认关闭（每个请求都会往标准输出打一堆 SQL，影响性能也淹没有用日志）。
+    # 排查时加启动参数 --spring.profiles.active=sqllog 即可打开，见 application-sqllog.yml。
   global-config:
     banner: false
     db-config:
