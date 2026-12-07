@@ -6,8 +6,9 @@ spring:
   datasource:
     url: jdbc:mysql://127.0.0.1:3306/xuejitai?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai
     driver-class-name: com.mysql.cj.jdbc.Driver
-    username: root
-    password: root
+    # 生产请用环境变量 XJT_DB_USERNAME / XJT_DB_PASSWORD 覆盖，不要把真实口令写进仓库
+    username: ${XJT_DB_USERNAME:root}
+    password: ${XJT_DB_PASSWORD:root}
   sql:
     init:
       # MySQL 用脚本手工初始化，不让应用反复执行 DDL

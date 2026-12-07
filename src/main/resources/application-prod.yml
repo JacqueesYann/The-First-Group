@@ -1,0 +1,14 @@
+# 生产环境：--spring.profiles.active=prod
+# 与 mysql 一起用：--spring.profiles.active=mysql,prod
+spring:
+  h2:
+    console:
+      enabled: false
+
+xjt:
+  cors:
+    # 同源部署，不开放跨域
+    allowed-origins: ""
+  auth:
+    # 未设置环境变量 XJT_AUTH_SECRET（仍是演示密钥）时拒绝启动
+    require-secret: true

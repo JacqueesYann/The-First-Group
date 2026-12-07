@@ -44,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -207,6 +208,21 @@ class ApiIntegrationTest {
         }
         // 不存在的账号同样被锁定，不能靠「是否被锁」判断账号是否存在
         assertEquals("TOO_MANY_ATTEMPTS", call(loginRequest("no_such_user", "bad"), 429).path("code").asText());
+    }
+
+    @Test
+    void corsOnlyAllowsTheLocalDevOrigin() throws Exception {
+        MvcResult ok = mvc.perform(options("/api/courses")
+                        .header("Origin", "http://localhost:5173")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isOk()).andReturn();
+        assertEquals("http://localhost:5173", ok.getResponse().getHeader("Access-Control-Allow-Origin"));
+
+        MvcResult denied = mvc.perform(options("/api/courses")
+                        .header("Origin", "http://evil.example")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isForbidden()).andReturn();
+        assertEquals(null, denied.getResponse().getHeader("Access-Control-Allow-Origin"));
     }
 
     @Test

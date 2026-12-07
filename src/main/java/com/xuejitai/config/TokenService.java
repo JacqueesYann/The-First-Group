@@ -27,11 +27,18 @@ public class TokenService {
     private static final String DEMO_SECRET = "xuejitai-demo-secret-2026";
     private static final Logger log = LoggerFactory.getLogger(TokenService.class);
 
+    @Value("${xjt.auth.require-secret:false}")
+    private boolean requireSecret;
+
     @PostConstruct
-    void warnIfDemoSecret() {
-        if (DEMO_SECRET.equals(secret)) {
-            log.warn("正在使用演示用 token 密钥，生产环境请设置环境变量 XJT_AUTH_SECRET");
+    void checkSecret() {
+        if (!DEMO_SECRET.equals(secret)) {
+            return;
         }
+        if (requireSecret) {
+            throw new IllegalStateException("prod 环境禁止使用演示用 token 密钥，请设置环境变量 XJT_AUTH_SECRET");
+        }
+        log.warn("正在使用演示用 token 密钥，生产环境请设置环境变量 XJT_AUTH_SECRET");
     }
 
     public String issue(String username, String role) {
