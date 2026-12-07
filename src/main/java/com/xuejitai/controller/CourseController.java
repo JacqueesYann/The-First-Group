@@ -81,6 +81,13 @@ public class CourseController {
         return ApiResponse.ok("已最终确认并公布", batchService.confirm(code, klass, req.getVersion()));
     }
 
+    @PostMapping("/courses/{code}/batches/{klass}/reopen")
+    public ApiResponse reopen(@PathVariable String code, @PathVariable String klass,
+                              @RequestBody VersionRequest req) {
+        Guards.teacher();
+        return ApiResponse.ok("已退回草稿，公布已撤销", batchService.reopen(code, klass, req.getVersion()));
+    }
+
     @PostMapping("/courses/{code}/batches/{klass}/members")
     public ApiResponse addMembers(@PathVariable String code, @PathVariable String klass,
                                   @RequestBody MembersRequest req) {

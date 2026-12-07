@@ -189,6 +189,29 @@ public class BatchService {
         return ApiResponse.map("batch", Stats.batchView(batch, grades));
     }
 
+    /**
+     * 已确认批次退回草稿，之后才能修改成绩。
+     * 退回后公布随之撤销：学生端重新显示为「待公布」。
+     */
+    @Transactional
+    public Map<String, Object> reopen(String code, String klass, Integer version) {
+        Batch batch = requireBatch(code, klass);
+        if (!"confirmed".equals(batch.getStatus())) {
+            throw ApiException.badRequest("只有已确认的批次才能退回草稿");
+        }
+        checkVersion(batch, version);
+
+        batch.setStatus("draft");
+        batch.setVersion((batch.getVersion() == null ? 0 : batch.getVersion()) + 1);
+        batchMapper.updateById(batch);
+        // confirmed_at 置空必须用 UpdateWrapper.set，updateById 会忽略 null
+        batchMapper.update(null, new UpdateWrapper<Batch>()
+                .eq("id", batch.getId()).set("confirmed_at", null));
+        changeService.log(code, code + " × " + klass, "批次状态 已确认 → 草稿", "已确认", "草稿",
+                "教师退回草稿以更正成绩，公布已撤销", "amber", "batch");
+        return ApiResponse.map("batch", Stats.batchView(batch, gradesOf(batch.getId())));
+    }
+
     @Transactional
     public Map<String, Object> addMembers(String code, String klass, List<String> nos) {
         Batch batch = requireBatch(code, klass);

@@ -182,3 +182,4 @@ mvn.cmd clean package -DskipTests
 | 序号 | 修改时间 | 对应优化项 | 修改内容 |
 |---|---|---|---|
 | 1 | 2026-12-07 14:58 | 重启会覆盖已修改的数据 | 新增 `SeedInitializer`：种子数据 `data-h2.sql` 仅在 `t_user` 为空（空库）时导入一次；`application.yml` 移除 `spring.sql.init.data-locations`，不再每次启动执行 `MERGE` 覆盖教师改过的成绩、已确认的批次和学生口令。想回到初始种子：删除 `data/` 目录再启动。MySQL profile 不受影响。 |
+| 2 | 2026-12-07 15:05 | 已确认批次无法退回草稿 | 新增接口 `POST /api/courses/{code}/batches/{klass}/reopen`（请求体 `{version}`，仅教师）：已确认批次退回草稿，版本号 +1，清空 `confirmed_at`，公布随之撤销；非已确认批次返回 400；版本号落后返回 409；写入一条变更记录。已在临时库验证：确认 → 退回 → 改分全部符合预期。前端暂未加按钮。 |
