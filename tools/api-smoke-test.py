@@ -57,6 +57,7 @@ def main():
     check('教师登录 200/OK', s == 200 and r['code'] == 'OK', r.get('code'))
     teacher = r.get('data', {}).get('token')
     check('登录返回角色 teacher', r.get('data', {}).get('role') == 'teacher')
+    check('登录响应不泄露 password', 'password' not in r.get('data', {}), r.get('data'))
 
     s, r = call('POST', '/api/auth/login', {'username': '20230101', 'password': '123456'})
     student = r.get('data', {}).get('token')
@@ -65,11 +66,17 @@ def main():
     s, r = call('POST', '/api/auth/login', {'username': 'T0012', 'password': 'bad'})
     check('口令错误 401/INVALID_CREDENTIALS', s == 401 and r['code'] == 'INVALID_CREDENTIALS', r['code'])
 
+    s, r = call('POST', '/api/auth/login', {'username': 'NOT_EXIST', 'password': '123456'})
+    check('账号不存在 401/INVALID_CREDENTIALS', s == 401 and r['code'] == 'INVALID_CREDENTIALS', r.get('code'))
+
     s, r = call('POST', '/api/auth/login', {'username': '20230110', 'password': '123456'})
     check('停用账号 401/ACCOUNT_DISABLED', s == 401 and r['code'] == 'ACCOUNT_DISABLED', r['code'])
 
     s, r = call('POST', '/api/auth/login', {'username': '', 'password': ''})
     check('缺字段 400/BAD_REQUEST', s == 400 and r['code'] == 'BAD_REQUEST', r['code'])
+
+    s, r = call('POST', '/api/auth/login', {'username': 'T0012'})
+    check('只发 username 400/BAD_REQUEST', s == 400 and r['code'] == 'BAD_REQUEST', r.get('code'))
 
     s, r = call('POST', '/api/auth/login', {'username': 'T0012', 'password': '123456'},
                 headers={'X-Simulate-Failure': '1'})
