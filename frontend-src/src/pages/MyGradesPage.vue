@@ -4,8 +4,9 @@ import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
 import { api } from '../services/api.js'
 import { go } from '../services/router.js'
-import { notify, semesters, store } from '../services/store.js'
+import { clearSession, notify, semesters, store } from '../services/store.js'
 import { PASS_LINE, student } from '../data/mock.js'
+import { plainText } from '../services/text.js'
 
 const props = defineProps({ state: { type: Object, default: null } })
 
@@ -167,6 +168,7 @@ function scoreCell(g) {
 }
 
 function logout() {
+  clearSession()
   go('login')
 }
 </script>
@@ -218,7 +220,7 @@ function logout() {
     <template v-else>
       <div v-if="banner" class="notice block" :class="banner.tone" style="margin-bottom: 20px">
         <Icon :name="banner.tone === 'danger' ? 'alert' : banner.tone === 'ok' ? 'checkCircle' : 'info'" :size="16" />
-        <span class="notice-body" v-html="banner.text" />
+        <span class="notice-body">{{ plainText(banner.text) }}</span>
       </div>
 
       <div class="split stretch grades-top">

@@ -1,5 +1,7 @@
 target/
 data/
+!frontend-src/src/data/
+!frontend-src/src/data/mock.js
 *.log
 .idea/
 *.iml

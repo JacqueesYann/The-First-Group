@@ -3,8 +3,9 @@ import { computed, reactive, ref, watch } from 'vue'
 import Icon from '../components/Icon.vue'
 import { api } from '../services/api.js'
 import { go } from '../services/router.js'
-import { notify, setSession, store } from '../services/store.js'
+import { clearSession, notify, setSession, store } from '../services/store.js'
 import { hydrate } from '../services/remote.js'
+import { plainText } from '../services/text.js'
 
 const props = defineProps({
   state: { type: Object, default: null },
@@ -144,6 +145,8 @@ async function submit() {
     const loaded = await hydrate()
     if (loaded && loaded.status >= 400) {
       phase.value = 'initial'
+      clearSession()
+      identity.value = null
       setStatus('error', loaded.message || '数据加载失败，请重试。')
       return
     }
@@ -300,7 +303,7 @@ function fillAs(kind) {
 
             <div v-if="status.text" class="login-status" :class="status.tone" role="status" aria-live="polite">
               <Icon :name="statusIcon" :size="16" />
-              <span v-html="status.text" />
+              <span>{{ plainText(status.text) }}</span>
             </div>
 
             <div class="notice login-tip">

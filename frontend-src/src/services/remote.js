@@ -156,21 +156,23 @@ export async function hydrate() {
  * 避免「界面显示成功、库里没变」这种最坏情况。
  */
 export function push(task, { onOk } = {}) {
-  if (store.mode !== 'api') return
-  Promise.resolve()
+  if (store.mode !== 'api') return Promise.resolve(true)
+  return Promise.resolve()
     .then(task)
     .then(async (res) => {
-      if (!res) return
+      if (!res) return true
       if (res.status >= 400) {
         notify(res.message || '操作未被服务器接受', 'error')
         await hydrate()
-        return
+        return false
       }
       if (onOk) onOk(res)
+      return true
     })
     .catch(async (error) => {
       notify(`操作失败：${error?.message || error}`, 'error')
       await hydrate()
+      return false
     })
 }
 

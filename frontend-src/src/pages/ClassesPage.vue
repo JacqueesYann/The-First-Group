@@ -4,6 +4,7 @@ import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
 import { api } from '../services/api.js'
 import { classes, findClass, notify, pushChange, store } from '../services/store.js'
+import { plainText } from '../services/text.js'
 import {
   addStudent, createClass, deleteClass, push, renameClass, renameStudent, transferStudent,
 } from '../services/remote.js'
@@ -136,7 +137,7 @@ function openTransfer(student) {
 }
 function closeDialog() { dialog.open = false }
 
-function saveAdd() {
+async function saveAdd() {
   dialog.error = ''
   const no = dialog.no.trim()
   const name = dialog.studentName.trim()
@@ -152,26 +153,28 @@ function saveAdd() {
   if (!target) { dialog.error = '请先选择班级。'; return }
   target.students.push({ no, name, isNew: true })
   store.data.accounts.push({ username: no, password: '123456', role: 'student', displayName: name, status: 'active' })
-  push(() => addStudent(selected.value, no, name))
+  const ok = await push(() => addStudent(selected.value, no, name))
+  if (!ok) return
   banner.value = { tone: 'ok', text: `已添加 <b>${name}（${no}）</b>；登录账号已同步创建（初始口令 123456）。` }
   notify(`已添加 ${name}（${no}）`, 'ok')
   closeDialog()
 }
 
-function saveNewClass() {
+async function saveNewClass() {
   dialog.error = ''
   const name = dialog.name.trim()
   if (!name) { dialog.error = '班级名称必填。'; return }
   if (classes().some((c) => c.name === name)) { dialog.error = `班级「${name}」已存在。`; return }
   store.data.classes.push({ id: `C${Date.now()}`, name, tone: TONES[classes().length % TONES.length], students: [] })
-  push(() => createClass(name))
+  const ok = await push(() => createClass(name))
+  if (!ok) return
   selected.value = name
   banner.value = { tone: 'ok', text: `已创建班级 <b>${name}</b>，可以开始添加学生。` }
   notify(`已创建班级 ${name}`, 'ok')
   closeDialog()
 }
 
-function saveRename() {
+async function saveRename() {
   dialog.error = ''
   const name = dialog.name.trim()
   if (!name) { dialog.error = '班级名称必填。'; return }
@@ -184,7 +187,8 @@ function saveRename() {
   klass.name = name
   // 班级改名只影响名称展示：课程批次的成员与成绩仍按原关系保留
   store.data.courses.forEach((c) => c.batches.forEach((b) => { if (b.klass === before) b.klass = name }))
-  push(() => renameClass(before, name))
+  const ok = await push(() => renameClass(before, name))
+  if (!ok) return
   selected.value = name
   banner.value = {
     tone: 'info',
@@ -194,7 +198,7 @@ function saveRename() {
   closeDialog()
 }
 
-function saveDelete() {
+async function saveDelete() {
   const klass = findClass(dialog.target)
   if (!klass) { closeDialog(); return }
   const rosterCount = klass.students.length
@@ -214,7 +218,8 @@ function saveDelete() {
   })
   const removedName = klass.name
   store.data.classes = store.data.classes.filter((c) => c.name !== klass.name)
-  push(() => deleteClass(removedName))
+  const ok = await push(() => deleteClass(removedName))
+  if (!ok) return
   selected.value = classes()[0]?.name || ''
   banner.value = {
     tone: 'warn',
@@ -224,19 +229,20 @@ function saveDelete() {
   closeDialog()
 }
 
-function saveRenameStudent() {
+async function saveRenameStudent() {
   dialog.error = ''
   const name = dialog.name.trim()
   if (!name) { dialog.error = '姓名必填。'; return }
   dialog.student.name = name
   const account = store.data.accounts.find((a) => a.username === dialog.target)
   if (account) account.displayName = name
-  push(() => renameStudent(dialog.target, name))
+  const ok = await push(() => renameStudent(dialog.target, name))
+  if (!ok) return
   notify(`已把 ${dialog.target} 的姓名改为 ${name}`, 'ok')
   closeDialog()
 }
 
-function saveTransfer() {
+async function saveTransfer() {
   dialog.error = ''
   const to = findClass(dialog.target)
   if (!to) { dialog.error = '请选择目标班级。'; return }
@@ -247,7 +253,8 @@ function saveTransfer() {
   if (index < 0) { dialog.error = '学生不在当前名单中。'; return }
   const [student] = from.students.splice(index, 1)
   to.students.push({ ...student, isNew: false })
-  push(() => transferStudent(student.no, to.name))
+  const ok = await push(() => transferStudent(student.no, to.name))
+  if (!ok) return
   banner.value = {
     tone: 'info',
     text: `已把 <b>${student.name}（${student.no}）</b>从「${from.name}」转到「${to.name}」：只更新当前归属，历史课程成员关系与成绩不变。`,
@@ -331,7 +338,7 @@ const targetOptions = computed(() => classes().filter((c) => c.name !== selected
 
       <div v-if="banner" class="notice block" :class="banner.tone">
         <Icon :name="banner.tone === 'warn' ? 'alert' : banner.tone === 'ok' ? 'checkCircle' : 'info'" :size="16" />
-        <span class="notice-body" v-html="banner.text" />
+        <span class="notice-body">{{ plainText(banner.text) }}</span>
       </div>
 
       <div class="master-detail" style="margin-top: 20px">

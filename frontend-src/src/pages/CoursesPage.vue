@@ -6,6 +6,7 @@ import { api } from '../services/api.js'
 import { go } from '../services/router.js'
 import { courses, notify, store } from '../services/store.js'
 import { batchStats, courseStats } from '../data/mock.js'
+import { plainText } from '../services/text.js'
 import { createCourse, push } from '../services/remote.js'
 
 const props = defineProps({ state: { type: Object, default: null } })
@@ -116,7 +117,7 @@ function openNew() {
 }
 function closeDialog() { dialog.open = false }
 
-function saveNew() {
+async function saveNew() {
   dialog.error = ''
   const code = dialog.code.trim().toUpperCase()
   const name = dialog.name.trim()
@@ -128,7 +129,8 @@ function saveNew() {
     return
   }
   courses().push({ code, name, tone: 'sky', teacher: store.session?.displayName || '王建国', batches: [] })
-  push(() => createCourse(code, name))
+  const ok = await push(() => createCourse(code, name))
+  if (!ok) return
   banner.value = { tone: 'ok', text: `已创建课程 <b>${code} · ${name}</b>；还没有班级批次，进入工作台后可加入班级与成员。` }
   notify(`已创建课程 ${code}`, 'ok')
   closeDialog()
@@ -193,7 +195,7 @@ onUnmounted(() => window.removeEventListener('keydown', onEsc))
       <template v-else>
         <div v-if="banner" class="notice block" :class="banner.tone" style="margin-bottom: 18px">
           <Icon :name="banner.tone === 'warn' ? 'info' : 'checkCircle'" :size="16" />
-          <span class="notice-body" v-html="banner.text" />
+          <span class="notice-body">{{ plainText(banner.text) }}</span>
         </div>
 
         <div class="toolbar">
