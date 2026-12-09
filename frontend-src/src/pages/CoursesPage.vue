@@ -7,7 +7,7 @@ import { go } from '../services/router.js'
 import { courses, notify, store } from '../services/store.js'
 import { batchStats, courseStats } from '../data/mock.js'
 import { plainText } from '../services/text.js'
-import { createCourse, push } from '../services/remote.js'
+import { createCourse, push, renameCourse } from '../services/remote.js'
 
 const props = defineProps({ state: { type: Object, default: null } })
 
@@ -17,7 +17,7 @@ const loading = ref(false)
 const error = ref('')
 const banner = ref(null)
 
-const dialog = reactive({ open: false, code: '', name: '', error: '' })
+const dialog = reactive({ open: false, mode: 'new', code: '', name: '', originalCode: '', error: '' })
 
 const DOT = { confirmed: 'var(--mint)', draft: 'var(--amber)', empty: 'var(--faint)' }
 
@@ -113,7 +113,17 @@ function retry() {
 }
 
 function openNew() {
-  Object.assign(dialog, { open: true, code: '', name: '', error: '' })
+  Object.assign(dialog, { open: true, mode: 'new', code: '', name: '', originalCode: '', error: '' })
+}
+function openEdit(course) {
+  Object.assign(dialog, {
+    open: true,
+    mode: 'edit',
+    code: course.code,
+    name: course.name,
+    originalCode: course.code,
+    error: '',
+  })
 }
 function closeDialog() { dialog.open = false }
 
@@ -133,6 +143,21 @@ async function saveNew() {
   if (!ok) return
   banner.value = { tone: 'ok', text: `已创建课程 <b>${code} · ${name}</b>；还没有班级批次，进入工作台后可加入班级与成员。` }
   notify(`已创建课程 ${code}`, 'ok')
+  closeDialog()
+}
+
+async function saveEdit() {
+  dialog.error = ''
+  const code = dialog.originalCode
+  const name = dialog.name.trim()
+  if (!name) { dialog.error = '课程名称不能为空。'; return }
+  if (name.length > 80) { dialog.error = '课程名称不能超过 80 个字。'; return }
+  const target = courses().find((c) => c.code === code)
+  if (target) target.name = name
+  const ok = await push(() => renameCourse(code, name))
+  if (!ok) return
+  banner.value = { tone: 'ok', text: `已更新课程 <b>${code}</b> 的名称为「${name}」；课程代码作为引用键保持不变。` }
+  notify(`课程 ${code} 已更新`, 'ok')
   closeDialog()
 }
 
@@ -219,7 +244,7 @@ onUnmounted(() => window.removeEventListener('keydown', onEsc))
                 <span class="code-chip" :class="`tone-${course.tone}`">{{ course.code }}</span>
                 <h3>{{ course.name }}</h3>
               </div>
-              <button class="icon-btn" type="button" aria-label="修改课程" @click="notify('课程信息修改为原型演示入口：本轮只演示新建课程与重复代码拒绝。', 'info')"><Icon name="edit" :size="16" /></button>
+              <button class="icon-btn" type="button" aria-label="修改课程" @click="openEdit(course)"><Icon name="edit" :size="16" /></button>
             </div>
 
             <div class="cc-stats">
@@ -271,16 +296,16 @@ onUnmounted(() => window.removeEventListener('keydown', onEsc))
       </div>
     </template>
 
-    <!-- 新建课程弹窗 -->
+    <!-- 新建 / 修改课程弹窗 -->
     <div v-if="dialog.open" class="dialog-backdrop" @click.self="closeDialog">
       <section class="dialog-card" role="dialog" aria-modal="true">
         <button class="dialog-close" type="button" aria-label="关闭" @click="closeDialog"><Icon name="x" :size="16" /></button>
-        <h2>新建课程</h2>
-        <p class="dialog-sub">课程代码是唯一标识，创建后作为批次、成绩与导航的依据。</p>
+        <h2>{{ dialog.mode === 'edit' ? '修改课程' : '新建课程' }}</h2>
+        <p class="dialog-sub">{{ dialog.mode === 'edit' ? '课程代码是引用键，不可修改；这里只更新课程名称。' : '课程代码是唯一标识，创建后作为批次、成绩与导航的依据。' }}</p>
         <div class="dialog-fields">
           <div class="field">
             <label for="c-code">课程代码</label>
-            <div class="input" :class="{ error: dialog.error }"><input id="c-code" v-model="dialog.code" placeholder="例如 CS105" style="text-transform: uppercase"></div>
+            <div class="input" :class="{ error: dialog.error }"><input id="c-code" v-model="dialog.code" :disabled="dialog.mode === 'edit'" placeholder="例如 CS105" style="text-transform: uppercase"></div>
           </div>
           <div class="field">
             <label for="c-name">课程名称</label>
@@ -290,7 +315,7 @@ onUnmounted(() => window.removeEventListener('keydown', onEsc))
         <div v-if="dialog.error" class="danger-note" role="alert">{{ dialog.error }}</div>
         <div class="dialog-actions">
           <button class="btn btn-ghost" type="button" @click="closeDialog">取消</button>
-          <button class="btn btn-primary" type="button" @click="saveNew">创建课程</button>
+          <button class="btn btn-primary" type="button" @click="dialog.mode === 'edit' ? saveEdit() : saveNew()">{{ dialog.mode === 'edit' ? '保存修改' : '创建课程' }}</button>
         </div>
       </section>
     </div>

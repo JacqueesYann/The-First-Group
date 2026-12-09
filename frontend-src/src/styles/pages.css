@@ -526,3 +526,93 @@
 .state-link[hidden] { display: none; }
 .state-link .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .state-link.todo { color: var(--muted); }
+
+/* 学生成绩页：统计标签、预警、条形图与表格 */
+.quick-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.quick-tag {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 10px; border: 1px solid var(--line);
+  border-radius: 999px; background: var(--surface); color: var(--ink-2); font-size: 12px;
+}
+.quick-tag:hover { border-color: var(--primary-100); color: var(--primary); }
+.quick-tag.active { border-color: var(--primary); background: var(--primary-50); color: var(--primary); font-weight: 600; }
+.quick-tag.danger:hover, .quick-tag.danger.active { border-color: var(--rose); background: var(--rose-50); color: var(--rose); }
+
+.notice.block.alert-warn {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 20px; padding: 12px 16px;
+  border-color: #f3c98b; background: #fff8eb; color: #8a4b08;
+}
+.notice.block.alert-warn span { flex: 1; }
+
+.panel-title.bar-primary::before { background: var(--primary); }
+.panel-title.bar-warn::before { background: var(--orange); }
+
+.chart-foot { margin-top: 14px; }
+.legend { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.legend-bar { width: 12px; height: 6px; border-radius: 3px; }
+.legend-line { width: 16px; border-top: 1px dashed #34b083; }
+
+.score-bars { position: relative; display: grid; gap: 10px; padding: 18px 0 4px; }
+.global-pass {
+  position: absolute; top: 18px; bottom: 4px; left: calc(60% + 15px);
+  border-left: 1px dashed #34b083; z-index: 2; pointer-events: none;
+}
+.global-pass i {
+  position: absolute; top: -16px; left: 50%; transform: translateX(-50%);
+  padding: 1px 6px; border-radius: 4px;
+  background: rgba(52,176,131,.12); color: #227a5d;
+  font-size: 9px; font-style: normal; white-space: nowrap;
+}
+.score-bar-row { display: grid; grid-template-columns: 112px 1fr 46px; align-items: center; gap: 10px; }
+.score-bar-label { font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score-bar-track { position: relative; z-index: 1; height: 18px; background: var(--surface-2); border-radius: 6px; overflow: hidden; }
+.score-bar-fill { height: 100%; border-radius: 6px; transition: width .25s ease; }
+.score-bar-value { display: flex; align-items: center; justify-content: flex-end; font: 600 12px/1 var(--font-num); }
+.score-bar-value.low { color: var(--rose); }
+
+.top-empty { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+.attention-item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px dashed var(--line); font-size: 12px; }
+.attention-item:first-of-type { border-top: 0; }
+.attention-item > span { flex: 1; }
+.attention-item > svg { color: var(--rose); }
+
+.ov-stats { display: grid; gap: 8px; }
+.ov-stats button {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface); text-align: left;
+}
+.ov-stats button:hover { border-color: var(--primary-100); background: var(--primary-50); }
+.ov-stats button span { flex: 1; color: var(--ink-2); font-size: 12px; }
+.ov-stats button b { display: inline-flex; align-items: center; gap: 3px; font: 600 16px/1 var(--font-num); }
+.ov-stats button small { color: var(--faint); font-size: 11px; }
+
+.chip-tabs button { padding: 5px 10px; font-size: 11px; }
+.search-box { width: 220px; }
+.sort-head { display: inline-flex; align-items: center; gap: 4px; font: inherit; color: inherit; }
+.sort-head:hover { color: var(--primary); }
+.sort-head span { color: var(--faint); font-size: 10px; }
+.row-pending { opacity: .6; border-style: dashed; }
+.grades-table .row-pending td { border-bottom-style: dashed; }
+
+.score-badge.locked, .score-badge.pass, .score-badge.fail {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 9px; border-radius: 999px; font: 600 12px/1.2 var(--font-num);
+}
+.score-badge.locked { background: var(--surface-2); color: var(--faint); }
+.score-badge.pass { background: var(--primary-50); color: var(--primary); }
+.score-badge.fail { background: var(--rose-50); color: var(--rose); }
+.pill-muted { background: var(--surface-2); color: var(--muted); }
+
+.scope-tag {
+  margin-left: 6px; padding: 1px 6px; border-radius: 8px;
+  background: var(--primary-50); color: var(--primary);
+  font-size: 10px; font-weight: 600; vertical-align: middle;
+}
+.compare-line { margin-top: 8px; color: var(--ink-2); font-size: 12px; }
+.gpa-line { margin-top: 6px; font-size: 12px; color: var(--ink-2); }
+.gpa-line b { font: 600 14px/1 var(--font-num); color: var(--ink); }
+.gpa-line small { margin-left: 6px; color: var(--faint); font-size: 10px; }
+.grade-level { display: inline-block; padding: 2px 8px; border-radius: 8px; background: var(--primary-50); color: var(--primary); font-size: 11px; }
+.grade-level.low { background: var(--rose-50); color: var(--rose); }
+.chart-foot { display: inline-flex; align-items: center; gap: 6px; cursor: help; }

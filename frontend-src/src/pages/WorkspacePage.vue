@@ -403,10 +403,18 @@ const candidates = computed(() => {
 
 const openingNewBatch = computed(() => !!memberDialog.klass && !batchOf(memberDialog.klass))
 
+const allCandidatesSelected = computed(() =>
+  candidates.value.length > 0 && candidates.value.every((s) => memberDialog.selected.includes(s.no)),
+)
+
 function toggleCandidate(no) {
   const index = memberDialog.selected.indexOf(no)
   if (index >= 0) memberDialog.selected.splice(index, 1)
   else memberDialog.selected.push(no)
+}
+
+function toggleAllCandidates() {
+  memberDialog.selected = allCandidatesSelected.value ? [] : candidates.value.map((s) => s.no)
 }
 
 /** 本地开设批次（与后端 createBatch 一致：按班全员加入） */
@@ -920,7 +928,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
           <div class="field">
             <label for="m-class">{{ openingNewBatch ? '开设班级' : '来源班级' }}</label>
             <div class="input">
-              <select id="m-class" v-model="memberDialog.klass" style="border:0;outline:0;background:none;flex:1">
+              <select id="m-class" v-model="memberDialog.klass" @change="memberDialog.selected = []" style="border:0;outline:0;background:none;flex:1">
                 <option v-for="c in store.data.classes" :key="c.name" :value="c.name">{{ c.name }}（{{ c.students.length }} 人）</option>
               </select>
             </div>
@@ -929,7 +937,13 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
 
         <div v-if="candidates.length" class="dialog-list">
           <b v-if="openingNewBatch">该班 {{ candidates.length }} 人将全部加入</b>
-          <b v-else>可选学生 {{ candidates.length }} 人（不勾选则按班全部加入）</b>
+          <div v-else style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+              <input type="checkbox" :checked="allCandidatesSelected" @change="toggleAllCandidates">
+              <b>{{ allCandidatesSelected ? '取消全选' : '全选' }}（{{ memberDialog.selected.length }}/{{ candidates.length }}）</b>
+            </label>
+            <span class="panel-hint">不勾选则按班全部加入</span>
+          </div>
           <div style="display:grid;gap:6px;margin-top:6px;max-height:220px;overflow:auto">
             <label v-for="s in candidates" :key="s.no" style="display:flex;align-items:center;gap:8px">
               <input

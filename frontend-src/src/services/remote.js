@@ -186,6 +186,7 @@ export const renameStudent = (no, name) => patch(`/api/students/${seg(no)}`, { n
 export const transferStudent = (no, toClass) => post(`/api/students/${seg(no)}/transfer`, { toClass })
 
 export const createCourse = (code, name) => post('/api/courses', { code, name })
+export const renameCourse = (code, name) => patch(`/api/courses/${seg(code)}`, { name })
 export const createBatch = (code, klass) => post(`/api/courses/${seg(code)}/batches`, { klass })
 
 export const saveGrades = (code, klass, version, grades) =>
