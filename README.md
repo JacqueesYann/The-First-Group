@@ -68,7 +68,7 @@ java -Dfile.encoding=UTF-8 -jar target/xuejitai-backend-1.0.0.jar
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/auth/login` | 登录，返回 token（`X-Simulate-Failure: 1` 可演示 500） |
-| POST | `/auth/logout` | 退出（token 无状态） |
+| POST | `/auth/logout` | 退出（当前账号所有设备的 token 立即失效） |
 | GET | `/auth/me` | 当前身份 |
 | GET | `/health` | 探活（无需 token） |
 | GET | `/teacher/bootstrap` | 一次性取全量（班级+名单、课程+批次+成绩、变更、无归属）**联调用** |
@@ -88,6 +88,13 @@ java -Dfile.encoding=UTF-8 -jar target/xuejitai-backend-1.0.0.jar
 | POST | `.../members` | 加入成员（已确认批次自动退回草稿） |
 | DELETE | `.../members/{no}` | 移出成员（已确认 403） |
 | GET | `/semesters` · `/student/grades?semester=` | 学生学期与成绩 |
+| POST | `/auth/password` | 修改口令（校验原口令，成功后旧 token 失效） |
+| GET | `/changes` · `/changes/page` | 变更记录（仅教师；page 支持筛选与分页） |
+| PATCH/DELETE | `/courses/{code}` | 课程改名 / 删除（有批次的课程不能删） |
+| POST/DELETE | `/courses/{code}/batches` · `.../batches/{klass}` | 开设 / 删除批次（有成绩的批次不能删） |
+| POST | `.../batches/{klass}/reopen` | 已确认批次退回草稿（仅教师，版本冲突 409） |
+| GET | `.../batches/{klass}/grades.csv` | 导出成绩 CSV（UTF-8 BOM，Excel 不乱码） |
+| POST | `.../batches/{klass}/grades/import?version=N` | 导入 CSV（整份校验，出错全部不写入） |
 
 请求/响应细节、错误码、字段含义见 [docs/api-contract.md](docs/api-contract.md)。
 
@@ -202,3 +209,4 @@ mvn.cmd clean package -DskipTests
 | 19 | 2026-12-07 16:13 | 课程只能创建、批次没有开设入口（原第 18 项的低风险部分） | 1）`PATCH /api/courses/{code}` 修改课程名称（代码不可改），当前学期学生端立即显示新名称，历史学期保持原名。2）`DELETE /api/courses/{code}` 只能删除没有批次的课程。3）`POST /api/courses/{code}/batches` 按班级开设批次，自动加入该班当前学生，本班学生当前学期立即看到这门课（未公布）。4）`DELETE /api/courses/{code}/batches/{klass}` 只能删除未确认且一个成绩都没录入的批次，不提供级联删除，删除带版本条件防并发。以上操作均写变更记录。**未做教师账号管理**：系统没有管理员角色，直接开放会让任一教师都能停用其他教师，属于高风险，已在文档注明。新增 3 个测试，共 60 个全部通过；临时去掉"有成绩不能删"的保护后相应测试失败。 |
 | 20 | 2026-12-07 16:34 | 学生转班的口径没有文档（原第 19 项） | 在 `docs/api-contract.md` 4.3 节补充「转班口径」表：转班只改学生当前归属，原班批次的成员与成绩不动，不会自动加入新班批次，历史学期不受影响，当前学期课程列表改为按新班批次推导；同时注明已知限制（新班已确认批次未加入该生时，学生端显示已公布但分数为空）和操作建议。第 6 节业务规则表新增一行。新增 1 个测试锁定该口径（成绩行不增不减、原班分数与版本不变、新班批次不自动出现该生），共 61 个测试全部通过。 |
 | 21 | 2026-12-07 16:36 | 课程统计只有计数，没有平均分和分数段（原第 20 项） | `/api/courses/{code}/stats` 与批次详情的 `batch` 对象新增 `avg`（保留一位小数）、`max`、`min` 和 `bands`（不及格 / 60-69 / 70-79 / 80-89 / 90-100，100 分归入最后一段）。只统计合法成绩，未录入和非法值不计入，全部未录入时三项为 `null`；原有字段含义不变，前端不改也能继续工作。新增 5 个测试：边界分数（0、59、60、69、100）的分段、未录入与非法值排除、平均分四舍五入、空列表安全，以及接口端到端（含学生访问 403）。共 66 个测试全部通过。 |
+| 22 | 2026-12-08 09:55 | README 接口一览与代码不同步 | 补齐第 2、16、17、18、19 项优化新增的 7 个接口；修正 `/auth/logout` 已不是"token 无状态"的旧说明。 |
