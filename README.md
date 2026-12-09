@@ -167,24 +167,64 @@ xuejitai-backend/
 | `frontend-src/src/services/boot.js` | 启动时探测同源 `/api/health`：可达 → API 模式；不可达 → MOCK 模式 |
 | `frontend-src/src/services/store.js` | `store.mode`；页面只读 `store.data` |
 
-**同一个构建产物两种跑法**：
+**两种跑法**：
 
-- 由后端托管（`http://localhost:8090`）→ 真实数据，右下角显示「真实后端」，状态切换器隐藏；
-- 在 `frontend-src` 里 `npm run dev` → 自动退回 MOCK，原型状态照旧。
+- **交付 / 演示**：后端托管（`http://localhost:8090`）→ 真实数据，右下角显示「真实后端」，状态切换器隐藏；
+- **日常开发**：`frontend-src` 里 `npm run dev`（Vite，默认 `http://localhost:5173`）+ 后端 `8090`；`vite.config.js` 已把 `/api` 代理到后端，探测成功 → API 模式。未启后端时探测失败 → 自动退回 MOCK（原型状态照旧）。
 
 写操作：页面先本地变更（即时反馈），再调接口；被拒绝则提示并重新拉取。**确认公布前会先把未保存成绩存草稿**——后端按库校验，不按界面。
 
-### 改了代码怎么更新
+### 8.1 日常开发（推荐：前后端分开跑）
 
-所有命令都在**仓库根目录**执行（不要写本机桌面绝对路径）。首次拉前端依赖：`cd frontend-src && npm install`。
+日常改代码**不要**每次 `build` → 拷 `static/` → `mvn package` → 覆盖 `app.jar`。那是交付步骤。
 
-| 你改了什么 | 要做什么 |
+首次拉前端依赖（只需一次）：
+
+```powershell
+cd frontend-src
+npm install
+```
+
+开两个终端，都在仓库相关目录执行：
+
+**终端 A — 后端（改 Java / yml / SQL 后重启本终端）**
+
+```powershell
+# 仓库根目录
+mvn spring-boot:run
+# 或已有 jar 时：
+# java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.0.0.jar
+```
+
+**终端 B — 前端（改 Vue 自动热更新，一般不必重启）**
+
+```powershell
+cd frontend-src
+npm run dev
+```
+
+浏览器打开 Vite 提示的地址（一般是 **<http://localhost:5173>**）。右下角应显示「真实后端」。
+
+| 你改了什么 | 日常怎么做 |
 |---|---|
-| **只改后端**（Java / `application*.yml` / SQL） | 不需要 npm。IDE 重启应用，或 `mvn spring-boot:run`；要更新 jar：`mvn package -DskipTests` |
-| **只改前端**（`frontend-src/`） | 构建并同步到 `static/`，再 `mvn package`（或 IDE 重启）；仅改 `static/` 不够让 `启动系统.cmd` 生效 |
-| **打交付 / 更新双击启动** | 同步前端 → `mvn package -DskipTests` → 覆盖 `app.jar` → 关掉旧进程再双击 `启动系统.cmd` |
+| **只改前端**（`frontend-src/`） | 保存即可热更新；**不要** `npm run build`，也**不要**拷到 `static/` |
+| **只改后端**（Java / yml / SQL） | 重启终端 A（或 IDE 里重启应用）；前端终端不用动 |
+| **只想看 MOCK 原型** | 只开终端 B、不启后端即可 |
 
-前端构建并同步到后端静态目录（PowerShell，在仓库根目录）：
+> - 代理已在 `frontend-src/vite.config.js` 配置：`/api` → `http://localhost:8090`。  
+> - 后端 CORS 已放行 `http://localhost:5173`（有代理时浏览器仍视为同源请求）。  
+> - 日常改后端不必 `mvn clean`；`clean` 会清空 `target/`，只在构建异常时再用。
+
+### 8.2 交付 / 更新双击启动（合并进 jar）
+
+演示、验收、或要用 `启动系统.cmd` / 根目录 `app.jar` 时，再走下面步骤。所有命令在**仓库根目录**执行。
+
+| 你要做什么 | 步骤 |
+|---|---|
+| **打交付包 / 更新双击启动** | 同步前端 → `mvn package -DskipTests` → 覆盖 `app.jar` → 关掉旧进程再双击 `启动系统.cmd` |
+| **只验证 target 包** | 同步前端（若改了界面）→ `mvn package -DskipTests` → 直接跑 `target/*.jar`（不必覆盖 `app.jar`） |
+
+前端构建并同步到后端静态目录（PowerShell）：
 
 ```powershell
 cd frontend-src
@@ -208,7 +248,6 @@ Copy-Item -Force target\xuejitai-backend-1.0.0.jar app.jar
 
 > - **PowerShell** 里 JVM 参数 `-D...` 要加引号；漏掉会报 `找不到或无法加载主类 .encoding=UTF-8`。  
 > - **cmd.exe** 可用：`java -Dfile.encoding=UTF-8 -jar target\xuejitai-backend-1.0.0.jar`。  
-> - 日常改后端不必每次 `mvn clean`；`clean` 会清空 `target/`，只在构建异常时再用。  
 > - `启动系统.cmd` 只认根目录 `app.jar`：只更新 `static/` 或只生成 `target/*.jar` 而不覆盖 `app.jar`，双击启动仍是旧界面。  
 > - 换包前先关掉旧的「Xuejitai server」窗口，避免 8090 仍被旧进程占用；浏览器建议 Ctrl+F5。
 
