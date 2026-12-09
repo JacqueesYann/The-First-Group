@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import Icon from './Icon.vue'
+import NotificationPanel from './NotificationPanel.vue'
 import { go } from '../services/router.js'
 import { clearSession, courses, notify, store } from '../services/store.js'
 
@@ -54,18 +55,7 @@ function demoSelfCheck() {
       </label>
 
       <div class="top-actions">
-        <button class="icon-btn" type="button" aria-label="消息" @click="notify('消息中心是原型演示入口：本轮无真实消息数据。', 'info')">
-          <Icon name="message" :size="18" />
-        </button>
-        <button
-          class="icon-btn"
-          type="button"
-          aria-label="通知"
-          @click="notify(isStudent ? '1 条通知：1 门课程成绩尚未公布。' : '3 条通知：2 个批次待录入、1 个班暂无学生。', 'info')"
-        >
-          <Icon name="bell" :size="18" />
-          <span class="dot">{{ isStudent ? 1 : 3 }}</span>
-        </button>
+        <NotificationPanel />
         <span class="top-divider"></span>
         <div class="top-user">
           <div class="meta">

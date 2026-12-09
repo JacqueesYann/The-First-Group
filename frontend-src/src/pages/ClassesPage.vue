@@ -129,11 +129,17 @@ function openDelete(klass) {
   if (!klass) return
   Object.assign(dialog, { open: true, kind: 'delete', error: '', name: klass.name, target: klass.name, student: null })
 }
-function openRenameStudent(student) {
-  Object.assign(dialog, { open: true, kind: 'renameStudent', error: '', name: student.name, target: student.no, student })
-}
-function openTransfer(student) {
-  Object.assign(dialog, { open: true, kind: 'transfer', error: '', target: classes().find((c) => c.name !== selected.value)?.name || '', student })
+function openEditStudent(student) {
+  Object.assign(dialog, {
+    open: true,
+    kind: 'editStudent',
+    error: '',
+    no: student.no,
+    name: student.name,
+    studentName: '',
+    target: selected.value || '',
+    student,
+  })
 }
 function closeDialog() { dialog.open = false }
 
@@ -229,42 +235,63 @@ async function saveDelete() {
   closeDialog()
 }
 
-async function saveRenameStudent() {
+async function saveEditStudent() {
   dialog.error = ''
   const name = dialog.name.trim()
+  const no = dialog.student?.no || dialog.no
   if (!name) { dialog.error = '姓名必填。'; return }
-  dialog.student.name = name
-  const account = store.data.accounts.find((a) => a.username === dialog.target)
-  if (account) account.displayName = name
-  const ok = await push(() => renameStudent(dialog.target, name))
-  if (!ok) return
-  notify(`已把 ${dialog.target} 的姓名改为 ${name}`, 'ok')
-  closeDialog()
-}
-
-async function saveTransfer() {
-  dialog.error = ''
   const to = findClass(dialog.target)
-  if (!to) { dialog.error = '请选择目标班级。'; return }
+  if (!to) { dialog.error = '请选择所属班级。'; return }
   const from = currentClass.value
-  if (!from) { dialog.error = '当前没有选中班级。'; return }
-  if (to.name === from.name) { dialog.error = '目标班级与当前班级相同。'; return }
-  const index = from.students.findIndex((s) => s.no === dialog.student.no)
-  if (index < 0) { dialog.error = '学生不在当前名单中。'; return }
-  const [student] = from.students.splice(index, 1)
-  to.students.push({ ...student, isNew: false })
-  const ok = await push(() => transferStudent(student.no, to.name))
-  if (!ok) return
-  banner.value = {
-    tone: 'info',
-    text: `已把 <b>${student.name}（${student.no}）</b>从「${from.name}」转到「${to.name}」：只更新当前归属，历史课程成员关系与成绩不变。`,
+  if (!from || !dialog.student) { dialog.error = '当前没有选中班级。'; return }
+
+  const nameChanged = name !== dialog.student.name
+  const classChanged = to.name !== from.name
+  if (!nameChanged && !classChanged) {
+    closeDialog()
+    return
   }
-  notify(`已转班到 ${to.name}`, 'ok')
+
+  if (nameChanged) {
+    dialog.student.name = name
+    const account = store.data.accounts.find((a) => a.username === no)
+    if (account) account.displayName = name
+    const ok = await push(() => renameStudent(no, name))
+    if (!ok) return
+  }
+
+  if (classChanged) {
+    const index = from.students.findIndex((s) => s.no === no)
+    if (index < 0) { dialog.error = '学生不在当前名单中。'; return }
+    const [student] = from.students.splice(index, 1)
+    student.name = name
+    to.students.push({ ...student, isNew: false })
+    const ok = await push(() => transferStudent(no, to.name))
+    if (!ok) return
+    banner.value = {
+      tone: 'info',
+      text: `已把 <b>${name}（${no}）</b>从「${from.name}」转到「${to.name}」：只更新当前归属，历史课程成员关系与成绩不变。`,
+    }
+  }
+
+  if (nameChanged && classChanged) {
+    notify(`已更新 ${no}：姓名与班级`, 'ok')
+  } else if (nameChanged) {
+    notify(`已把 ${no} 的姓名改为 ${name}`, 'ok')
+  } else {
+    notify(`已转班到 ${to.name}`, 'ok')
+  }
   closeDialog()
 }
 
 function submitDialog() {
-  const map = { add: saveAdd, newClass: saveNewClass, rename: saveRename, delete: saveDelete, renameStudent: saveRenameStudent, transfer: saveTransfer }
+  const map = {
+    add: saveAdd,
+    newClass: saveNewClass,
+    rename: saveRename,
+    delete: saveDelete,
+    editStudent: saveEditStudent,
+  }
   map[dialog.kind]?.()
 }
 
@@ -274,7 +301,7 @@ function onEsc(event) {
 onMounted(() => window.addEventListener('keydown', onEsc))
 onUnmounted(() => window.removeEventListener('keydown', onEsc))
 
-const targetOptions = computed(() => classes().filter((c) => c.name !== selected.value).map((c) => c.name))
+const classOptions = computed(() => classes().map((c) => c.name))
 </script>
 
 <template>
@@ -283,10 +310,6 @@ const targetOptions = computed(() => classes().filter((c) => c.name !== selected
       <div>
         <h1 class="page-title">班级与学生</h1>
         <p class="page-sub">班级目录全局共享 · 学生转班只改当前归属，不改写历史课程与成绩</p>
-      </div>
-      <div class="head-actions">
-        <button class="btn btn-ghost" type="button" @click="openNewClass"><Icon name="plus" :size="16" />新建班级</button>
-        <button class="btn btn-primary" type="button" @click="openAdd"><Icon name="userPlus" :size="16" />添加学生</button>
       </div>
     </div>
 
@@ -420,8 +443,7 @@ const targetOptions = computed(() => classes().filter((c) => c.name !== selected
                   <td><span class="pill" :class="accountPill(student.no).cls">{{ accountPill(student.no).label }}</span></td>
                   <td class="right">
                     <span class="row-actions">
-                      <button type="button" @click="openRenameStudent(student)"><Icon name="edit" :size="14" />改姓名</button>
-                      <button type="button" @click="openTransfer(student)"><Icon name="swap" :size="14" />转班</button>
+                      <button type="button" @click="openEditStudent(student)"><Icon name="edit" :size="14" />编辑</button>
                     </span>
                   </td>
                 </tr>
@@ -508,32 +530,34 @@ const targetOptions = computed(() => classes().filter((c) => c.name !== selected
           <div v-if="dialog.error" class="danger-note" role="alert">{{ dialog.error }}</div>
         </template>
 
-        <template v-else-if="dialog.kind === 'renameStudent'">
-          <h2>修改姓名</h2>
-          <p class="dialog-sub">学号 {{ dialog.target }} · 只改姓名，不影响账号与成绩。</p>
+        <template v-else-if="dialog.kind === 'editStudent'">
+          <h2>编辑学生</h2>
+          <p class="dialog-sub">学号即登录名，不可修改；可改姓名与所属班级。转班只改当前归属，历史成绩不变。</p>
           <div class="dialog-fields">
-            <div class="field"><label for="d-sname">姓名</label>
-              <div class="input" :class="{ error: dialog.error }"><input id="d-sname" v-model="dialog.name"></div>
+            <div class="field"><label for="d-eno">学号</label>
+              <div class="input is-readonly">
+                <input id="d-eno" :value="dialog.no" readonly tabindex="-1">
+              </div>
             </div>
-          </div>
-          <div v-if="dialog.error" class="danger-note" role="alert">{{ dialog.error }}</div>
-        </template>
-
-        <template v-else-if="dialog.kind === 'transfer'">
-          <h2>转班</h2>
-          <p class="dialog-sub">把 {{ dialog.student?.name }}（{{ dialog.student?.no }}）从「{{ selected }}」转到其他班级。</p>
-          <div class="dialog-fields">
-            <div class="field"><label for="d-target">目标班级</label>
+            <div class="field"><label for="d-ename">姓名</label>
+              <div class="input" :class="{ error: dialog.error }">
+                <input id="d-ename" v-model="dialog.name" placeholder="请输入姓名">
+              </div>
+            </div>
+            <div class="field"><label for="d-eclass">所属班级</label>
               <div class="input">
-                <select id="d-target" v-model="dialog.target" style="border:0;outline:0;background:none;flex:1">
-                  <option v-for="name in targetOptions" :key="name" :value="name">{{ name }}</option>
+                <select id="d-eclass" v-model="dialog.target" style="border:0;outline:0;background:none;flex:1">
+                  <option v-for="name in classOptions" :key="name" :value="name">{{ name }}</option>
                 </select>
               </div>
             </div>
           </div>
           <div class="dialog-list">
-            <b>转班只更新当前归属</b>
-            <ul><li>历史课程成员关系与已录入/已确认成绩保持不变</li><li>新班级的课程批次不会自动加入该学生</li></ul>
+            <b>说明</b>
+            <ul>
+              <li>学号不可改；录错学号需按正确学号重新添加</li>
+              <li>更换班级不会自动加入新班课程批次，历史成绩保留在原批次</li>
+            </ul>
           </div>
           <div v-if="dialog.error" class="danger-note" role="alert">{{ dialog.error }}</div>
         </template>

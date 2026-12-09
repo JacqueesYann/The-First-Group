@@ -4,11 +4,11 @@ import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
 import { api } from '../services/api.js'
 import { go, route } from '../services/router.js'
-import { changes, findBatch, findClass, findCourse, notify, pushChange, store } from '../services/store.js'
+import { changes, classes, findBatch, findClass, findCourse, notify, pushChange, store } from '../services/store.js'
 import { PASS_LINE, batchStats } from '../data/mock.js'
 import { plainText } from '../services/text.js'
 import {
-  addMembers as addMembersApi, confirmBatch, push, removeMember as removeMemberApi, saveGrades,
+  addMembers as addMembersApi, confirmBatch, createBatch as createBatchApi, push, removeMember as removeMemberApi, saveGrades,
 } from '../services/remote.js'
 
 const props = defineProps({ state: { type: Object, default: null } })
@@ -78,10 +78,14 @@ const zeroCount = computed(() => rows.value.filter((r) => Number(r.score) === 0)
 /* ---------------- 状态预设 ---------------- */
 
 watch(() => props.state, () => apply(), { immediate: true })
-watch(() => route.query.course, () => {
+watch(() => [route.query.course, route.query.klass], () => {
   if (props.state) return
   if (route.query.course) courseCode.value = route.query.course
-  klass.value = findCourse(courseCode.value).batches[0]?.klass || ''
+  const target = findCourse(courseCode.value)
+  klass.value = route.query.klass
+    || (target.batches || []).find((b) => b.klass === store.selected?.klass)?.klass
+    || target.batches[0]?.klass
+    || ''
 })
 
 function resetFlags() {
@@ -371,17 +375,33 @@ function openMembers(mode) {
     notify('批次只读（已确认或会话失效），不能调整成员', 'error')
     return
   }
+  if (!classes().length) {
+    notify('还没有任何班级，请先在「班级与学生」中创建班级并添加学生', 'error')
+    return
+  }
+  const defaultKlass = klass.value
+    || course.value?.batches[0]?.klass
+    || classes()[0]?.name
+    || ''
   memberDialog.open = true
-  memberDialog.klass = klass.value
+  memberDialog.klass = defaultKlass
   memberDialog.mode = mode
   memberDialog.selected = []
 }
 
+/** 当前课程下是否已有该班级批次（不做「退回第一个批次」的兜底） */
+function batchOf(batchKlass) {
+  return (course.value?.batches || []).find((b) => b.klass === batchKlass) || null
+}
+
 const candidates = computed(() => {
   const roster = findClass(memberDialog.klass)?.students || []
-  const inBatch = new Set(rows.value.map((r) => r.no))
+  const existing = batchOf(memberDialog.klass)
+  const inBatch = new Set((existing?.grades || []).map((r) => r.no))
   return roster.filter((s) => !inBatch.has(s.no))
 })
+
+const openingNewBatch = computed(() => !!memberDialog.klass && !batchOf(memberDialog.klass))
 
 function toggleCandidate(no) {
   const index = memberDialog.selected.indexOf(no)
@@ -389,23 +409,83 @@ function toggleCandidate(no) {
   else memberDialog.selected.push(no)
 }
 
+/** 本地开设批次（与后端 createBatch 一致：按班全员加入） */
+function openBatchLocally(batchKlass) {
+  const roster = findClass(batchKlass)?.students || []
+  const target = {
+    klass: batchKlass,
+    status: roster.length ? 'draft' : 'empty',
+    version: 0,
+    savedAt: null,
+    confirmedAt: null,
+    grades: roster.map((s) => ({ no: s.no, name: s.name, score: null })),
+  }
+  course.value.batches.push(target)
+  klass.value = batchKlass
+  store.selected.klass = batchKlass
+  return target
+}
+
 async function addMembers() {
   if (pending.value) return
-  const target = findBatch(courseCode.value, klass.value)
-  const roster = findClass(memberDialog.klass)?.students || []
+  const batchKlass = memberDialog.klass
+  if (!batchKlass) {
+    notify('请选择班级', 'error')
+    return
+  }
+
+  let target = batchOf(batchKlass)
+
+  // 新建课程后还没有批次：先开设「课程 × 班级」批次（全班加入），再结束
+  if (!target) {
+    const roster = findClass(batchKlass)?.students || []
+    if (!roster.length) {
+      notify('该班暂无学生，请先在「班级与学生」中添加学生', 'error')
+      return
+    }
+    pending.value = true
+    try {
+      target = openBatchLocally(batchKlass)
+      const ok = await push(() => createBatchApi(courseCode.value, batchKlass))
+      if (!ok) return
+      pushChange({
+        target: `${courseCode.value} × ${batchKlass}`,
+        change: '开设批次',
+        from: '—',
+        to: `${roster.length} 人`,
+        reason: '按班级当前名单生成',
+        tone: 'sky',
+        kind: 'batch',
+      })
+      banner.value = {
+        tone: 'ok',
+        text: `已开设批次 <b>${courseCode.value} × ${batchKlass}</b>，并加入该班 ${roster.length} 名学生（成绩默认未录入）。`,
+      }
+      notify(`已开设批次并加入 ${roster.length} 名成员`, 'ok')
+      memberDialog.open = false
+    } finally {
+      pending.value = false
+    }
+    return
+  }
+
+  const roster = findClass(batchKlass)?.students || []
   const list = memberDialog.selected.length
     ? roster.filter((s) => memberDialog.selected.includes(s.no))
-    : roster
+    : candidates.value
   if (!list.length) {
     notify('没有可加入的学生：所选班级的学生都已在批次中', 'error')
     return
   }
+
   const before = target.status
   list.forEach((s) => target.grades.push({ no: s.no, name: s.name, score: null }))
-  if (before === 'confirmed') {
+  if (before === 'confirmed' || before === 'empty') {
     target.status = 'draft'
+  }
+  if (before === 'confirmed') {
     pushChange({
-      target: `${courseCode.value} × ${klass.value}`,
+      target: `${courseCode.value} × ${batchKlass}`,
       change: '批次状态 已确认 → 草稿',
       from: '已确认',
       to: '草稿',
@@ -415,7 +495,7 @@ async function addMembers() {
     })
   } else {
     pushChange({
-      target: `${courseCode.value} × ${klass.value}`,
+      target: `${courseCode.value} × ${batchKlass}`,
       change: `加入成员 ${list.map((s) => s.name).join('、')}`,
       from: '—',
       to: `${target.grades.length} 人`,
@@ -424,10 +504,12 @@ async function addMembers() {
       kind: 'batch',
     })
   }
+
   pending.value = true
   try {
-    const ok = await push(() => addMembersApi(courseCode.value, klass.value, list.map((s) => s.no)))
+    const ok = await push(() => addMembersApi(courseCode.value, batchKlass, list.map((s) => s.no)))
     if (!ok) return
+    klass.value = batchKlass
     banner.value = before === 'confirmed'
       ? { tone: 'warn', text: `已加入 ${list.length} 名成员。因为批次原为已确认，现已<b>退回草稿</b>，需要重新确认；新成员成绩在确认前学生端不可见。` }
       : { tone: 'ok', text: `已加入 ${list.length} 名成员，未录入人数随之增加（新成员默认留空，留空即未录入）。` }
@@ -496,21 +578,12 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
 
 <template>
   <AppShell role="teacher" nav="workspace" :course="courseCode">
-    <div class="crumbs">
-      <button class="link-btn" type="button" @click="go('courses')">我的课程</button>
-      <Icon name="chevronRight" :size="14" />
-      <span>{{ course.code }} · {{ course.name }}</span>
-      <Icon name="chevronRight" :size="14" />
-      <span>成绩录入</span>
-    </div>
-
     <div class="page-head">
       <div>
         <h1 class="page-title">{{ course.code }} · {{ course.name }}</h1>
         <p class="page-sub">任课教师 {{ course.teacher }} · {{ course.batches.length }} 个班级 · 课程成员 {{ courseMembers }} 人</p>
       </div>
       <div class="head-actions">
-        <button class="btn btn-ghost" type="button" @click="go('courses')"><Icon name="arrowLeft" :size="16" />返回课程列表</button>
         <button class="btn btn-ghost" type="button" @click="scrollTo('changes')"><Icon name="history" :size="16" />变更记录</button>
       </div>
     </div>
@@ -525,7 +598,14 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
       >
         <span class="seg-dot" :style="{ background: klass === b.klass ? '#fff' : (b.status === 'confirmed' ? 'var(--mint)' : b.status === 'empty' ? 'var(--faint)' : 'var(--amber)') }" />{{ b.klass }}
       </button>
-      <span v-if="!course.batches.length" class="muted">该课程尚未加入班级</span>
+      <button
+        v-if="!course.batches.length"
+        class="btn btn-soft btn-sm"
+        type="button"
+        @click="openMembers('class')"
+      >
+        <Icon name="plus" :size="14" />开设班级批次
+      </button>
     </div>
 
     <!-- 会话失效 -->
@@ -612,10 +692,16 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
       <!-- 空：无可录学生 -->
       <div v-else-if="!stats.total" class="empty-block">
         <span class="kpi-icon tone-sky"><Icon name="users" :size="24" /></span>
-        <b>该班暂无可录学生</b>
-        <p>当前批次还没有成员，所以没有可录入的成绩行。先加入班级成员，或切换到其他班级批次。</p>
+        <b>{{ course.batches.length ? '该班暂无可录学生' : '尚未开设班级批次' }}</b>
+        <p>
+          {{ course.batches.length
+            ? '当前批次还没有成员，所以没有可录入的成绩行。先加入班级成员，或切换到其他班级批次。'
+            : '新建课程后需要先开设「课程 × 班级」批次，才能录入成绩。选择班级后将按该班名单加入成员。' }}
+        </p>
         <div class="fail-actions">
-          <button class="btn btn-primary btn-sm" type="button" @click="openMembers('class')"><Icon name="users" :size="14" />按班加入</button>
+          <button class="btn btn-primary btn-sm" type="button" @click="openMembers('class')">
+            <Icon name="users" :size="14" />{{ course.batches.length ? '按班加入' : '开设班级批次' }}
+          </button>
           <button class="btn btn-ghost btn-sm" type="button" @click="go('classes')">去班级与学生</button>
         </div>
       </div>
@@ -820,12 +906,19 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
     <div v-if="memberDialog.open" class="dialog-backdrop" @click.self="memberDialog.open = false">
       <section class="dialog-card" role="dialog" aria-modal="true">
         <button class="dialog-close" type="button" aria-label="关闭" @click="memberDialog.open = false"><Icon name="x" :size="16" /></button>
-        <h2>加入课程成员</h2>
-        <p class="dialog-sub">加入 {{ course.code }} × {{ klass }}。新成员默认留空（未录入），需要录入后才能确认。</p>
+        <h2>{{ openingNewBatch ? '开设班级批次' : '加入课程成员' }}</h2>
+        <p class="dialog-sub">
+          <template v-if="openingNewBatch">
+            课程 {{ course.code }} 还没有「{{ memberDialog.klass || '所选班级' }}」批次。确认后将开设批次，并按该班当前名单全部加入（成绩默认未录入）。
+          </template>
+          <template v-else>
+            加入 {{ course.code }} × {{ memberDialog.klass }}。新成员默认留空（未录入），需要录入后才能确认。
+          </template>
+        </p>
 
         <div class="dialog-fields">
           <div class="field">
-            <label for="m-class">来源班级</label>
+            <label for="m-class">{{ openingNewBatch ? '开设班级' : '来源班级' }}</label>
             <div class="input">
               <select id="m-class" v-model="memberDialog.klass" style="border:0;outline:0;background:none;flex:1">
                 <option v-for="c in store.data.classes" :key="c.name" :value="c.name">{{ c.name }}（{{ c.students.length }} 人）</option>
@@ -835,23 +928,38 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
         </div>
 
         <div v-if="candidates.length" class="dialog-list">
-          <b>可选学生 {{ candidates.length }} 人（不勾选则按班全部加入）</b>
+          <b v-if="openingNewBatch">该班 {{ candidates.length }} 人将全部加入</b>
+          <b v-else>可选学生 {{ candidates.length }} 人（不勾选则按班全部加入）</b>
           <div style="display:grid;gap:6px;margin-top:6px;max-height:220px;overflow:auto">
             <label v-for="s in candidates" :key="s.no" style="display:flex;align-items:center;gap:8px">
-              <input type="checkbox" :checked="memberDialog.selected.includes(s.no)" @change="toggleCandidate(s.no)">
+              <input
+                type="checkbox"
+                :checked="openingNewBatch || memberDialog.selected.includes(s.no)"
+                :disabled="openingNewBatch"
+                @change="toggleCandidate(s.no)"
+              >
               <span>{{ s.name }} · {{ s.no }}</span>
             </label>
           </div>
         </div>
-        <div v-else class="dialog-list"><b>没有可加入的学生</b>该班级的学生都已在批次中。</div>
+        <div v-else class="dialog-list">
+          <b>{{ openingNewBatch ? '该班暂无学生' : '没有可加入的学生' }}</b>
+          {{ openingNewBatch ? '请先在「班级与学生」中添加学生。' : '该班级的学生都已在批次中。' }}
+        </div>
 
-        <div v-if="batch?.status === 'confirmed'" class="danger-note">
+        <div v-if="openingNewBatch && candidates.length" class="notice" style="margin-top:12px">
+          <Icon name="info" :size="16" />
+          <span>新开批次将加入该班全部学生；若只需部分人，请先开设后再用「按班加入」勾选补充（通常全班即可）。</span>
+        </div>
+        <div v-else-if="batch?.status === 'confirmed'" class="danger-note">
           <b>注意：</b>当前批次已确认。加入成员会按原型规则<b>退回草稿</b>并生成只增不改的变更记录，学生端暂时看不到该课程成绩。
         </div>
 
         <div class="dialog-actions">
           <button class="btn btn-ghost" type="button" @click="memberDialog.open = false">取消</button>
-          <button class="btn btn-primary" type="button" :disabled="!candidates.length" @click="addMembers">加入</button>
+          <button class="btn btn-primary" type="button" :disabled="!candidates.length" @click="addMembers">
+            {{ openingNewBatch ? '开设并加入' : '加入' }}
+          </button>
         </div>
       </section>
     </div>

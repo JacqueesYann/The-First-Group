@@ -1,7 +1,6 @@
 target/
-data/
-!frontend-src/src/data/
-!frontend-src/src/data/mock.js
+# H2 数据目录（仅仓库根目录）；不要写成 data/，否则会忽略 frontend-src/src/data
+/data/
 *.log
 .idea/
 *.iml

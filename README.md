@@ -36,12 +36,17 @@
 > 交付包形态：`app.jar`（前后端一体）+ `jre\`（内置 Temurin JRE 8）+ `data\`（首次运行自动生成）。
 > 目标机器**不需要安装 Java、不需要联网、不需要数据库**。
 
-开发者要自己改代码重新打包，才需要 Maven + JDK：
+开发者要自己改代码重新打包，才需要 Maven + JDK。在**仓库根目录**执行：
 
-```bash
-mvn.cmd package -DskipTests
-java -Dfile.encoding=UTF-8 -jar target/xuejitai-backend-1.0.0.jar
+```powershell
+mvn package -DskipTests
+# PowerShell 下 -D... 必须加引号，否则会报「找不到或无法加载主类 .encoding=UTF-8」
+java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.0.0.jar
 ```
+
+> `启动系统.cmd` 启动的是根目录 **`app.jar`**，不是 `target/` 里的包。改完代码后若仍双击启动，需先把新包拷过去：  
+> `Copy-Item -Force target\xuejitai-backend-1.0.0.jar app.jar`，再关掉旧进程后重新双击。  
+> cmd.exe 里也可以写成：`java -Dfile.encoding=UTF-8 -jar target\xuejitai-backend-1.0.0.jar`（cmd 不强制引号）。
 
 - **可视化界面**：<http://localhost:8090> —— 六个页面 + 真实接口（前端产物已打进 jar）
 - **接口调试台**：<http://localhost:8090/console.html>
@@ -126,7 +131,7 @@ python tools/api-smoke-test.py
 
 1. DBeaver / Navicat 里依次执行 `db/mysql/01-schema.sql`、`db/mysql/02-seed.sql`
 2. 改 `src/main/resources/application-mysql.yml` 里的连接信息
-3. 启动加参数：`java -jar target/xuejitai-backend-1.0.0.jar --spring.profiles.active=mysql`
+3. 启动加参数（PowerShell）：`java -jar target/xuejitai-backend-1.0.0.jar --spring.profiles.active=mysql`
 
 MySQL 档里已把 `spring.sql.init.mode` 设为 `never`，避免应用反复执行 DDL。
 
@@ -151,34 +156,61 @@ xuejitai-backend/
    └─ config/                  token、拦截器、CORS
 ```
 
-## 8. 前端怎么接进来的（联调已完成）
+## 8. 前端怎么接进来的
 
-前端工程：`桌面\x组-登录验证功能开发(2)\x组-登录验证功能开发`。改造只发生在数据层，六个页面组件**一行渲染代码都没改**：
+前端源码在本仓库的 `frontend-src/`，构建产物放进 `src/main/resources/static/`，由 Spring Boot **同源托管**（浏览器只访问 `http://localhost:8090`）。数据层改造集中在：
 
 | 文件 | 作用 |
 |---|---|
-| `src/services/http.js` | fetch 封装，把后端的 `{code,message,data}` 归一化成与 MOCK 相同的 `{status,code,message,data}` |
-| `src/services/remote.js` | 取数映射（bootstrap / 学期成绩）+ 11 个写接口封装 |
-| `src/services/boot.js` | 启动时探测同源 `/api/health`：可达 → API 模式；不可达 → MOCK 模式 |
-| `src/services/store.js` | 新增 `store.mode`，页面仍只读 `store.data` |
+| `frontend-src/src/services/http.js` | fetch 封装，把后端的 `{code,message,data}` 归一化成与 MOCK 相同的 `{status,code,message,data}` |
+| `frontend-src/src/services/remote.js` | 取数映射（bootstrap / 学期成绩）+ 写接口封装 |
+| `frontend-src/src/services/boot.js` | 启动时探测同源 `/api/health`：可达 → API 模式；不可达 → MOCK 模式 |
+| `frontend-src/src/services/store.js` | `store.mode`；页面只读 `store.data` |
 
-因此**同一个构建产物两种跑法**：
+**同一个构建产物两种跑法**：
 
-- 由后端托管（`http://localhost:8090`）→ 真实数据，右下角显示「真实后端 · localhost:8090」，状态切换器隐藏；
-- `npm.cmd run dev` 或双击单文件 HTML → 自动退回 MOCK，60 个原型状态一切照旧。
+- 由后端托管（`http://localhost:8090`）→ 真实数据，右下角显示「真实后端」，状态切换器隐藏；
+- 在 `frontend-src` 里 `npm run dev` → 自动退回 MOCK，原型状态照旧。
 
-写操作的落库方式：页面先做本地变更（即时反馈），随后调用接口；被拒绝则弹出服务端原因并重新拉取，避免"界面成功、库里没变"。
-**确认公布前会先把未保存的成绩存草稿**——后端按库里的数据校验，不按界面。
+写操作：页面先本地变更（即时反馈），再调接口；被拒绝则提示并重新拉取。**确认公布前会先把未保存成绩存草稿**——后端按库校验，不按界面。
 
-### 改了前端怎么更新到后端
+### 改了代码怎么更新
 
-```bash
-cd 桌面\x组-登录验证功能开发(2)\x组-登录验证功能开发
-npm.cmd run build
-xcopy /E /Y dist\* 桌面\xuejitai-backend\src\main\resources\static\
-# 然后重新打包后端
-mvn.cmd clean package -DskipTests
+所有命令都在**仓库根目录**执行（不要写本机桌面绝对路径）。首次拉前端依赖：`cd frontend-src && npm install`。
+
+| 你改了什么 | 要做什么 |
+|---|---|
+| **只改后端**（Java / `application*.yml` / SQL） | 不需要 npm。IDE 重启应用，或 `mvn spring-boot:run`；要更新 jar：`mvn package -DskipTests` |
+| **只改前端**（`frontend-src/`） | 构建并同步到 `static/`，再 `mvn package`（或 IDE 重启）；仅改 `static/` 不够让 `启动系统.cmd` 生效 |
+| **打交付 / 更新双击启动** | 同步前端 → `mvn package -DskipTests` → 覆盖 `app.jar` → 关掉旧进程再双击 `启动系统.cmd` |
+
+前端构建并同步到后端静态目录（PowerShell，在仓库根目录）：
+
+```powershell
+cd frontend-src
+npm run build
+cd ..
+# 只覆盖界面产物，保留 console.html；先清旧的 hashed 资源避免残留
+Remove-Item src\main\resources\static\assets\* -Force -ErrorAction SilentlyContinue
+Copy-Item -Force frontend-src\dist\index.html src\main\resources\static\index.html
+Copy-Item -Force frontend-src\dist\assets\* src\main\resources\static\assets\
 ```
+
+打包并用新包启动（PowerShell）：
+
+```powershell
+mvn package -DskipTests
+# 开发直接跑 target 包：
+java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.0.0.jar
+# 若仍用「启动系统.cmd」，必须先覆盖交付副本：
+Copy-Item -Force target\xuejitai-backend-1.0.0.jar app.jar
+```
+
+> - **PowerShell** 里 JVM 参数 `-D...` 要加引号；漏掉会报 `找不到或无法加载主类 .encoding=UTF-8`。  
+> - **cmd.exe** 可用：`java -Dfile.encoding=UTF-8 -jar target\xuejitai-backend-1.0.0.jar`。  
+> - 日常改后端不必每次 `mvn clean`；`clean` 会清空 `target/`，只在构建异常时再用。  
+> - `启动系统.cmd` 只认根目录 `app.jar`：只更新 `static/` 或只生成 `target/*.jar` 而不覆盖 `app.jar`，双击启动仍是旧界面。  
+> - 换包前先关掉旧的「Xuejitai server」窗口，避免 8090 仍被旧进程占用；浏览器建议 Ctrl+F5。
 
 # The-First-Group
 
