@@ -3,19 +3,24 @@
 """
 后端接口自测（按 docs/api-contract.md 逐条打）。
 
-用法：python tools/api-smoke-test.py [base_url]
+用法：python tools/api-smoke-test.py [base_url] [--production]
 默认 base_url = http://127.0.0.1:8090
 
 注意：会修改数据（新增/删除班级、改成绩、确认批次），请在初始化过的库上跑，
 或跑完删掉 data/ 目录重新启动。
 """
+import argparse
 import json
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 
-BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8090'
+parser = argparse.ArgumentParser(description='对已初始化的隔离样本库运行 API 冒烟测试')
+parser.add_argument('base_url', nargs='?', default='http://127.0.0.1:8090')
+parser.add_argument('--production', action='store_true', help='验证 prod 配置下的接口行为')
+args = parser.parse_args()
+BASE = args.base_url.rstrip('/')
 PASS, FAIL = [], []
 
 
@@ -80,7 +85,10 @@ def main():
 
     s, r = call('POST', '/api/auth/login', {'username': 'T0012', 'password': '123456'},
                 headers={'X-Simulate-Failure': '1'})
-    check('模拟失败 500/SIMULATED_FAILURE', s == 500 and r['code'] == 'SIMULATED_FAILURE', r['code'])
+    if args.production:
+        check('生产环境忽略模拟失败请求头', s == 200 and r.get('code') == 'OK', r.get('code'))
+    else:
+        check('模拟失败 500/SIMULATED_FAILURE', s == 500 and r.get('code') == 'SIMULATED_FAILURE', r.get('code'))
 
     s, r = call('GET', '/api/auth/me', token=teacher)
     check('me 返回本人身份', s == 200 and r['data']['username'] == 'T0012')

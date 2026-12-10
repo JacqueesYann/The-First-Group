@@ -1,14 +1,11 @@
-# 切到真实 MySQL 5.7：
-#   1. 执行 db/mysql/01-schema.sql、02-seed.sql
-#   2. 启动加参数 --spring.profiles.active=mysql
-#   3. 按需改下面四项连接信息
+# MySQL 使用外部配置的 JDBC 地址及独立应用账号。
 spring:
   datasource:
-    url: jdbc:mysql://127.0.0.1:3306/xuejitai?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai
+    url: ${XJT_DB_URL}
     driver-class-name: com.mysql.cj.jdbc.Driver
     # 生产请用环境变量 XJT_DB_USERNAME / XJT_DB_PASSWORD 覆盖，不要把真实口令写进仓库
-    username: ${XJT_DB_USERNAME:root}
-    password: ${XJT_DB_PASSWORD:root}
+    username: ${XJT_DB_USERNAME}
+    password: ${XJT_DB_PASSWORD}
   sql:
     init:
       # MySQL 用脚本手工初始化，不让应用反复执行 DDL

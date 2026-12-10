@@ -1,6 +1,12 @@
 # 生产环境：--spring.profiles.active=prod
 # 与 mysql 一起用：--spring.profiles.active=mysql,prod
 spring:
+  sql:
+    init:
+      mode: never
+  datasource:
+    hikari:
+      connection-timeout: 3000
   h2:
     console:
       enabled: false
@@ -12,3 +18,4 @@ xjt:
   auth:
     # 未设置环境变量 XJT_AUTH_SECRET（仍是演示密钥）时拒绝启动
     require-secret: true
+    allow-simulated-failure: false

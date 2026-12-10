@@ -54,7 +54,7 @@
 | 404 | `NOT_FOUND` | 资源不存在（统一中性表述，不泄漏细节） |
 | 409 | `CLASS_EXISTS` / `STUDENT_NO_EXISTS` / `COURSE_CODE_EXISTS` | 唯一键冲突 |
 | 409 | `VERSION_CONFLICT` | 批次版本落后（`data.serverVersion` / `data.clientVersion`） |
-| 500 | `SIMULATED_FAILURE` | 演示用：请求头 `X-Simulate-Failure: 1` 时登录返回该错误 |
+| 500 | `SIMULATED_FAILURE` | 开发模式专用：请求头 `X-Simulate-Failure: 1` 时登录返回该错误 |
 
 ---
 
@@ -141,7 +141,7 @@
 `mustChangePassword = true` 表示账号仍在使用系统分配的初始口令（教师新建学生时为 `true`），
 前端可据此提示尽快修改；目前**只做提示、不拦截**其他接口。
 
-判定顺序（服务端）：① 字段缺失 → 400 `BAD_REQUEST`；② `X-Simulate-Failure: 1` → 500 `SIMULATED_FAILURE`；
+判定顺序（服务端）：① 字段缺失 → 400 `BAD_REQUEST`；② 开发模式下 `X-Simulate-Failure: 1` → 500 `SIMULATED_FAILURE`（生产忽略该头）；
 ③ 该登录名处于锁定期 → 429 `TOO_MANY_ATTEMPTS`；
 ④ 账号不存在或口令不匹配 → 401 `INVALID_CREDENTIALS`（计入失败次数，不存在的账号同样计数）；
 ⑤ `status = disabled` → 401 `ACCOUNT_DISABLED`；⑥ 通过（失败计数清零）。

@@ -30,7 +30,8 @@ class TokenServiceTest {
 
     @Test
     void realSecretIsAcceptedInProd() {
-        assertDoesNotThrow(() -> service("a-real-secret-from-env", true).checkSecret());
+        assertThrows(IllegalStateException.class, () -> service("short-secret", true).checkSecret());
+        assertDoesNotThrow(() -> service("test-only-value-longer-than-thirty-two-bytes", true).checkSecret());
     }
 
     @Test

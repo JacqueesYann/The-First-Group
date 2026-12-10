@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Component;
  * 只更新姓名不一致的行，重复执行无副作用。
  */
 @Component
+@Profile("!prod")
 @Order(Ordered.LOWEST_PRECEDENCE)
 public class NameReconciler implements ApplicationRunner {
 

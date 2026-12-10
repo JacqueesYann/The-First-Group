@@ -32,13 +32,13 @@ public class TokenService {
 
     @PostConstruct
     void checkSecret() {
-        if (!DEMO_SECRET.equals(secret)) {
-            return;
+        if (requireSecret && (secret.trim().isEmpty() || DEMO_SECRET.equals(secret)
+                || secret.getBytes(StandardCharsets.UTF_8).length < 32)) {
+            throw new IllegalStateException("prod 环境需要用 XJT_AUTH_SECRET 配置至少 32 字节的独立随机密钥");
         }
-        if (requireSecret) {
-            throw new IllegalStateException("prod 环境禁止使用演示用 token 密钥，请设置环境变量 XJT_AUTH_SECRET");
+        if (DEMO_SECRET.equals(secret)) {
+            log.warn("正在使用演示用 token 密钥，生产环境请设置环境变量 XJT_AUTH_SECRET");
         }
-        log.warn("正在使用演示用 token 密钥，生产环境请设置环境变量 XJT_AUTH_SECRET");
     }
 
     /** tokenVersion 取自账号当前值；退出登录或修改口令后账号版本 +1，之前签发的 token 全部失效 */

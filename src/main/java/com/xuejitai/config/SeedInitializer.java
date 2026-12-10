@@ -24,7 +24,7 @@ import java.nio.charset.StandardCharsets;
  * MySQL profile 由 db/mysql 脚本手工初始化，这里不参与。
  */
 @Component
-@Profile("!mysql")
+@Profile("!mysql & !prod")
 public class SeedInitializer implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(SeedInitializer.class);

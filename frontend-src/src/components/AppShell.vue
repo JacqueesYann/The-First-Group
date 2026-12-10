@@ -60,7 +60,7 @@ function demoSelfCheck() {
         <BrandMark />学绩台
       </a>
 
-      <label class="top-search">
+      <label v-if="store.mode === 'mock'" class="top-search">
         <Icon name="search" :size="16" />
         <input
           type="search"

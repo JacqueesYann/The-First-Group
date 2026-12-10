@@ -1,5 +1,11 @@
 # 学绩台（完整系统：Spring Boot 2.7 + MyBatis-Plus + 六页界面）
 
+## 预发布配置
+
+使用 `mysql,prod` 启动前，由维护账号完成 SQL 初始化或旧库迁移。应用账号使用单独的连接凭据，仅授予目标库的 `SELECT`、`INSERT`、`UPDATE`、`DELETE` 权限。通过环境注入 `XJT_DB_URL`、`XJT_DB_USERNAME`、`XJT_DB_PASSWORD` 和 `XJT_AUTH_SECRET`。签名密钥应独立随机生成，至少 32 字节。跨主机连接应配置数据库 TLS。生产库的初始化资料应来自批准的学校数据，演示种子仅用于隔离验收库。生产启动不执行初始化 SQL、演示种子或批量姓名校正。
+
+在预发布网关验证 HTTPS。健康接口 `/api/health` 在数据库不可用时返回 503。生产配置关闭两个调试台入口并忽略模拟故障请求头。对隔离的样本库可以运行 `python tools/api-smoke-test.py http://127.0.0.1:8090 --production` 检查主流程。脚本会写入样本成绩，勿用于业务库。
+
 ## 旧库升级（按批次确认学期）
 
 先停止应用，并备份 H2 数据文件或导出 MySQL 数据库。新库使用现有建库脚本。旧 MySQL 库使用迁移工具，因为 `db/mysql/01-schema.sql` 用于全新初始化，会重建表。

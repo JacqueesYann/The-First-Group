@@ -165,7 +165,7 @@ function clearFilters() {
 
 function viewRetake() {
   filter.value = 'fail'
-  notify('已筛选不及格课程，补考报名入口请在教务系统查看', 'info')
+  notify('已筛选不及格课程', 'info')
 }
 
 async function logout() {
@@ -277,8 +277,8 @@ async function logout() {
             <div class="panel-head"><h2 class="panel-title bar-warn">需关注</h2></div>
             <div v-for="g in failList" :key="g.batchId || g.code" class="attention-item">
               <Icon name="alert" :size="16" />
-              <span><b>{{ g.name }}</b> · {{ g.score }} 分 · 可补考（12/20 报名）</span>
-              <button type="button" class="btn btn-ghost btn-sm" @click="viewRetake">查看补考安排</button>
+              <span><b>{{ g.name }}</b> · {{ g.score }} 分</span>
+              <button type="button" class="btn btn-ghost btn-sm" @click="viewRetake">筛选不及格课程</button>
             </div>
           </section>
 

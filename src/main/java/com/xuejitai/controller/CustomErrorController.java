@@ -14,7 +14,7 @@ import javax.servlet.http.HttpServletRequest;
 /**
  * 替换 Spring 默认的 Whitelabel 错误页。
  * - /api/** 一律返回 JSON，和正常接口同一个响应壳；
- * - 其他路径返回一个极简提示页，指向调试首页，避免用户盯着 Whitelabel 发懵。
+ * - 其他路径返回一个极简提示页，指向系统首页，避免用户盯着 Whitelabel 发懵。
  */
 @RestController
 public class CustomErrorController implements ErrorController {
@@ -41,8 +41,8 @@ public class CustomErrorController implements ErrorController {
                 + "max-width:620px;margin:80px auto;padding:32px;border-radius:14px;"
                 + "box-shadow:0 6px 24px rgba(31,42,84,.08);color:#1e2433\">"
                 + "<h1 style=\"font-size:20px;margin:0 0 10px\">这个地址没有页面（HTTP " + status + "）</h1>"
-                + "<p style=\"color:#4a5163;margin:0 0 14px\">后端只提供 <code>/api/*</code> 接口，没有业务前端页面。</p>"
-                + "<p style=\"margin:0\"><a href=\"/\" style=\"color:#3d68e0\">→ 打开接口调试台</a></p>"
+                + "<p style=\"color:#4a5163;margin:0 0 14px\">请返回学绩台首页，检查访问地址。</p>"
+                + "<p style=\"margin:0\"><a href=\"/\" style=\"color:#3d68e0\">→ 返回学绩台首页</a></p>"
                 + "</div>";
         return ResponseEntity.status(status).contentType(MediaType.TEXT_HTML).body(html);
     }
