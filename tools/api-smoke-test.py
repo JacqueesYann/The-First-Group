@@ -57,7 +57,7 @@ def main():
     check('教师登录 200/OK', s == 200 and r['code'] == 'OK', r.get('code'))
     teacher = r.get('data', {}).get('token')
     check('登录返回角色 teacher', r.get('data', {}).get('role') == 'teacher')
-    check('登录响应不泄露 password', 'password' not in r.get('data', {}), r.get('data'))
+    check('登录响应不泄露 password', 'password' not in r.get('data', {}))
 
     s, r = call('POST', '/api/auth/login', {'username': '20230101', 'password': '123456'})
     student = r.get('data', {}).get('token')

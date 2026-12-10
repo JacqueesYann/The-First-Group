@@ -1,0 +1,75 @@
+name: Build and verify
+
+'on':
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend-src/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Build Vue frontend
+        working-directory: frontend-src
+        run: |
+          npm ci
+          npm run build
+
+      - name: Bundle frontend for Spring Boot
+        run: |
+          find src/main/resources/static/assets -maxdepth 1 -type f -name 'index-*' -delete
+          cp frontend-src/dist/index.html src/main/resources/static/index.html
+          cp frontend-src/dist/assets/* src/main/resources/static/assets/
+
+      - name: Run Maven tests and build JAR
+        run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: Smoke test the packaged application
+        env:
+          SPRING_DATASOURCE_URL: 'jdbc:h2:mem:xjt_ci;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1'
+        run: |
+          base_url=http://127.0.0.1:18090
+          java -jar target/xuejitai-backend-1.0.0.jar --server.address=127.0.0.1 --server.port=18090 > target/ci-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+
+          for attempt in {1..30}; do
+            if curl --fail --silent --max-time 2 "$base_url/api/health" > /dev/null; then
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null || [[ "$attempt" -eq 30 ]]; then
+              cat target/ci-server.log
+              exit 1
+            fi
+            sleep 1
+          done
+          curl --fail --silent --show-error "$base_url/" > target/ci-index.html
+          grep -F '/assets/index-' target/ci-index.html > /dev/null
+          python3 tools/api-smoke-test.py "$base_url"
+
+      - name: Upload verified package
+        uses: actions/upload-artifact@v4
+        with:
+          name: xuejitai-jar
+          path: target/xuejitai-backend-1.0.0.jar
+          if-no-files-found: error
