@@ -1,7 +1,12 @@
 package com.xuejitai.dto;
 
+import javax.validation.constraints.NotBlank;
+import javax.validation.constraints.Size;
+
 public class CourseRequest {
+    @NotBlank @Size(max = 16)
     private String code;
+    @NotBlank @Size(max = 80)
     private String name;
 
     public String getCode() { return code; }

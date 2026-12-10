@@ -8,7 +8,7 @@ import { boot } from './services/boot.js'
  * 探测是本地请求，失败也在几十毫秒内返回，不会让页面卡住。
  */
 boot()
-  .catch(() => 'mock')
+  .catch((error) => console.error(error))
   .finally(() => {
     document.getElementById('boot')?.remove()
     createApp(App).mount('#app')

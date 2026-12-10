@@ -22,7 +22,6 @@ public class StudentController {
 
     @GetMapping("/semesters")
     public ApiResponse semesters() {
-        Guards.student();
         return ApiResponse.ok(studentGradeService.semesters());
     }
 

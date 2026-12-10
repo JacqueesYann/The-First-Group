@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import LoginPage from './pages/LoginPage.vue'
 import TeacherHomePage from './pages/TeacherHomePage.vue'
 import ClassesPage from './pages/ClassesPage.vue'
@@ -12,7 +12,10 @@ import StateSwitcher from './components/StateSwitcher.vue'
 import ToastHost from './components/ToastHost.vue'
 import { byId, titleFor } from './state/registry.js'
 import { go, route, startRouter } from './services/router.js'
-import { resetData, store } from './services/store.js'
+import { logoutSession, resetData, setSession, store } from './services/store.js'
+import { post, setToken } from './services/http.js'
+import { hydrate } from './services/remote.js'
+import { boot } from './services/boot.js'
 
 const MAP = {
   login: LoginPage,
@@ -49,6 +52,36 @@ const view = computed(() => {
   if (store.session.role !== need) return { page: 'denied', redirect: 'denied', from: page }
   return { page }
 })
+
+const mustChange = computed(() => store.mode === 'api' && store.session?.mustChangePassword)
+const oldPassword = ref('')
+const newPassword = ref('')
+const passwordError = ref('')
+const changing = ref(false)
+
+async function changeInitialPassword() {
+  if (changing.value) return
+  changing.value = true
+  passwordError.value = ''
+  try {
+    const response = await post('/api/auth/password', {
+      oldPassword: oldPassword.value, newPassword: newPassword.value,
+    })
+    if (response.status !== 200) {
+      passwordError.value = response.message
+      return
+    }
+    setToken(response.data.token)
+    setSession({ ...store.session, mustChangePassword: false })
+    oldPassword.value = ''
+    newPassword.value = ''
+    const loaded = await hydrate()
+    store.backendReady = loaded?.status === 200
+    go(store.session.role === 'student' ? 'my-grades' : 'teacher-home')
+  } finally {
+    changing.value = false
+  }
+}
 
 const pageComponent = computed(() => MAP[view.value.page])
 const pageState = computed(() => (prototype.value && view.value.page === route.page ? state.value : null))
@@ -88,7 +121,21 @@ watch(view, (v) => {
 </script>
 
 <template>
+<main v-if="!store.backendReady" class="notice" role="alert">
+    <h1>后端暂时不可用</h1>
+    <button class="btn btn-primary" :disabled="store.booting" @click="boot">重试连接</button>
+  </main>
+  <form v-else-if="mustChange" class="notice" @submit.prevent="changeInitialPassword">
+    <h1>修改初始口令</h1>
+    <p>修改后可继续使用学绩台。</p>
+    <label>原口令 <input v-model="oldPassword" type="password" autocomplete="current-password" required></label>
+    <label>新口令 <input v-model="newPassword" type="password" autocomplete="new-password" required minlength="6" maxlength="32"></label>
+    <p v-if="passwordError" role="alert">{{ passwordError }}</p>
+    <button class="btn btn-primary" :disabled="changing">保存新口令</button>
+    <button type="button" class="btn btn-ghost" :disabled="changing" @click="logoutSession">退出登录</button>
+  </form>
   <component
+    v-else
     :is="pageComponent"
     :key="`${view.page}|${route.query.state || ''}`"
     :state="pageState"

@@ -33,7 +33,7 @@ public class TeacherService {
                 students.add(ApiResponse.map("no", s.get("no"), "name", s.get("name"),
                         "klass", s.get("klass"), "accountStatus", s.get("accountStatus")));
             }
-            classes.add(ApiResponse.map("name", name, "tone", row.get("tone"),
+            classes.add(ApiResponse.map("id", String.valueOf(row.get("id")), "name", name, "tone", row.get("tone"),
                     "count", row.get("studentCount"), "students", students));
         }
         return ApiResponse.map(

@@ -1,5 +1,25 @@
 # 学绩台（完整系统：Spring Boot 2.7 + MyBatis-Plus + 六页界面）
 
+## 旧库升级（按批次确认学期）
+
+先停止应用，并备份 H2 数据文件或导出 MySQL 数据库。新库使用现有建库脚本。旧 MySQL 库使用迁移工具，因为 `db/mysql/01-schema.sql` 用于全新初始化，会重建表。
+
+用 JDK 17 启动 `tools/BatchTermMigration.java`，在 classpath 中提供与数据库对应的 JDBC 驱动。H2 的用户名通常为 `sa`，密码沿用原库配置。以下是 PowerShell 示例：
+
+```powershell
+$driver = 'C:\path\to\h2-2.1.214.jar'
+$url = 'jdbc:h2:file:./data/xuejitai;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;IFEXISTS=TRUE'
+$env:XJT_DB_USER = 'sa'
+java -cp $driver tools/BatchTermMigration.java $url report pending-batches.tsv
+# 审核后，将报告另存为 confirmed-batches.tsv，为每行填写 semester_id。
+java -cp $driver tools/BatchTermMigration.java $url apply confirmed-batches.tsv
+```
+
+MySQL 使用 Connector/J 和现有 JDBC URL，用户名与口令通过 `XJT_DB_USER`、`XJT_DB_PASSWORD` 传入。缺少映射、未知学期、重复映射、越界成绩或孤儿批次关系会阻止升级。旧库已物理删除的班级按批次创建归档身份，其名称与成员仍可查看。迁移保留原批次主键及成绩行。旧课程日志保留在数据库；由于旧记录未保存可靠的课程所有者，这些记录需由维护者先核对归属才可对教师展示。完成后核对批次、成员和成绩数量，再启动新版应用。MySQL 的 DDL 会自动提交，整库恢复应从预先制作的备份完成。
+
+开发演示请在 Vite 开发地址上显式添加 `?mock=1`。正常运行时后端不可达会显示重试入口。新建学生首次登录时须修改初始口令，退出登录会请求服务端注销该账号所有设备的会话。
+
+
 后端 + 前端界面已经打在一起：**启动后打开 `http://localhost:8090` 就是完整系统**，六个页面用的是真实接口和真实数据库，不再是 MOCK 数据。
 
 接口：登录鉴权、教师首页概览、班级与学生、课程与批次、成绩录入/保存/确认/只读、成员增删、变更记录、学生成绩。

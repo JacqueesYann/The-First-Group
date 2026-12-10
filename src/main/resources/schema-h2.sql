@@ -21,9 +21,10 @@ ALTER TABLE t_user ADD COLUMN IF NOT EXISTS must_change_password INT NOT NULL DE
 CREATE TABLE IF NOT EXISTS t_class (
   id   BIGINT      NOT NULL PRIMARY KEY,
   name VARCHAR(50) NOT NULL,
+  archived_key BIGINT NOT NULL DEFAULT 0,
   tone VARCHAR(16) NOT NULL
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uk_class_name ON t_class (name);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_class_active_name ON t_class (name, archived_key);
 
 CREATE TABLE IF NOT EXISTS t_student (
   id           BIGINT      NOT NULL PRIMARY KEY,
@@ -48,7 +49,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_course_code ON t_course (code);
 CREATE TABLE IF NOT EXISTS t_batch (
   id           BIGINT      NOT NULL PRIMARY KEY,
   course_id    BIGINT      NOT NULL,
-  class_id     BIGINT,
+  class_id     BIGINT      NOT NULL,
+  semester_id  VARCHAR(16) NOT NULL,
   class_name   VARCHAR(50) NOT NULL,
   status       VARCHAR(16) NOT NULL,
   version      INT         NOT NULL DEFAULT 0,
@@ -56,7 +58,7 @@ CREATE TABLE IF NOT EXISTS t_batch (
   confirmed_at VARCHAR(30)
 );
 CREATE INDEX IF NOT EXISTS idx_batch_course ON t_batch (course_id);
-CREATE UNIQUE INDEX IF NOT EXISTS uk_batch_course_class ON t_batch (course_id, class_name);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_batch_course_class_term ON t_batch (course_id, class_id, semester_id);
 
 -- 成绩：score 为 NULL 表示「未录入」，0 是合法成绩
 CREATE TABLE IF NOT EXISTS t_grade (
@@ -72,10 +74,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_grade_batch_student ON t_grade (batch_id, s
 CREATE TABLE IF NOT EXISTS t_change (
   id          BIGINT       NOT NULL PRIMARY KEY,
   course_code VARCHAR(16),
+  course_owner VARCHAR(32),
   target      VARCHAR(120) NOT NULL,
   change_text VARCHAR(160) NOT NULL,
-  from_value  VARCHAR(40),
-  to_value    VARCHAR(40),
+  from_value  VARCHAR(120),
+  to_value    VARCHAR(120),
   reason      VARCHAR(240),
   tone        VARCHAR(16),
   kind        VARCHAR(16),

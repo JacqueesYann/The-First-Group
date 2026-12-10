@@ -2,8 +2,9 @@
 import { computed } from 'vue'
 import Icon from './Icon.vue'
 import NotificationPanel from './NotificationPanel.vue'
+import { selectTeacherSemester } from '../services/remote.js'
 import { go } from '../services/router.js'
-import { clearSession, courses, notify, store } from '../services/store.js'
+import { logoutSession, courses, notify, store } from '../services/store.js'
 
 const props = defineProps({
   role: { type: String, default: 'teacher' }, // teacher | student
@@ -22,8 +23,8 @@ const NAV = [
   { id: 'courses', page: 'courses', label: '我的课程', icon: 'book' },
 ]
 
-function logout() {
-  clearSession()
+async function logout() {
+  await logoutSession()
   go('login')
 }
 
@@ -55,6 +56,10 @@ function demoSelfCheck() {
       </label>
 
       <div class="top-actions">
+        <select v-if="!isStudent && store.mode === 'api'" aria-label="教学学期"
+          :value="store.teacherSemester" @change="selectTeacherSemester($event.target.value)">
+          <option v-for="term in store.teacherSemesters" :key="term.id" :value="term.id">{{ term.label }}</option>
+        </select>
         <NotificationPanel />
         <span class="top-divider"></span>
         <div class="top-user">

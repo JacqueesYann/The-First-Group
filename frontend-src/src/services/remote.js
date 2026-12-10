@@ -1,13 +1,3 @@
-/**
- * 真实后端数据源（API 模式）。
- *
- * 只有一种情况会启用：同源下 /api/health 可达（后端托管，或 Vite 开发且已代理 /api）。
- * 未启后端、无代理、或直接双击单文件 HTML 时，探测失败 → 自动退回 MOCK，
- * 原型（含 60 个状态）完全不受影响。
- *
- * 这里只做「取数 + 把后端字段映射成 MOCK 的形状」，不含任何业务判定：
- * 留空≠0、草稿不公布、全班合法才可确认这些规则全部由后端负责。
- */
 
 import { store, notify } from './store.js'
 import { del, get, patch, post, put, seg } from './http.js'
@@ -48,7 +38,7 @@ function toAccounts(classes) {
 
 function toClasses(rows) {
   return (rows || []).map((row, index) => ({
-    id: `K${index + 1}`,
+    id: row.id,
     name: row.name,
     tone: row.tone || TONES[index % TONES.length],
     count: row.count,
@@ -61,6 +51,10 @@ function toClasses(rows) {
   }))
 }
 
+function classesMatch(batch) {
+  return store.data.classes.some((klass) => klass.id === batch.classId)
+}
+
 function toCourses(rows) {
   return (rows || []).map((row, index) => ({
     code: row.code,
@@ -68,7 +62,10 @@ function toCourses(rows) {
     tone: row.tone || TONES[index % TONES.length],
     teacher: row.teacher,
     batches: (row.batches || []).map((b) => ({
-      klass: b.klass,
+      id: b.id,
+      classId: b.classId,
+      semesterId: b.semesterId,
+      klass: classesMatch(b) ? b.klass : b.klass + "（已归档 #" + b.id + "）",
       status: b.status,
       version: b.version,
       savedAt: b.savedAt,
@@ -95,13 +92,16 @@ function toChanges(rows) {
 
 /** 教师端一次取全量：班级+名单、课程+批次+成绩、变更、无归属成员 */
 export async function loadTeacher() {
-  const res = await get('/api/teacher/bootstrap')
+  const [res, terms] = await Promise.all([get('/api/teacher/bootstrap'), get('/api/semesters')])
+  if (terms.status !== 200) return terms
   if (res.status !== 200) return res
   const data = res.data || {}
   const classes = toClasses(data.classes)
   store.data.classes = classes
   store.data.accounts = toAccounts(classes)
-  store.data.courses = toCourses(data.courses)
+  store.teacherCourses = toCourses(data.courses)
+  store.teacherSemesters = terms.data || []
+  selectTeacherSemester(store.teacherSemester || store.teacherSemesters.find((s) => s.current)?.id || store.teacherSemesters[0]?.id)
   store.data.changes = toChanges(data.changes)
   store.data.unassigned = (data.unassigned || []).map((s, index) => ({
     no: s.no,
@@ -114,6 +114,13 @@ export async function loadTeacher() {
   return res
 }
 
+export function selectTeacherSemester(id) {
+  store.teacherSemester = id
+  store.data.courses = store.teacherCourses.map((course) => ({ ...course,
+    batches: course.batches.filter((batch) => batch.semesterId === id),
+  }))
+}
+
 /** 学生端：学期列表 + 每个学期的成绩（未公布的科目后端不会给分值） */
 export async function loadStudent() {
   const res = await get('/api/semesters')
@@ -122,7 +129,11 @@ export async function loadStudent() {
   for (let i = 0; i < (res.data || []).length; i++) {
     const s = res.data[i]
     const grades = await get(`/api/student/grades?semester=${seg(s.id)}`)
+    if (grades.status !== 200) return grades
+    store.data.student = grades.data.student
     const rows = (grades.data?.grades || []).map((g, index) => ({
+      batchId: g.batchId,
+      klass: g.klass,
       code: g.code,
       name: g.name,
       teacher: g.teacher,
@@ -161,7 +172,7 @@ export function push(task, { onOk } = {}) {
     .then(task)
     .then(async (res) => {
       if (!res) return true
-      if (res.status >= 400) {
+      if (res.status < 200 || res.status >= 300) {
         notify(res.message || '操作未被服务器接受', 'error')
         await hydrate()
         return false
@@ -187,10 +198,19 @@ export const transferStudent = (no, toClass) => post(`/api/students/${seg(no)}/t
 
 export const createCourse = (code, name) => post('/api/courses', { code, name })
 export const renameCourse = (code, name) => patch(`/api/courses/${seg(code)}`, { name })
-export const createBatch = (code, klass) => post(`/api/courses/${seg(code)}/batches`, { klass })
+export const createBatch = (code, klass) => post(`/api/courses/${seg(code)}/batches`, {
+  classId: store.data.classes.find((row) => row.name === klass)?.id,
+  klass, semesterId: store.teacherSemester,
+})
+
+function batchSegment(code, klass) {
+  const batch = store.data.courses.find((row) => row.code === code)?.batches.find((row) => row.klass === klass)
+  if (!batch?.id) throw new Error("批次信息已变更，请刷新后重试")
+  return seg("id-" + batch.id)
+}
 
 export const saveGrades = (code, klass, version, grades) =>
-  put(`/api/courses/${seg(code)}/batches/${seg(klass)}/grades`, {
+  put(`/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/grades`, {
     version,
     grades: grades.map((g) => ({
       no: g.no,
@@ -200,10 +220,10 @@ export const saveGrades = (code, klass, version, grades) =>
   })
 
 export const confirmBatch = (code, klass, version) =>
-  post(`/api/courses/${seg(code)}/batches/${seg(klass)}/confirm`, { version })
+  post(`/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/confirm`, { version })
 
 export const addMembers = (code, klass, nos) =>
-  post(`/api/courses/${seg(code)}/batches/${seg(klass)}/members`, { nos })
+  post(`/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/members`, { nos })
 
 export const removeMember = (code, klass, no) =>
-  del(`/api/courses/${seg(code)}/batches/${seg(klass)}/members/${seg(no)}`)
+  del(`/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/members/${seg(no)}`)

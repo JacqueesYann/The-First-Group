@@ -31,9 +31,10 @@ CREATE TABLE t_user (
 CREATE TABLE t_class (
   id   BIGINT      NOT NULL,
   name VARCHAR(50) NOT NULL COMMENT '班级名，全局唯一',
+  archived_key BIGINT NOT NULL DEFAULT 0,
   tone VARCHAR(16) NOT NULL COMMENT '前端色板标识',
   PRIMARY KEY (id),
-  UNIQUE KEY uk_class_name (name)
+  UNIQUE KEY uk_class_active_name (name, archived_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='班级';
 
 CREATE TABLE t_student (
@@ -60,14 +61,15 @@ CREATE TABLE t_course (
 CREATE TABLE t_batch (
   id           BIGINT      NOT NULL,
   course_id    BIGINT      NOT NULL,
-  class_id     BIGINT      NULL COMMENT '班级被删除后置空，批次与成绩保留',
+  class_id     BIGINT      NOT NULL,
+  semester_id  VARCHAR(16) NOT NULL,
   class_name   VARCHAR(50) NOT NULL COMMENT '班级名快照，批次定位用',
   status       VARCHAR(16) NOT NULL COMMENT 'draft / confirmed / empty',
   version      INT         NOT NULL DEFAULT 0 COMMENT '乐观锁版本，保存时 +1',
   saved_at     VARCHAR(20) NULL COMMENT '上次阶段性保存时间',
   confirmed_at VARCHAR(30) NULL COMMENT '最终确认时间',
   PRIMARY KEY (id),
-  UNIQUE KEY uk_batch_course_class (course_id, class_name),
+  UNIQUE KEY uk_batch_course_class_term (course_id, class_id, semester_id),
   KEY idx_batch_course (course_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='课程×班级批次';
 
@@ -84,10 +86,11 @@ CREATE TABLE t_grade (
 CREATE TABLE t_change (
   id          BIGINT       NOT NULL,
   course_code VARCHAR(16)  NULL,
+  course_owner VARCHAR(32),
   target      VARCHAR(120) NOT NULL,
   change_text VARCHAR(160) NOT NULL,
-  from_value  VARCHAR(40)  NULL,
-  to_value    VARCHAR(40)  NULL,
+  from_value  VARCHAR(120)  NULL,
+  to_value    VARCHAR(120)  NULL,
   reason      VARCHAR(240) NULL,
   tone        VARCHAR(16)  NULL,
   kind        VARCHAR(16)  NULL,

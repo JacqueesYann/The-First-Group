@@ -34,6 +34,9 @@ public final class Stats {
         int entered = total - missing;
         int pct = total == 0 ? 0 : Math.round(entered * 100f / total);
         Map<String, Object> view = ApiResponse.map(
+                "id", String.valueOf(b.getId()),
+                "classId", String.valueOf(b.getClassId()),
+                "semesterId", b.getSemesterId(),
                 "klass", b.getClassName(),
                 "status", b.getStatus(),
                 "version", b.getVersion() == null ? 0 : b.getVersion(),

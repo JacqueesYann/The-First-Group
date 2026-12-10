@@ -3,14 +3,15 @@ package com.xuejitai.entity;
 import com.baomidou.mybatisplus.annotation.TableName;
 
 /**
- * 批次 = 课程 × 班级，是录入/保存/确认的最小单位。
- * className 是快照：班级被删除后 classId 置空，但批次与成绩仍按名字保留。
+ * 批次 = 课程 × 班级 × 学期，是录入/保存/确认的最小单位。
+ * className 用于展示，classId 持续引用原班级。
  */
 @TableName("t_batch")
 public class Batch {
     private Long id;
     private Long courseId;
     private Long classId;
+    private String semesterId;
     private String className;
     private String status;
     private Integer version;
@@ -23,6 +24,8 @@ public class Batch {
     public void setCourseId(Long courseId) { this.courseId = courseId; }
     public Long getClassId() { return classId; }
     public void setClassId(Long classId) { this.classId = classId; }
+    public String getSemesterId() { return semesterId; }
+    public void setSemesterId(String semesterId) { this.semesterId = semesterId; }
     public String getClassName() { return className; }
     public void setClassName(String className) { this.className = className; }
     public String getStatus() { return status; }

@@ -36,7 +36,8 @@ public class GlobalExceptionHandler {
                 .body(new ApiResponse("BAD_REQUEST", msg, null));
     }
 
-    @ExceptionHandler({HttpMessageNotReadableException.class, MissingServletRequestParameterException.class})
+    @ExceptionHandler({HttpMessageNotReadableException.class, MissingServletRequestParameterException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ApiResponse> handleUnreadable(Exception ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new ApiResponse("BAD_REQUEST", "请求体或参数格式不正确", null));

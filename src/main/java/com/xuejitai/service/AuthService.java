@@ -71,8 +71,18 @@ public class AuthService {
         }
         if (passwordHasher.isLegacy(user.getPassword())) {
             // 旧数据是明文：验证通过后就地升级为哈希（只改口令列，不覆盖 token_version 等并发可变字段）
-            userMapper.update(null, new UpdateWrapper<User>()
-                    .eq("id", user.getId()).set("password", passwordHasher.hash(pass)));
+            int updated = userMapper.update(null, new UpdateWrapper<User>()
+                    .eq("id", user.getId()).eq("token_version", versionOf(user))
+                    .eq("password", user.getPassword()).set("password", passwordHasher.hash(pass)));
+            if (updated == 0) {
+                User latest = userMapper.selectById(user.getId());
+                if (latest == null || versionOf(latest) != versionOf(user)
+                        || "disabled".equals(latest.getStatus())
+                        || !passwordHasher.matches(pass, latest.getPassword())) {
+                    throw ApiException.unauthorized("INVALID_CREDENTIALS", "账号状态已变化，请重新登录。");
+                }
+                user = latest;
+            }
         }
 
         String token = tokenService.issue(user.getUsername(), user.getRole(), versionOf(user));

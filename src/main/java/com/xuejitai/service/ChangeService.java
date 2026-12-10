@@ -22,15 +22,31 @@ public class ChangeService {
     private static final int MAX_PAGE_SIZE = 200;
 
     private final ChangeLogMapper changeLogMapper;
+    private final com.xuejitai.mapper.CourseMapper courseMapper;
 
-    public ChangeService(ChangeLogMapper changeLogMapper) {
+    public ChangeService(ChangeLogMapper changeLogMapper, com.xuejitai.mapper.CourseMapper courseMapper) {
+        this.courseMapper = courseMapper;
         this.changeLogMapper = changeLogMapper;
+    }
+
+    private QueryWrapper<ChangeLog> visibleChanges() {
+        return new QueryWrapper<ChangeLog>().and(q -> q.isNull("course_code")
+                .or().eq("course_owner", AuthContext.username()));
+    }
+
+    private void requireVisibleCourse(String code) {
+        if (courseMapper.selectCount(new QueryWrapper<com.xuejitai.entity.Course>()
+                .eq("code", code).eq("teacher_no", AuthContext.username())) == 0) {
+            throw new com.xuejitai.common.ApiException(org.springframework.http.HttpStatus.NOT_FOUND,
+                    "NOT_FOUND", "课程不存在");
+        }
     }
 
     public void log(String courseCode, String target, String changeText, String from, String to,
                     String reason, String tone, String kind) {
         ChangeLog row = new ChangeLog();
         row.setCourseCode(courseCode);
+        row.setCourseOwner(courseCode == null ? null : AuthContext.username());
         row.setTarget(target);
         row.setChangeText(changeText);
         row.setFromValue(from);
@@ -45,8 +61,9 @@ public class ChangeService {
 
     /** 按课程取最近的记录；courseCode 为空则取全局 */
     public List<Map<String, Object>> recent(String courseCode, int limit) {
-        QueryWrapper<ChangeLog> qw = new QueryWrapper<ChangeLog>();
+        QueryWrapper<ChangeLog> qw = visibleChanges();
         if (notBlank(courseCode)) {
+            requireVisibleCourse(courseCode.trim());
             qw.eq("course_code", courseCode);
         }
         int n = Math.min(MAX_PAGE_SIZE, Math.max(1, limit));
@@ -63,8 +80,9 @@ public class ChangeService {
         int p = Math.max(1, page);
         int s = Math.min(MAX_PAGE_SIZE, Math.max(1, size));
 
-        QueryWrapper<ChangeLog> qw = new QueryWrapper<ChangeLog>();
+        QueryWrapper<ChangeLog> qw = visibleChanges();
         if (notBlank(courseCode)) {
+            requireVisibleCourse(courseCode.trim());
             qw.eq("course_code", courseCode.trim());
         }
         if (notBlank(kind)) {

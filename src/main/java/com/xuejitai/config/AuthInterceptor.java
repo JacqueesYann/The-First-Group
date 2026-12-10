@@ -54,6 +54,15 @@ public class AuthInterceptor implements HandlerInterceptor {
             writeUnauthorized(response, "登录状态已失效，请重新登录。");
             return false;
         }
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (Integer.valueOf(1).equals(user.getMustChangePassword())
+                && !java.util.Arrays.asList("/api/auth/me", "/api/auth/password", "/api/auth/logout").contains(path)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write(objectMapper.writeValueAsString(
+                    new ApiResponse("PASSWORD_CHANGE_REQUIRED", "请先修改初始口令", null)));
+            return false;
+        }
         AuthContext.set(new AuthContext.Principal(user.getUsername(), user.getRole(), user.getDisplayName()));
         return true;
     }

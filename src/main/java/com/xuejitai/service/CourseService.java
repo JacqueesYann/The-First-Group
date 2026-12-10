@@ -5,14 +5,13 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.xuejitai.common.ApiException;
 import com.xuejitai.common.ApiResponse;
 import com.xuejitai.common.Stats;
+import com.xuejitai.config.AuthContext;
 import com.xuejitai.entity.Batch;
 import com.xuejitai.entity.Course;
 import com.xuejitai.entity.Grade;
-import com.xuejitai.entity.User;
 import com.xuejitai.mapper.BatchMapper;
 import com.xuejitai.mapper.CourseMapper;
 import com.xuejitai.mapper.GradeMapper;
-import com.xuejitai.mapper.UserMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,23 +28,20 @@ public class CourseService {
     private final CourseMapper courseMapper;
     private final BatchMapper batchMapper;
     private final GradeMapper gradeMapper;
-    private final UserMapper userMapper;
-    private final ClassService classService;
     private final ChangeService changeService;
 
     public CourseService(CourseMapper courseMapper, BatchMapper batchMapper, GradeMapper gradeMapper,
-                         UserMapper userMapper, ClassService classService, ChangeService changeService) {
+                         ChangeService changeService) {
         this.courseMapper = courseMapper;
         this.batchMapper = batchMapper;
         this.gradeMapper = gradeMapper;
-        this.userMapper = userMapper;
-        this.classService = classService;
         this.changeService = changeService;
     }
 
     public List<Map<String, Object>> list() {
-        List<Course> courses = courseMapper.selectList(new QueryWrapper<Course>().orderByAsc("code"));
-        List<Batch> batches = batchMapper.selectList(new QueryWrapper<Batch>().orderByAsc("class_id").orderByAsc("class_name"));
+        List<Course> courses = courseMapper.selectList(new QueryWrapper<Course>().eq("teacher_no", AuthContext.username()).orderByAsc("code"));
+        List<Batch> batches = courses.isEmpty() ? java.util.Collections.emptyList() : batchMapper.selectList(new QueryWrapper<Batch>()
+                .in("course_id", courses.stream().map(Course::getId).collect(java.util.stream.Collectors.toList())).orderByAsc("class_id").orderByAsc("class_name"));
         Map<Long, List<Grade>> gradesByBatch = gradesByBatchIds(batches);
 
         Map<Long, List<Batch>> batchesByCourse = new LinkedHashMap<Long, List<Batch>>();
@@ -71,7 +67,7 @@ public class CourseService {
         // 只取本课程批次的成绩，不再加载全库成绩
         Map<Long, List<Grade>> gradesByBatch = gradesByBatchIds(batches);
         return ApiResponse.map("code", c.getCode(), "name", c.getName(),
-                "tone", c.getTone(), "teacher", teacherName(c.getTeacherNo()),
+                "tone", c.getTone(), "teacher", AuthContext.displayName(),
                 "batches", batchViews(batches, gradesByBatch));
     }
 
@@ -81,6 +77,9 @@ public class CourseService {
         String cleanName = name == null ? "" : name.trim();
         if (cleanCode.isEmpty() || cleanName.isEmpty()) {
             throw ApiException.badRequest("课程代码与名称都必填");
+        }
+        if (cleanName.length() > 80) {
+            throw ApiException.badRequest("课程名称不能超过 80 个字");
         }
         if (!cleanCode.matches("[A-Z]{2,4}\\d{2,4}")) {
             throw ApiException.badRequest("课程代码格式如 CS105（2–4 位字母 + 2–4 位数字）");
@@ -93,9 +92,13 @@ public class CourseService {
         c.setName(cleanName);
         c.setTone("sky");
         c.setTeacherNo(com.xuejitai.config.AuthContext.username());
-        courseMapper.insert(c);
+        try {
+            courseMapper.insert(c);
+        } catch (org.springframework.dao.DuplicateKeyException ex) {
+            throw ApiException.conflict("COURSE_CODE_EXISTS", "课程代码已存在");
+        }
         return ApiResponse.map("code", c.getCode(), "name", c.getName(), "tone", c.getTone(),
-                "teacher", teacherName(c.getTeacherNo()), "batches", new ArrayList<Object>());
+                "teacher", AuthContext.displayName(), "batches", new ArrayList<Object>());
     }
 
     /** 只改名称；课程代码是各处引用的键（变更记录、学生历史学期），不允许修改 */
@@ -137,7 +140,7 @@ public class CourseService {
      * 前端原型把成绩放在批次里渲染，这里按同样的嵌套给出，避免前端为每个批次多打一次请求。
      */
     public List<Map<String, Object>> listWithGrades() {
-        List<Course> courses = courseMapper.selectList(new QueryWrapper<Course>().orderByAsc("code"));
+        List<Course> courses = courseMapper.selectList(new QueryWrapper<Course>().eq("teacher_no", AuthContext.username()).orderByAsc("code"));
         List<Batch> batches = batchMapper.selectList(
                 new QueryWrapper<Batch>().orderByAsc("course_id").orderByAsc("class_id").orderByAsc("class_name"));
         Map<Long, List<Grade>> gradesByBatch = gradesByBatchIds(batches);
@@ -164,7 +167,7 @@ public class CourseService {
                 rows.add(view);
             }
             out.add(ApiResponse.map("code", c.getCode(), "name", c.getName(), "tone", c.getTone(),
-                    "teacher", teacherName(c.getTeacherNo()), "batches", rows));
+                    "teacher", AuthContext.displayName(), "batches", rows));
         }
         return out;
     }
@@ -175,8 +178,9 @@ public class CourseService {
         List<Batch> batches = batchMapper.selectList(
                 new QueryWrapper<Batch>().eq("course_id", c.getId()).orderByAsc("class_id").orderByAsc("class_name"));
         List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
+        Map<Long, List<Grade>> gradesByBatch = gradesByBatchIds(batches);
         for (Batch b : batches) {
-            List<Grade> grades = gradeMapper.selectList(new QueryWrapper<Grade>().eq("batch_id", b.getId()));
+            List<Grade> grades = gradesByBatch.getOrDefault(b.getId(), java.util.Collections.emptyList());
             int zero = 0;
             for (Grade g : grades) {
                 if (g.getScore() != null && g.getScore() == 0) {
@@ -226,16 +230,8 @@ public class CourseService {
                 "code", c.getCode(),
                 "name", c.getName(),
                 "tone", c.getTone(),
-                "teacher", teacherName(c.getTeacherNo()),
+                "teacher", AuthContext.displayName(),
                 "batches", batchViews(batches == null ? new ArrayList<Batch>() : batches, gradesByBatch));
-    }
-
-    private String teacherName(String teacherNo) {
-        if (teacherNo == null) {
-            return "";
-        }
-        User u = userMapper.selectOne(new QueryWrapper<User>().eq("username", teacherNo));
-        return u == null ? teacherNo : u.getDisplayName();
     }
 
     public Course requireCourse(String code) {
@@ -243,7 +239,7 @@ public class CourseService {
             throw ApiException.badRequest("课程代码不能为空");
         }
         Course c = courseMapper.selectOne(new QueryWrapper<Course>().eq("code", code.trim().toUpperCase()));
-        if (c == null) {
+        if (c == null || !c.getTeacherNo().equals(AuthContext.username()) || !"teacher".equals(AuthContext.role())) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "课程不存在");
         }
         return c;

@@ -78,14 +78,15 @@ const zeroCount = computed(() => rows.value.filter((r) => Number(r.score) === 0)
 /* ---------------- 状态预设 ---------------- */
 
 watch(() => props.state, () => apply(), { immediate: true })
-watch(() => [route.query.course, route.query.klass], () => {
+watch(() => [route.query.course, route.query.klass, store.teacherSemester], () => {
   if (props.state) return
   if (route.query.course) courseCode.value = route.query.course
   const target = findCourse(courseCode.value)
-  klass.value = route.query.klass
-    || (target.batches || []).find((b) => b.klass === store.selected?.klass)?.klass
-    || target.batches[0]?.klass
-    || ''
+  const batches = target?.batches || []
+  klass.value = batches.find((b) => b.klass === route.query.klass)?.klass
+    || batches.find((b) => b.klass === store.selected?.klass)?.klass
+    || batches[0]?.klass || ''
+  resetFlags()
 })
 
 function resetFlags() {
@@ -109,7 +110,8 @@ function apply() {
 
   courseCode.value = p.course || route.query.course || 'CS101'
   const target = findCourse(courseCode.value)
-  klass.value = p.klass || target.batches[0]?.klass || ''
+  klass.value = p.klass || target?.batches.find((b) => b.klass === route.query.klass)?.klass
+    || target?.batches[0]?.klass || ''
 
   if (v === 'expired') {
     sessionExpired.value = true
@@ -253,6 +255,13 @@ function applyServerBatch(view) {
   if (view.confirmedAt !== undefined) batch.value.confirmedAt = view.confirmedAt
 }
 
+function showSaveFailure(response, version) {
+  if (response.code === 'VERSION_CONFLICT') {
+    conflict.value = { serverVersion: response.data?.serverVersion ?? '未知', localVersion: version }
+  }
+  notify(response.message || '保存未通过，已保留本地输入', 'error')
+}
+
 async function saveDraft() {
   if (pending.value) return
   if (readonly.value) {
@@ -272,15 +281,20 @@ async function saveDraft() {
   const sendingVersion = batch.value.version
   pending.value = true
   try {
-    const ok = await push(
-      () => saveGrades(courseCode.value, klass.value, sendingVersion, rows.value),
-      { onOk: (res) => applyServerBatch(res.data?.batch) },
-    )
-    if (!ok) return
-    batch.value.version += 1
-    const now = new Date()
-    const pad = (n) => String(n).padStart(2, '0')
-    batch.value.savedAt = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+    if (store.mode === 'api') {
+      const res = await saveGrades(courseCode.value, klass.value, sendingVersion, rows.value)
+      if (res.status !== 200) {
+        showSaveFailure(res, sendingVersion)
+        return
+      }
+      applyServerBatch(res.data?.batch)
+      if (res.data?.grades) batch.value.grades = res.data.grades
+    } else {
+      batch.value.version += 1
+      const now = new Date()
+      const pad = (n) => String(n).padStart(2, '0')
+      batch.value.savedAt = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+    }
     dirty.value = false
     notify(`已阶段性保存 · 批次版本 v${batch.value.version}；空项仍为未录入，学生看不到草稿`, 'ok')
   } finally {
@@ -323,10 +337,8 @@ async function doConfirm() {
     // 原型（MOCK）本来就是内存态，跳过这一步。
     if (store.mode === 'api' && dirty.value) {
       const res = await saveGrades(courseCode.value, klass.value, batch.value.version, rows.value)
-      if (res.status >= 400) {
-        notify(res.message || '保存未通过，无法继续确认', 'error')
-        await hydrate()
-        dirty.value = false
+      if (res.status !== 200) {
+        showSaveFailure(res, batch.value.version)
         return
       }
       applyServerBatch(res.data?.batch)
@@ -363,7 +375,15 @@ async function doConfirm() {
   }
 }
 
-function conflictReload() {
+async function conflictReload() {
+  if (store.mode === "api") {
+    if (!window.confirm("刷新后将替换当前表格中的未保存输入。继续？")) return
+    const result = await hydrate()
+    if (result.status !== 200) {
+      notify(result.message || "刷新失败，已保留本地输入", "error")
+      return
+    }
+  }
   conflict.value = null
   banner.value = { tone: 'info', text: '已拉取服务器最新版本：本地未保存的修改被丢弃，批次回到最新状态。' }
   dirty.value = false
@@ -447,16 +467,22 @@ async function addMembers() {
   // 新建课程后还没有批次：先开设「课程 × 班级」批次（全班加入），再结束
   if (!target) {
     const roster = findClass(batchKlass)?.students || []
-    if (!roster.length) {
-      notify('该班暂无学生，请先在「班级与学生」中添加学生', 'error')
-      return
-    }
     pending.value = true
     try {
-      target = openBatchLocally(batchKlass)
-      const ok = await push(() => createBatchApi(courseCode.value, batchKlass))
-      if (!ok) return
-      pushChange({
+      if (store.mode === 'api') {
+        const res = await createBatchApi(courseCode.value, batchKlass)
+        if (res.status !== 201) {
+          notify(res.message || '开设批次失败', 'error')
+          return
+        }
+        const server = res.data.batch
+        target = { ...server, grades: roster.map(({ no, name }) => ({ no, name, score: null })) }
+        course.value.batches.push(target)
+        store.teacherCourses.find((row) => row.code === courseCode.value)?.batches.push(target)
+        klass.value = target.klass
+        store.selected.klass = target.klass
+      } else target = openBatchLocally(batchKlass)
+      if (store.mode !== 'api') pushChange({
         target: `${courseCode.value} × ${batchKlass}`,
         change: '开设批次',
         from: '—',
@@ -487,6 +513,7 @@ async function addMembers() {
   }
 
   const before = target.status
+  if (before === 'confirmed' && !window.confirm('加入成员会撤销当前批次公布。是否继续？')) return
   list.forEach((s) => target.grades.push({ no: s.no, name: s.name, score: null }))
   if (before === 'confirmed' || before === 'empty') {
     target.status = 'draft'

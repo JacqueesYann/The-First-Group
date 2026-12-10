@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import javax.validation.Valid;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -42,13 +43,13 @@ public class ClassController {
 
     @PostMapping("/classes")
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse create(@RequestBody NameRequest req) {
+    public ApiResponse create(@Valid @RequestBody NameRequest req) {
         Guards.teacher();
         return ApiResponse.ok(classService.create(req.getName()));
     }
 
     @PatchMapping("/classes/{name}")
-    public ApiResponse rename(@PathVariable String name, @RequestBody NameRequest req) {
+    public ApiResponse rename(@PathVariable String name, @Valid @RequestBody NameRequest req) {
         Guards.teacher();
         return ApiResponse.ok(classService.rename(name, req.getName()));
     }
@@ -61,19 +62,19 @@ public class ClassController {
 
     @PostMapping("/classes/{name}/students")
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse addStudent(@PathVariable String name, @RequestBody StudentRequest req) {
+    public ApiResponse addStudent(@PathVariable String name, @Valid @RequestBody StudentRequest req) {
         Guards.teacher();
         return ApiResponse.ok(classService.addStudent(name, req.getNo(), req.getName()));
     }
 
     @PatchMapping("/students/{no}")
-    public ApiResponse renameStudent(@PathVariable String no, @RequestBody NameRequest req) {
+    public ApiResponse renameStudent(@PathVariable String no, @Valid @RequestBody NameRequest req) {
         Guards.teacher();
         return ApiResponse.ok(classService.renameStudent(no, req.getName()));
     }
 
     @PostMapping("/students/{no}/transfer")
-    public ApiResponse transfer(@PathVariable String no, @RequestBody TransferRequest req) {
+    public ApiResponse transfer(@PathVariable String no, @Valid @RequestBody TransferRequest req) {
         Guards.teacher();
         return ApiResponse.ok(classService.transfer(no, req.getToClass()));
     }

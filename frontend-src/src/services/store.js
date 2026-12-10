@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 import { createSeed } from '../data/mock.js'
-import { clearToken } from './http.js'
+import { clearToken, post } from './http.js'
 
 const SESSION_KEY = 'xjt.session.v1'
 
@@ -22,9 +22,14 @@ export const store = reactive({
    * - 'api' ：真实后端（页面由 Spring Boot 托管时自动启用）
    * 页面代码不区分这两种模式，只读 store.data。
    */
-  mode: 'mock',
+  mode: 'api',
+  backendReady: true,
+  booting: false,
+  teacherSemester: '',
+  teacherCourses: [],
+  teacherSemesters: [],
   /** 可变的 MOCK 数据（唯一事实源；页面不各自持有一份） */
-  data: createSeed(),
+  data: { courses: [], classes: [], semesters: [], changes: [], unassigned: [], accounts: [] },
   /** 顶栏消息 / 操作反馈 */
   toasts: [],
   /** 原型开关：下一次登录模拟请求失败（在状态面板里切换） */
@@ -75,6 +80,21 @@ export function clearSession() {
   }
 }
 
+let logoutPending = false
+export async function logoutSession() {
+  if (logoutPending) return
+  logoutPending = true
+  try {
+    if (store.mode === "api" && store.session) {
+      const response = await post("/api/auth/logout")
+      if (response.status !== 200 && response.status !== 401) notify("服务器未确认全设备退出", "error")
+    }
+  } finally {
+    clearSession()
+    logoutPending = false
+  }
+}
+
 /* -------------------------- 查询辅助 -------------------------- */
 
 export const courses = () => store.data.courses
@@ -93,7 +113,7 @@ export function findClass(name) {
 export function findBatch(code, klass) {
   const course = findCourse(code)
   if (!course) return null
-  return course.batches.find((b) => b.klass === klass) || course.batches[0] || null
+  return course.batches.find((b) => b.klass === klass) || (store.mode === "mock" ? course.batches[0] : null) || null
 }
 
 export function rosterOf(klass) {

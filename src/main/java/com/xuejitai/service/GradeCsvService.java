@@ -68,27 +68,25 @@ public class GradeCsvService {
         if (content.length > MAX_BYTES) {
             throw ApiException.badRequest("INVALID_CSV", "文件超过 1MB");
         }
-        String[] lines = decode(content).split("\r\n|\n|\r");
-        if (lines.length > MAX_ROWS + 1) {
-            throw ApiException.badRequest("INVALID_CSV", "单次最多导入 " + MAX_ROWS + " 行");
-        }
-
+        List<List<String>> records = parseRecords(decode(content));
         List<GradeItem> items = new ArrayList<GradeItem>();
         List<Map<String, Object>> offenders = new ArrayList<Map<String, Object>>();
         Set<String> seen = new HashSet<String>();
         int skipped = 0;
-        for (int i = 0; i < lines.length; i++) {
-            if (lines[i].trim().isEmpty()) {
-                continue;
-            }
-            List<String> cols = parseLine(lines[i]);
-            String no = cols.get(0).trim();
-            if (i == 0 && !no.matches("\\d+")) {
-                continue;                       // 表头
-            }
+        List<String> header = java.util.Arrays.asList("学号", "姓名", "成绩");
+        int first = !records.isEmpty() && header.equals(records.get(0)) ? 1 : 0;
+        if (records.size() - first > MAX_ROWS) {
+            throw ApiException.badRequest("INVALID_CSV", "单次最多导入 " + MAX_ROWS + " 条记录");
+        }
+        for (int i = first; i < records.size(); i++) {
+            List<String> cols = records.get(i);
             int lineNo = i + 1;
-            if (cols.size() < 3) {
-                throw ApiException.badRequest("INVALID_CSV", "第 " + lineNo + " 行列数不足，应为：" + HEADER);
+            if (cols.size() != 3) {
+                throw ApiException.badRequest("INVALID_CSV", "第 " + lineNo + " 条记录必须恰有三列：" + HEADER);
+            }
+            String no = cols.get(0).trim();
+            if (!no.matches("\\d{6,12}")) {
+                throw ApiException.badRequest("INVALID_CSV", "第 " + lineNo + " 条记录学号无效");
             }
             if (!seen.add(no)) {
                 throw ApiException.badRequest("INVALID_CSV", "第 " + lineNo + " 行学号 " + no + " 重复");
@@ -116,6 +114,7 @@ public class GradeCsvService {
                     "有 " + offenders.size() + " 处非法值，请修正后再导入", ApiResponse.map("offenders", offenders));
         }
 
+        if (items.isEmpty()) throw ApiException.badRequest("EMPTY_IMPORT", "没有可导入的成绩");
         SaveGradesRequest req = new SaveGradesRequest();
         req.setVersion(version);
         req.setGrades(items);
@@ -138,37 +137,63 @@ public class GradeCsvService {
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(buf).toString();
         } catch (CharacterCodingException e) {
-            return new String(content, offset, content.length - offset, Charset.forName("GBK"));
+            if (offset == 0) {
+                try {
+                    return Charset.forName("GBK").newDecoder()
+                            .decode(ByteBuffer.wrap(content)).toString();
+                } catch (CharacterCodingException invalidGbk) {
+                    // 两种编码均未通过严格解码。
+                }
+            }
+            throw ApiException.badRequest("INVALID_CSV", "文件编码无效，请使用 UTF-8 或 GBK");
         }
     }
 
-    /** 单行 CSV：支持双引号包裹与 "" 转义 */
+    /** CSV record parser. Quoted fields may contain line breaks. */
     static List<String> parseLine(String line) {
-        List<String> out = new ArrayList<String>();
-        StringBuilder cur = new StringBuilder();
+        return parseRecords(line).get(0);
+    }
+
+    private static List<List<String>> parseRecords(String csv) {
+        List<List<String>> rows = new ArrayList<>();
+        List<String> row = new ArrayList<>();
+        StringBuilder value = new StringBuilder();
         boolean quoted = false;
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
+        boolean closed = false;
+        for (int i = 0; i <= csv.length(); i++) {
+            boolean end = i == csv.length();
+            char c = end ? '\n' : csv.charAt(i);
             if (quoted) {
-                if (c == '"' && i + 1 < line.length() && line.charAt(i + 1) == '"') {
-                    cur.append('"');
+                if (end) throw ApiException.badRequest("INVALID_CSV", "引号字段未闭合");
+                if (c == '"' && i + 1 < csv.length() && csv.charAt(i + 1) == '"') {
+                    value.append('"');
                     i++;
                 } else if (c == '"') {
                     quoted = false;
+                    closed = true;
                 } else {
-                    cur.append(c);
+                    value.append(c);
                 }
-            } else if (c == '"') {
+            } else if (c == ',' || c == '\r' || c == '\n') {
+                row.add(value.toString());
+                value.setLength(0);
+                closed = false;
+                if (c != ',') {
+                    if (row.size() > 1 || !row.get(0).trim().isEmpty()) rows.add(row);
+                    if (rows.size() > MAX_ROWS + 1) {
+                        throw ApiException.badRequest("INVALID_CSV", "单次最多导入 " + MAX_ROWS + " 条记录");
+                    }
+                    row = new ArrayList<>();
+                    if (c == '\r' && i + 1 < csv.length() && csv.charAt(i + 1) == '\n') i++;
+                }
+            } else if (c == '"' && !closed && value.length() == 0) {
                 quoted = true;
-            } else if (c == ',') {
-                out.add(cur.toString());
-                cur.setLength(0);
             } else {
-                cur.append(c);
+                if (closed || c == '"') throw ApiException.badRequest("INVALID_CSV", "CSV 引号位置无效");
+                value.append(c);
             }
         }
-        out.add(cur.toString());
-        return out;
+        return rows;
     }
 
     /** 转义逗号/引号；以 = + - @ 开头的文本加前缀 '，防止 Excel 把它当公式执行 */

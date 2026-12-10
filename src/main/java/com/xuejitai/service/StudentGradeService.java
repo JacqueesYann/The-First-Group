@@ -6,6 +6,12 @@ import com.xuejitai.common.ApiResponse;
 import com.xuejitai.common.ScoreUtil;
 import com.xuejitai.entity.Batch;
 import com.xuejitai.entity.Course;
+import com.xuejitai.entity.Clazz;
+import com.xuejitai.mapper.ClazzMapper;
+import java.util.Collections;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.HashMap;
 import com.xuejitai.entity.Grade;
 import com.xuejitai.entity.Semester;
 import com.xuejitai.entity.Student;
@@ -26,15 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 学生成绩。
- *
- * 公布口径（服务端强制，前端不参与判定）：
- *  1. 历史学期：直接用 t_student_course 里的已公布记录；
- *  2. 当前学期：先取选课记录，再对「本系统课程 + 学生所在班级」的批次做覆盖——
- *     批次已确认 → published 且带分数；否则 pending 且 score 必须为 null。
- * 任何 pending 行都不允许带分数，杜绝草稿泄漏。
- */
+/** 学生成绩按学期与批次成员关系读取。 */
 @Service
 public class StudentGradeService {
 
@@ -45,10 +43,12 @@ public class StudentGradeService {
     private final BatchMapper batchMapper;
     private final GradeMapper gradeMapper;
     private final UserMapper userMapper;
+    private final ClazzMapper clazzMapper;
 
     public StudentGradeService(StudentMapper studentMapper, SemesterMapper semesterMapper,
                                StudentCourseMapper studentCourseMapper, CourseMapper courseMapper,
-                               BatchMapper batchMapper, GradeMapper gradeMapper, UserMapper userMapper) {
+                               BatchMapper batchMapper, GradeMapper gradeMapper, UserMapper userMapper, ClazzMapper clazzMapper) {
+        this.clazzMapper = clazzMapper;
         this.studentMapper = studentMapper;
         this.semesterMapper = semesterMapper;
         this.studentCourseMapper = studentCourseMapper;
@@ -83,11 +83,8 @@ public class StudentGradeService {
         boolean current = semester.getIsCurrent() != null && semester.getIsCurrent() == 1;
 
         List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
-        List<String> derivedCodes = new ArrayList<String>();
-
-        if (current && student.getClassId() != null) {
-            rows.addAll(derivedRows(student, derivedCodes));
-        }
+        Set<String> derivedCodes = new HashSet<>();
+        rows.addAll(derivedRows(username, semester.getId(), derivedCodes));
 
         List<StudentCourse> seeded = studentCourseMapper.selectList(new QueryWrapper<StudentCourse>()
                 .eq("student_no", username).eq("semester_id", semester.getId()).orderByAsc("id"));
@@ -95,7 +92,7 @@ public class StudentGradeService {
             if (derivedCodes.contains(sc.getCourseCode())) {
                 continue; // 同一门课以批次状态为准
             }
-            boolean published = "published".equals(sc.getStatus());
+            boolean published = "published".equals(sc.getStatus()) && ScoreUtil.isValid(sc.getScore());
             rows.add(ApiResponse.map(
                     "code", sc.getCourseCode(),
                     "name", sc.getCourseName(),
@@ -104,41 +101,51 @@ public class StudentGradeService {
                     "score", published ? sc.getScore() : null));
         }
 
+        Clazz clazz = student.getClassId() == null ? null : clazzMapper.selectById(student.getClassId());
         return ApiResponse.map(
+                "student", ApiResponse.map("no", student.getStudentNo(), "name", student.getName(),
+                        "klass", clazz == null ? null : clazz.getName()),
                 "semester", ApiResponse.map("id", semester.getId(), "label", semester.getLabel(), "current", current),
                 "grades", rows,
                 "summary", summary(rows));
     }
 
-    /** 当前学期：按「本系统课程 × 学生班级」的批次生成行 */
-    private List<Map<String, Object>> derivedRows(Student student, List<String> codes) {
-        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
-        List<Course> courses = courseMapper.selectList(new QueryWrapper<Course>().orderByAsc("code"));
-        List<Batch> batches = batchMapper.selectList(
-                new QueryWrapper<Batch>().eq("class_id", student.getClassId()));
-        Map<Long, Batch> byCourse = new LinkedHashMap<Long, Batch>();
-        for (Batch b : batches) {
-            byCourse.put(b.getCourseId(), b);
+    /** 从成员行查找该学期批次，班级变更不会改变成员资格。 */
+    private List<Map<String, Object>> derivedRows(String username, String term, Set<String> codes) {
+        List<Grade> memberships = gradeMapper.selectList(new QueryWrapper<Grade>().eq("student_no", username));
+        if (memberships.isEmpty()) return Collections.emptyList();
+        Map<Long, Grade> grades = new HashMap<>();
+        for (Grade grade : memberships) grades.put(grade.getBatchId(), grade);
+
+        List<Batch> batches = batchMapper.selectList(new QueryWrapper<Batch>().eq("semester_id", term)
+                .in("id", grades.keySet()).orderByAsc("id"));
+        if (batches.isEmpty()) return Collections.emptyList();
+        Set<Long> courseIds = new HashSet<>();
+        for (Batch batch : batches) courseIds.add(batch.getCourseId());
+        Map<Long, Course> courses = new HashMap<>();
+        Set<String> teacherNos = new HashSet<>();
+        for (Course course : courseMapper.selectBatchIds(courseIds)) {
+            courses.put(course.getId(), course);
+            teacherNos.add(course.getTeacherNo());
         }
-        for (Course c : courses) {
-            Batch b = byCourse.get(c.getId());
-            if (b == null) {
-                continue;
+        Map<String, String> teachers = new HashMap<>();
+        if (!teacherNos.isEmpty()) {
+            for (User teacher : userMapper.selectList(new QueryWrapper<User>().in("username", teacherNos))) {
+                teachers.put(teacher.getUsername(), teacher.getDisplayName());
             }
-            boolean confirmed = "confirmed".equals(b.getStatus());
-            Integer score = null;
-            if (confirmed) {
-                Grade g = gradeMapper.selectOne(new QueryWrapper<Grade>()
-                        .eq("batch_id", b.getId()).eq("student_no", student.getStudentNo()));
-                score = g == null ? null : g.getScore();
-            }
-            codes.add(c.getCode());
-            out.add(ApiResponse.map(
-                    "code", c.getCode(),
-                    "name", c.getName(),
-                    "teacher", teacherName(c.getTeacherNo()),
-                    "status", confirmed ? "published" : "pending",
-                    "score", confirmed ? score : null));
+        }
+
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Batch batch : batches) {
+            Course course = courses.get(batch.getCourseId());
+            if (course == null) continue;
+            Integer score = grades.get(batch.getId()).getScore();
+            boolean published = "confirmed".equals(batch.getStatus()) && ScoreUtil.isValid(score);
+            codes.add(course.getCode());
+            out.add(ApiResponse.map("batchId", String.valueOf(batch.getId()), "klass", batch.getClassName(),
+                    "code", course.getCode(), "name", course.getName(),
+                    "teacher", teachers.getOrDefault(course.getTeacherNo(), course.getTeacherNo()),
+                    "status", published ? "published" : "pending", "score", published ? score : null));
         }
         return out;
     }
@@ -181,11 +188,4 @@ public class StudentGradeService {
                 "fail", fail, "avg", avg, "top3", top3);
     }
 
-    private String teacherName(String teacherNo) {
-        if (teacherNo == null) {
-            return "";
-        }
-        User u = userMapper.selectOne(new QueryWrapper<User>().eq("username", teacherNo));
-        return u == null ? teacherNo : u.getDisplayName();
-    }
 }

@@ -206,9 +206,9 @@ def build_rows():
     gid = 6000
     for (bid, code, klass, status, version, saved, confirmed, total, missing, fail, explicit) in BATCHES:
         tables['t_batch'].append(
-            ('id, course_id, class_id, class_name, status, version, saved_at, confirmed_at',
+            ('id, course_id, class_id, semester_id, class_name, status, version, saved_at, confirmed_at',
              (bid, {'CS101': 2001, 'CS102': 2002, 'CS103': 2003, 'CS104': 2004}[code],
-              class_map.get(klass), klass, status, version, saved, confirmed)))
+              class_map[klass], '2026-1', klass, status, version, saved, confirmed)))
         scores = explicit if explicit is not None else make_scores(total, missing, fail)
         roster = roster_map.get(klass, [])
         for i, score in enumerate(scores):
@@ -220,8 +220,8 @@ def build_rows():
     # --- 变更记录 ---
     for row in CHANGES:
         tables['t_change'].append(
-            ('id, course_code, target, change_text, from_value, to_value, reason, tone, kind, operator, created_at',
-             row))
+            ('id, course_code, course_owner, target, change_text, from_value, to_value, reason, tone, kind, operator, created_at',
+             row[:2] + ('T0012' if row[1] else None,) + row[2:]))
 
     # --- 学期 ---
     for sid_, year, term, cur in SEMESTERS:

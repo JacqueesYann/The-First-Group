@@ -16,6 +16,8 @@ import com.xuejitai.entity.Student;
 import com.xuejitai.entity.User;
 import com.xuejitai.mapper.BatchMapper;
 import com.xuejitai.mapper.GradeMapper;
+import com.xuejitai.mapper.SemesterMapper;
+import com.xuejitai.entity.Semester;
 import com.xuejitai.mapper.StudentMapper;
 import com.xuejitai.mapper.UserMapper;
 import org.springframework.http.HttpStatus;
@@ -47,10 +49,12 @@ public class BatchService {
     private final ClassService classService;
     private final ChangeService changeService;
     private final UserMapper userMapper;
+    private final SemesterMapper semesterMapper;
 
     public BatchService(BatchMapper batchMapper, GradeMapper gradeMapper, StudentMapper studentMapper,
                         CourseService courseService, ClassService classService, ChangeService changeService,
-                        UserMapper userMapper) {
+                        UserMapper userMapper, SemesterMapper semesterMapper) {
+        this.semesterMapper = semesterMapper;
         this.batchMapper = batchMapper;
         this.gradeMapper = gradeMapper;
         this.studentMapper = studentMapper;
@@ -62,9 +66,18 @@ public class BatchService {
 
     public Batch requireBatch(String code, String klass) {
         Course course = courseService.requireCourse(code);
-        Batch batch = batchMapper.selectOne(new QueryWrapper<Batch>()
-                .eq("course_id", course.getId())
-                .eq("class_name", klass));
+        QueryWrapper<Batch> query = new QueryWrapper<Batch>().eq("course_id", course.getId());
+        if (klass.matches("id-[0-9]{1,19}")) {
+            try {
+                query.eq("id", Long.parseLong(klass.substring(3)));
+            } catch (NumberFormatException ex) {
+                throw ApiException.badRequest("批次编号无效");
+            }
+        } else {
+            query.eq("class_id", classService.requireClass(klass).getId())
+                    .eq("semester_id", semesterId(null));
+        }
+        Batch batch = batchMapper.selectOne(query);
         if (batch == null) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "课程批次不存在");
         }
@@ -116,8 +129,15 @@ public class BatchService {
 
         List<Map<String, Object>> offenders = new ArrayList<Map<String, Object>>();
         List<Map<String, Object>> applied = new ArrayList<Map<String, Object>>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
         for (GradeItem item : req.getGrades()) {
+            if (item == null) {
+                throw ApiException.badRequest("成绩条目不能为空");
+            }
             String no = item.getNo() == null ? "" : item.getNo().trim();
+            if (no.isEmpty() || !seen.add(no)) {
+                throw ApiException.badRequest(no.isEmpty() ? "学号不能为空" : "学号重复：" + no);
+            }
             Grade grade = existing.get(no);
             if (grade == null) {
                 throw ApiException.badRequest("学生 " + no + " 不在本批次中");
@@ -172,6 +192,9 @@ public class BatchService {
         checkVersion(batch, version);
 
         List<Grade> grades = gradesOf(batch.getId());
+        if (grades.isEmpty()) {
+            throw ApiException.badRequest("EMPTY_BATCH", "请先向批次加入成员");
+        }
         List<Map<String, Object>> offenders = new ArrayList<Map<String, Object>>();
         for (Grade g : grades) {
             String judge = ScoreUtil.judge(g.getScore());
@@ -241,6 +264,7 @@ public class BatchService {
             g.setStudentName(s.getName());
             g.setScore(null);
             gradeMapper.insert(g);
+            index.put(s.getStudentNo(), g);
             added.add(s.getName());
         }
         if (added.isEmpty()) {
@@ -250,11 +274,12 @@ public class BatchService {
         String previous = batch.getStatus();
         if ("confirmed".equals(previous) || "empty".equals(previous)) {
             batch.setStatus("draft");
+            batch.setConfirmedAt(null);
             changeService.log(code, code + " × " + klass, "批次状态 " + statusText(previous) + " → 草稿",
                     statusText(previous), "草稿",
-                    "加入成员" + String.join("、", added) + "，已确认批次自动退回草稿", "amber", "batch");
+                    "已加入 " + added.size() + " 名成员", "amber", "batch");
         }
-        changeService.log(code, code + " × " + klass, "加入成员 " + String.join("、", added),
+        changeService.log(code, code + " × " + klass, "加入成员 " + added.size() + " 人",
                 "—", added.size() + " 人", "按班加入课程成员", "sky", "batch");
         persist(batch);
 
@@ -267,11 +292,12 @@ public class BatchService {
      * 班级没有学生时批次状态为 empty，之后加成员会自动转为草稿。
      */
     @Transactional
-    public Map<String, Object> createBatch(String code, String klass) {
+    public Map<String, Object> createBatch(String code, String klass, Long classId, String term) {
         Course course = courseService.requireCourse(code);
-        Clazz clazz = classService.requireClass(klass);
+        Clazz clazz = classId == null ? classService.requireClass(klass) : classService.requireClassById(classId);
+        String semester = semesterId(term);
         if (batchMapper.selectCount(new QueryWrapper<Batch>()
-                .eq("course_id", course.getId()).eq("class_name", clazz.getName())) > 0) {
+                .eq("course_id", course.getId()).eq("class_id", clazz.getId()).eq("semester_id", semester)) > 0) {
             throw ApiException.conflict("BATCH_EXISTS", course.getCode() + " × " + clazz.getName() + " 批次已存在");
         }
         List<Student> students = studentMapper.selectList(new QueryWrapper<Student>()
@@ -281,9 +307,14 @@ public class BatchService {
         batch.setCourseId(course.getId());
         batch.setClassId(clazz.getId());
         batch.setClassName(clazz.getName());
+        batch.setSemesterId(semester);
         batch.setStatus(students.isEmpty() ? "empty" : "draft");
         batch.setVersion(0);
-        batchMapper.insert(batch);
+        try {
+            batchMapper.insert(batch);
+        } catch (org.springframework.dao.DuplicateKeyException ex) {
+            throw ApiException.conflict("BATCH_EXISTS", "该学期班级批次已存在");
+        }
         for (Student s : students) {
             Grade g = new Grade();
             g.setBatchId(batch.getId());
@@ -336,10 +367,24 @@ public class BatchService {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "该学生不在本批次中");
         }
         gradeMapper.deleteById(grade.getId());
+        List<Grade> remaining = gradesOf(batch.getId());
+        if (remaining.isEmpty()) {
+            batch.setStatus("empty");
+        }
         changeService.log(code, no + " " + grade.getStudentName(), "移出课程成员", "在批次中", "已移出",
                 "教师手动移出（草稿批次）", "rose", "batch");
         persist(batch);
-        return ApiResponse.map("batch", Stats.batchView(batch, gradesOf(batch.getId())));
+        return ApiResponse.map("batch", Stats.batchView(batch, remaining));
+    }
+
+    private String semesterId(String term) {
+        Semester semester = term == null || term.isEmpty()
+                ? semesterMapper.selectOne(new QueryWrapper<Semester>().eq("is_current", 1))
+                : semesterMapper.selectById(term);
+        if (semester == null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "学期不存在");
+        }
+        return semester.getId();
     }
 
     /* ---------------- 内部 ---------------- */
@@ -357,8 +402,10 @@ public class BatchService {
     private void persist(Batch batch) {
         int expected = batch.getVersion() == null ? 0 : batch.getVersion();
         batch.setVersion(expected + 1);
-        int rows = batchMapper.update(batch,
-                new QueryWrapper<Batch>().eq("id", batch.getId()).eq("version", expected));
+        int rows = batchMapper.update(null, new UpdateWrapper<Batch>()
+                .eq("id", batch.getId()).eq("version", expected)
+                .set("version", expected + 1).set("status", batch.getStatus())
+                .set("saved_at", batch.getSavedAt()).set("confirmed_at", batch.getConfirmedAt()));
         if (rows == 0) {
             throw new ApiException(HttpStatus.CONFLICT, "VERSION_CONFLICT",
                     "批次已被他人修改，请刷新后重试", ApiResponse.map("clientVersion", expected));

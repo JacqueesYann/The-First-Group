@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 public class ChangeLog {
     private Long id;
     private String courseCode;
+    private String courseOwner;
     private String target;
     private String changeText;
     private String fromValue;
@@ -21,6 +22,8 @@ public class ChangeLog {
     public void setId(Long id) { this.id = id; }
     public String getCourseCode() { return courseCode; }
     public void setCourseCode(String courseCode) { this.courseCode = courseCode; }
+    public String getCourseOwner() { return courseOwner; }
+    public void setCourseOwner(String courseOwner) { this.courseOwner = courseOwner; }
     public String getTarget() { return target; }
     public void setTarget(String target) { this.target = target; }
     public String getChangeText() { return changeText; }

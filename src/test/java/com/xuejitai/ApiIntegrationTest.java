@@ -40,6 +40,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -282,7 +283,9 @@ class ApiIntegrationTest {
         String s = first.path("token").asText();
         assertTrue(call(auth(get("/api/auth/me"), s), 200).path("data").path("mustChangePassword").asBoolean());
 
+        assertEquals("PASSWORD_CHANGE_REQUIRED", call(auth(get("/api/student/grades"), s), 403).path("code").asText());
         String fresh = call(changePassword(s, "123456", "n3w-Pass"), 200).path("data").path("token").asText();
+        call(auth(get("/api/student/grades"), fresh), 200);
         assertFalse(call(auth(get("/api/auth/me"), fresh), 200).path("data").path("mustChangePassword").asBoolean());
         // 种子账号不强制提示
         assertFalse(call(loginRequest("T0012", "123456"), 200).path("data").path("mustChangePassword").asBoolean());
@@ -519,8 +522,9 @@ class ApiIntegrationTest {
                 "SELECT COUNT(*) FROM t_student WHERE former_class = ? AND class_id IS NOT NULL", Integer.class, KLASS));
         assertEquals(formerBefore + studentsInClass, (int) jdbc.queryForObject(
                 "SELECT COUNT(*) FROM t_student WHERE former_class = ? AND class_id IS NULL", Integer.class, KLASS));
-        assertEquals(0, (int) jdbc.queryForObject(
-                "SELECT COUNT(*) FROM t_batch WHERE class_name = ? AND class_id IS NOT NULL", Integer.class, KLASS));
+        assertTrue(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM t_batch b JOIN t_class c ON b.class_id = c.id WHERE c.name = ? AND c.archived_key <> 0",
+                Integer.class, KLASS) > 0);
 
         // 只新增一条汇总变更记录，而不是每个学生一条
         assertEquals(changesBefore + 1, (int) jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class));
@@ -772,6 +776,46 @@ class ApiIntegrationTest {
         call(json(patch("/api/courses/CS101"), t, obj("name", "  ")), 400);
         call(json(patch("/api/courses/CS101"), login("20230101"), obj("name", "x")), 403);
         call(auth(delete("/api/courses/CS101"), login("20230101")), 403);
+    }
+
+    @Test
+    void batchesAreIndependentAcrossSemesters() throws Exception {
+        String teacher = login("T0012");
+        JsonNode current = batch(teacher).path("batch");
+        JsonNode other = call(json(post("/api/courses/CS101/batches"), teacher,
+                obj("klass", KLASS, "semesterId", "2025-2")), 201).path("data").path("batch");
+        assertNotEquals(current.path("id").asText(), other.path("id").asText());
+        assertEquals("2025-2", other.path("semesterId").asText());
+        assertEquals("2025-2", call(auth(get(BATCH, "id-" + other.path("id").asText()), teacher), 200)
+                .path("data").path("batch").path("semesterId").asText());
+        assertEquals(current.path("version"), batch(teacher).path("batch").path("version"));
+    }
+
+    @Test
+    void duplicateScoresAreRejectedWithoutStateChanges() throws Exception {
+        String teacher = login("T0012");
+        JsonNode before = batch(teacher);
+        String no = before.path("grades").get(0).path("no").asText();
+        Integer score = dbScore(no);
+        Integer logs = jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class);
+        saveGrades(teacher, version(before), 400, gradeItem(no, 80.0), gradeItem(no, 90.0));
+        assertEquals(score, dbScore(no));
+        assertEquals(version(before), dbVersion());
+        assertEquals(logs, jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class));
+    }
+
+    @Test
+    void courseResultsAreScopedToCurrentTeacher() throws Exception {
+        jdbc.update("INSERT INTO t_user (id, username, password, role, display_name, status) VALUES (?, ?, ?, ?, ?, ?)",
+                9001, "T0099", "123456", "teacher", "另一位教师", "active");
+        String teacher = login("T0099");
+        assertEquals(0, call(auth(get("/api/courses"), teacher), 200).path("data").size());
+        assertEquals(0, call(auth(get("/api/teacher/bootstrap"), teacher), 200).path("data").path("courses").size());
+        call(auth(get("/api/courses/CS101"), teacher), 404);
+        call(auth(get("/api/courses/CS101/stats"), teacher), 404);
+        call(auth(get(BATCH, KLASS), teacher), 404);
+        call(auth(get("/api/changes").param("course", "CS101"), teacher), 404);
+        call(auth(get("/api/classes/{name}/students", KLASS), teacher), 200);
     }
 
     @Test

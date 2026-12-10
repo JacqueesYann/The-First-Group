@@ -139,11 +139,12 @@ async function submit() {
   setSession(result.data)
 
   // API 模式：登录成功后先把真实数据拉进 store，页面进来就有数据，不会先闪一屏空表
+  if (store.mode === 'api' && result.data.mustChangePassword) return
   if (store.mode === 'api') {
     phase.value = 'pending'
     setStatus('info', '登录成功，正在加载你的数据…')
     const loaded = await hydrate()
-    if (loaded && loaded.status >= 400) {
+    if (loaded && loaded.status !== 200) {
       phase.value = 'initial'
       clearSession()
       identity.value = null

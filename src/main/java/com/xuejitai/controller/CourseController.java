@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import javax.validation.Valid;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -57,7 +58,7 @@ public class CourseController {
 
     @PostMapping("/courses")
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse create(@RequestBody CourseRequest req) {
+    public ApiResponse create(@Valid @RequestBody CourseRequest req) {
         Guards.teacher();
         return ApiResponse.ok(courseService.create(req.getCode(), req.getName()));
     }
@@ -69,7 +70,7 @@ public class CourseController {
     }
 
     @PatchMapping("/courses/{code}")
-    public ApiResponse rename(@PathVariable String code, @RequestBody NameRequest req) {
+    public ApiResponse rename(@PathVariable String code, @Valid @RequestBody NameRequest req) {
         Guards.teacher();
         return ApiResponse.ok("课程名称已更新", courseService.rename(code, req.getName()));
     }
@@ -82,9 +83,9 @@ public class CourseController {
 
     @PostMapping("/courses/{code}/batches")
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse createBatch(@PathVariable String code, @RequestBody BatchRequest req) {
+    public ApiResponse createBatch(@PathVariable String code, @Valid @RequestBody BatchRequest req) {
         Guards.teacher();
-        return ApiResponse.ok("批次已开设", batchService.createBatch(code, req.getKlass()));
+        return ApiResponse.ok("批次已开设", batchService.createBatch(code, req.getKlass(), req.getClassId(), req.getSemesterId()));
     }
 
     @DeleteMapping("/courses/{code}/batches/{klass}")
@@ -107,7 +108,7 @@ public class CourseController {
 
     @PutMapping("/courses/{code}/batches/{klass}/grades")
     public ApiResponse saveGrades(@PathVariable String code, @PathVariable String klass,
-                                  @RequestBody SaveGradesRequest req) {
+                                  @Valid @RequestBody SaveGradesRequest req) {
         Guards.teacher();
         return ApiResponse.ok("已阶段性保存（草稿，不公布）", batchService.saveGrades(code, klass, req));
     }
@@ -133,21 +134,21 @@ public class CourseController {
 
     @PostMapping("/courses/{code}/batches/{klass}/confirm")
     public ApiResponse confirm(@PathVariable String code, @PathVariable String klass,
-                               @RequestBody VersionRequest req) {
+                               @Valid @RequestBody VersionRequest req) {
         Guards.teacher();
         return ApiResponse.ok("已最终确认并公布", batchService.confirm(code, klass, req.getVersion()));
     }
 
     @PostMapping("/courses/{code}/batches/{klass}/reopen")
     public ApiResponse reopen(@PathVariable String code, @PathVariable String klass,
-                              @RequestBody VersionRequest req) {
+                              @Valid @RequestBody VersionRequest req) {
         Guards.teacher();
         return ApiResponse.ok("已退回草稿，公布已撤销", batchService.reopen(code, klass, req.getVersion()));
     }
 
     @PostMapping("/courses/{code}/batches/{klass}/members")
     public ApiResponse addMembers(@PathVariable String code, @PathVariable String klass,
-                                  @RequestBody MembersRequest req) {
+                                  @Valid @RequestBody MembersRequest req) {
         Guards.teacher();
         return ApiResponse.ok(batchService.addMembers(code, klass, req.getNos()));
     }

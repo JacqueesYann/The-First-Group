@@ -54,7 +54,7 @@ public class ClassService {
     }
 
     public Map<String, Object> list() {
-        List<Clazz> classes = clazzMapper.selectList(new QueryWrapper<Clazz>().orderByAsc("id"));
+        List<Clazz> classes = clazzMapper.selectList(new QueryWrapper<Clazz>().eq("archived_key", 0).orderByAsc("id"));
         List<Student> students = studentMapper.selectList(new QueryWrapper<Student>().orderByAsc("student_no"));
 
         Map<Long, Integer> counts = new LinkedHashMap<Long, Integer>();
@@ -110,16 +110,19 @@ public class ClassService {
     @Transactional
     public Map<String, Object> create(String name) {
         String clean = name == null ? "" : name.trim();
-        if (clean.isEmpty()) {
-            throw ApiException.badRequest("班级名称必填");
-        }
-        if (clazzMapper.selectCount(new QueryWrapper<Clazz>().eq("name", clean)) > 0) {
+        validateClassName(clean);
+        if (clazzMapper.selectCount(new QueryWrapper<Clazz>().eq("archived_key", 0).eq("name", clean)) > 0) {
             throw ApiException.conflict("CLASS_EXISTS", "班级「" + clean + "」已存在");
         }
         Clazz c = new Clazz();
         c.setName(clean);
         c.setTone(TONES[(int) (clazzMapper.selectCount(null) % TONES.length)]);
-        clazzMapper.insert(c);
+        try {
+            clazzMapper.insert(c);
+        } catch (org.springframework.dao.DuplicateKeyException ex) {
+            throw ApiException.conflict("CLASS_EXISTS", "班级名称已存在");
+        }
+        changeService.log(null, "班级 " + clean, "创建班级", null, clean, null, "sky", "batch");
         return ApiResponse.map("id", c.getId(), "name", c.getName(), "tone", c.getTone(), "studentCount", 0);
     }
 
@@ -127,16 +130,21 @@ public class ClassService {
     public Map<String, Object> rename(String klass, String newName) {
         Clazz c = requireClass(klass);
         String clean = newName == null ? "" : newName.trim();
-        if (clean.isEmpty()) {
-            throw ApiException.badRequest("班级名称必填");
-        }
+        validateClassName(clean);
         if (!clean.equals(c.getName())
-                && clazzMapper.selectCount(new QueryWrapper<Clazz>().eq("name", clean)) > 0) {
+                && clazzMapper.selectCount(new QueryWrapper<Clazz>().eq("archived_key", 0).eq("name", clean)) > 0) {
             throw ApiException.conflict("CLASS_EXISTS", "班级「" + clean + "」已存在");
         }
         String old = c.getName();
         c.setName(clean);
-        clazzMapper.updateById(c);
+        try {
+            clazzMapper.updateById(c);
+        } catch (org.springframework.dao.DuplicateKeyException ex) {
+            throw ApiException.conflict("CLASS_EXISTS", "班级名称已存在");
+        }
+        if (!old.equals(clean)) {
+            changeService.log(null, "班级 " + clean, "班级更名", old, clean, null, "sky", "batch");
+        }
         // 批次里的班级名是快照，跟着改；成员与成绩不变
         Batch patch = new Batch();
         patch.setClassName(clean);
@@ -146,7 +154,7 @@ public class ClassService {
 
     /**
      * 删除班级：只删班级关系。
-     * 学生 class_id 置空（保留学号姓名与成绩），批次保留（class_id 置空、class_name 快照仍在）。
+     * 学生 class_id 置空（保留学号姓名与成绩），批次保留原班级身份。
      */
     @Transactional
     public Map<String, Object> delete(String klass) {
@@ -161,23 +169,12 @@ public class ClassService {
                 .eq("class_id", c.getId())
                 .set("class_id", null)
                 .set("former_class", c.getName()));
-        batchMapper.update(null, new UpdateWrapper<Batch>()
-                .eq("class_id", c.getId())
-                .set("class_id", null));
 
-        // 一条汇总记录代替「每人一条」：删一个 50 人的班不再刷出 50 条变更
-        StringBuilder who = new StringBuilder();
-        for (int i = 0; i < students.size() && i < 8; i++) {
-            who.append(i == 0 ? "" : "、").append(students.get(i).getName());
-        }
-        if (students.size() > 8) {
-            who.append(" 等");
-        }
         changeService.log(null, "班级 " + c.getName(),
                 "删除班级，" + students.size() + " 名学生转为无班级归属", c.getName(), "已删除",
-                "学生与成绩保留，批次保留" + (students.isEmpty() ? "" : "；涉及：" + who), "amber", "batch");
+                "学生与成绩保留，批次保留", "amber", "batch");
 
-        clazzMapper.deleteById(c.getId());
+        clazzMapper.update(null, new UpdateWrapper<Clazz>().eq("id", c.getId()).set("archived_key", c.getId()));
         return ApiResponse.map("movedStudents", students.size(), "keptBatches", batchCount);
     }
 
@@ -189,6 +186,7 @@ public class ClassService {
         if (cleanNo.isEmpty() || cleanName.isEmpty()) {
             throw ApiException.badRequest("学号与姓名都必填");
         }
+        validateStudentName(cleanName);
         if (!cleanNo.matches("\\d{6,12}")) {
             throw ApiException.badRequest("学号应为 6–12 位数字");
         }
@@ -199,7 +197,11 @@ public class ClassService {
         s.setStudentNo(cleanNo);
         s.setName(cleanName);
         s.setClassId(c.getId());
-        studentMapper.insert(s);
+        try {
+            studentMapper.insert(s);
+        } catch (org.springframework.dao.DuplicateKeyException ex) {
+            throw ApiException.conflict("STUDENT_NO_EXISTS", "学号已存在");
+        }
 
         // 学号即登录名，账号同步创建
         User u = new User();
@@ -209,7 +211,12 @@ public class ClassService {
         u.setDisplayName(cleanName);
         u.setStatus("active");
         u.setMustChangePassword(1);
-        userMapper.insert(u);
+        try {
+            userMapper.insert(u);
+        } catch (org.springframework.dao.DuplicateKeyException ex) {
+            throw ApiException.conflict("STUDENT_NO_EXISTS", "学号对应账号已存在");
+        }
+        changeService.log(null, cleanNo + " " + cleanName, "创建学生及账号", null, c.getName(), null, "sky", "batch");
 
         return studentView(s, c.getName());
     }
@@ -218,9 +225,8 @@ public class ClassService {
     public Map<String, Object> renameStudent(String no, String name) {
         Student s = requireStudent(no);
         String clean = name == null ? "" : name.trim();
-        if (clean.isEmpty()) {
-            throw ApiException.badRequest("姓名必填");
-        }
+        validateStudentName(clean);
+        String oldName = s.getName();
         s.setName(clean);
         studentMapper.updateById(s);
         User u = userMapper.selectOne(new QueryWrapper<User>().eq("username", no));
@@ -231,6 +237,9 @@ public class ClassService {
         // 成绩表里冗余了学生姓名，必须同步，否则批次与学生端仍显示旧名字
         gradeMapper.update(null, new UpdateWrapper<Grade>()
                 .eq("student_no", no).set("student_name", clean));
+        if (!oldName.equals(clean)) {
+            changeService.log(null, no + " " + clean, "学生更名", oldName, clean, null, "sky", "batch");
+        }
         return ApiResponse.map("no", no, "name", clean);
     }
 
@@ -252,7 +261,9 @@ public class ClassService {
         changeService.log(null, no + " " + s.getName(),
                 "班级归属 " + from + " → " + target.getName(), from, target.getName(),
                 "转班只改当前归属，历史课程与成绩不变", "sky", "batch");
-        return ApiResponse.map("no", no, "from", from, "to", target.getName());
+        return ApiResponse.map("no", no, "from", from, "to", target.getName(),
+                "retainedMemberships", gradeMapper.selectCount(new QueryWrapper<Grade>().eq("student_no", no)),
+                "autoEnrolled", 0);
     }
 
     /* ---------------- 内部 ---------------- */
@@ -285,11 +296,32 @@ public class ClassService {
         return out;
     }
 
+    public Clazz requireClassById(Long id) {
+        Clazz c = clazzMapper.selectOne(new QueryWrapper<Clazz>().eq("id", id).eq("archived_key", 0));
+        if (c == null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "班级不存在或已归档");
+        }
+        return c;
+    }
+
+    private static void validateClassName(String name) {
+        validateStudentName(name);
+        if (name.contains("/") || name.indexOf(92) >= 0 || name.contains("%") || name.matches("id-[0-9]+")) {
+            throw ApiException.badRequest("班级名称包含保留字符或格式");
+        }
+    }
+
+    private static void validateStudentName(String name) {
+        if (name.isEmpty() || name.length() > 50 || name.chars().anyMatch(Character::isISOControl)) {
+            throw ApiException.badRequest("名称需为 1–50 个 UTF-16 码元，且不能包含控制字符");
+        }
+    }
+
     public Clazz requireClass(String name) {
         if (name == null || name.trim().isEmpty()) {
             throw ApiException.badRequest("班级名称不能为空");
         }
-        Clazz c = clazzMapper.selectOne(new QueryWrapper<Clazz>().eq("name", name.trim()));
+        Clazz c = clazzMapper.selectOne(new QueryWrapper<Clazz>().eq("archived_key", 0).eq("name", name.trim()));
         if (c == null) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "班级不存在或已被删除");
         }

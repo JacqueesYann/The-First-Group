@@ -4,7 +4,7 @@ import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
 import { api } from '../services/api.js'
 import { go } from '../services/router.js'
-import { clearSession, notify, semesters, store } from '../services/store.js'
+import { logoutSession, notify, semesters, store } from '../services/store.js'
 import { PASS_LINE, student } from '../data/mock.js'
 import { plainText } from '../services/text.js'
 
@@ -15,7 +15,7 @@ const variant = computed(() => props.state?.preset?.variant || 'default')
 const CREDITS = { CS101: 3, CS102: 3, CS201: 2, CS202: 2, CS203: 3, GE101: 2 }
 const CLASS_AVERAGE = 72.3
 
-const semesterId = ref('2026-1')
+const semesterId = ref(semesters().find((s) => s.current)?.id || semesters()[0]?.id || '')
 const filter = ref('all')
 const query = ref('')
 const sortKey = ref('code')
@@ -28,7 +28,7 @@ const semester = computed(() => semesters().find((s) => s.id === semesterId.valu
 
 const list = computed(() => {
   if (variant.value === 'empty') return []
-  const grades = semester.value.grades
+  const grades = semester.value?.grades || []
   if (variant.value === 'allpending') return grades.map((g) => ({ ...g, status: 'pending', score: null }))
   return grades
 })
@@ -48,10 +48,10 @@ const avgNumber = computed(() => {
 const avg = computed(() => avgNumber.value === null ? '—' : String(avgNumber.value))
 const classDelta = computed(() => avgNumber.value === null ? '—' : Math.round((CLASS_AVERAGE - avgNumber.value) * 10) / 10)
 
-const creditOf = (g) => CREDITS[g.code] || 2
+const creditOf = (g) => store.mode === "mock" ? (CREDITS[g.code] || 2) : null
 
 function pointOf(g) {
-  if (!isPub(g)) return null
+  if (store.mode === "api" || !isPub(g)) return null
   if (g.score >= 90) return 4
   if (g.score >= 80) return 3
   if (g.score >= 70) return 2
@@ -69,7 +69,7 @@ function gradeOf(g) {
 }
 
 const gpa = computed(() => {
-  if (!published.value.length) return '—'
+  if (store.mode === 'api' || !published.value.length) return '—'
   const credits = published.value.reduce((sum, g) => sum + creditOf(g), 0)
   const points = published.value.reduce((sum, g) => sum + creditOf(g) * pointOf(g), 0)
   return (points / credits).toFixed(2)
@@ -121,7 +121,8 @@ function scoreCell(g) {
   return { locked: !isPub(g), text: isPub(g) ? `${g.score}/100` : '待公布', cls: scoreClass(g) }
 }
 
-const subtitle = computed(() => `${student.klass} · 学号 ${store.session?.username || student.no}`)
+const profile = computed(() => store.mode === "mock" ? student : store.data.student)
+const subtitle = computed(() => `${profile.value?.klass || "无班级归属"} · 学号 ${profile.value?.no || store.session?.username || ""}`)
 
 watch(() => props.state, () => apply(), { immediate: true })
 
@@ -130,7 +131,7 @@ function apply() {
   error.value = ''
   loading.value = false
   banner.value = null
-  semesterId.value = '2026-1'
+  semesterId.value = semesters().find((s) => s.current)?.id || semesters()[0]?.id || ''
   filter.value = 'all'
   query.value = ''
   sortKey.value = 'code'
@@ -167,8 +168,8 @@ function viewRetake() {
   notify('已筛选不及格课程，补考报名入口请在教务系统查看', 'info')
 }
 
-function logout() {
-  clearSession()
+async function logout() {
+  await logoutSession()
   go('login')
 }
 </script>
@@ -177,7 +178,7 @@ function logout() {
   <AppShell role="student">
     <div class="page-head">
       <div>
-        <h1 class="page-title">你好，{{ store.session?.displayName || student.name }}</h1>
+        <h1 class="page-title">你好，{{ profile?.name || store.session?.displayName }}</h1>
         <p class="page-sub">{{ subtitle }}</p>
         <div class="quick-stats">
           <button type="button" class="quick-tag" :class="{ active: filter === 'published' }" @click="setFilter('published')">
@@ -238,7 +239,7 @@ function logout() {
 
           <div v-if="published.length" class="score-bars">
             <span class="global-pass" aria-hidden="true"><i>及格线 {{ PASS_LINE }}</i></span>
-            <div v-for="g in published" :key="g.code" class="score-bar-row">
+            <div v-for="g in published" :key="g.batchId || g.code" class="score-bar-row">
               <div class="score-bar-label" :title="g.name">{{ g.name }}</div>
               <div class="score-bar-track">
                 <div v-if="g.score > 0" class="score-bar-fill" :style="{ width: `${g.score}%`, background: barColor(g) }" />
@@ -265,7 +266,7 @@ function logout() {
               <span class="spacer" />
               <span class="panel-hint">≥ {{ PASS_LINE }} 分</span>
             </div>
-            <div v-for="g in goodCourses" :key="g.code" class="top-item">
+            <div v-for="g in goodCourses" :key="g.batchId || g.code" class="top-item">
               <div class="top-line"><b>{{ g.name }}</b><span class="num">{{ g.score }}</span></div>
               <div class="progress"><span :style="{ width: `${g.score}%`, '--fill': barColor(g) }" /></div>
             </div>
@@ -274,7 +275,7 @@ function logout() {
 
           <section v-if="failList.length" class="card panel attention-panel">
             <div class="panel-head"><h2 class="panel-title bar-warn">需关注</h2></div>
-            <div v-for="g in failList" :key="g.code" class="attention-item">
+            <div v-for="g in failList" :key="g.batchId || g.code" class="attention-item">
               <Icon name="alert" :size="16" />
               <span><b>{{ g.name }}</b> · {{ g.score }} 分 · 可补考（12/20 报名）</span>
               <button type="button" class="btn btn-ghost btn-sm" @click="viewRetake">查看补考安排</button>
@@ -288,8 +289,8 @@ function logout() {
               <b class="num">{{ avg }}</b>
               <small>{{ published.length ? `统计口径：已公布 ${published.length} 门` : '暂无已公布课程' }}</small>
             </div>
-            <p class="compare-line">班级平均 {{ CLASS_AVERAGE }} · 你低于班级 {{ classDelta }} 分</p>
-            <p class="gpa-line">本学期 GPA <b>{{ gpa }}</b><small>演示口径：按学分加权</small></p>
+            <p v-if="store.mode === 'mock'" class="compare-line">班级平均 {{ CLASS_AVERAGE }} · 你低于班级 {{ classDelta }} 分</p>
+            <p v-if="store.mode === 'mock'" class="gpa-line">本学期 GPA <b>{{ gpa }}</b><small>演示口径：按学分加权</small></p>
             <div class="ov-stats">
               <button type="button" @click="setFilter('published')"><span>已公布</span><b>{{ published.length }}</b><small>/ {{ list.length }}</small></button>
               <button type="button" class="danger" @click="setFilter('fail')"><span>不及格</span><b>{{ failCount }}</b></button>
@@ -330,10 +331,10 @@ function logout() {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="g in filtered" :key="g.code" :class="{ 'row-pending': !isPub(g) }">
+            <tr v-for="g in filtered" :key="g.batchId || g.code" :class="{ 'row-pending': !isPub(g) }">
               <td class="course-name">{{ g.name }}</td>
               <td class="num muted">{{ g.code }}</td>
-              <td class="num muted">{{ creditOf(g) }}</td>
+              <td class="num muted">{{ creditOf(g) ?? '—' }}</td>
               <td class="num muted">{{ pointOf(g) === null ? '—' : pointOf(g).toFixed(1) }}</td>
               <td><span class="grade-level" :class="{ low: gradeOf(g) === '不及格' }">{{ gradeOf(g) }}</span></td>
               <td>{{ g.teacher }}</td>

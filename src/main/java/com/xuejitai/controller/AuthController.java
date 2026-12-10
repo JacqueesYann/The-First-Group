@@ -8,6 +8,7 @@ import com.xuejitai.service.AuthService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import javax.validation.Valid;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,7 +28,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ApiResponse login(@RequestBody LoginRequest req,
+    public ApiResponse login(@Valid @RequestBody LoginRequest req,
                              @RequestHeader(value = "X-Simulate-Failure", required = false) String simulate) {
         boolean fail = "1".equals(simulate) || "true".equalsIgnoreCase(simulate);
         Map<String, Object> data = authService.login(req.getUsername(), req.getPassword(), fail);
@@ -43,7 +44,7 @@ public class AuthController {
     }
 
     @PostMapping("/password")
-    public ApiResponse changePassword(@RequestBody PasswordRequest req) {
+    public ApiResponse changePassword(@Valid @RequestBody PasswordRequest req) {
         Map<String, Object> data = authService.changePassword(
                 AuthContext.username(), req.getOldPassword(), req.getNewPassword());
         return ApiResponse.ok("口令已修改，其他设备需重新登录", data);

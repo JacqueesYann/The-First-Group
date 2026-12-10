@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import Icon from '../components/Icon.vue'
 import { go } from '../services/router.js'
-import { clearSession, store } from '../services/store.js'
+import { logoutSession, store } from '../services/store.js'
 
 const props = defineProps({ state: { type: Object, default: null }, query: { type: Object, default: () => ({}) } })
 
@@ -23,8 +23,8 @@ function home() {
   return store.session.role === 'teacher' ? 'teacher-home' : 'my-grades'
 }
 
-function logout() {
-  clearSession()
+async function logout() {
+  await logoutSession()
   go('login')
 }
 </script>
