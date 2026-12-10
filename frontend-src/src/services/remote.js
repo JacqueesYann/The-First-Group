@@ -250,6 +250,9 @@ export const saveGrades = (code, klass, version, grades) =>
 export const confirmBatch = (code, klass, version) =>
   post(`/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/confirm`, { version })
 
+export const reopenBatch = (code, klass, version) =>
+  post(`/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/reopen`, { version })
+
 export const addMembers = (code, klass, nos) =>
   post(`/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/members`, { nos })
 

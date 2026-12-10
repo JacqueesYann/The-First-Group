@@ -152,6 +152,8 @@ python tools/api-smoke-test.py
 
 ## 6. 切到真实 MySQL 5.7
 
+已用独立 MySQL 8.4.9 样本库验证新库初始化、旧库备份还原、批次迁移和 62 项 API 冒烟检查。实际部署账号、目标数据库版本和生产数据映射需要在预发布环境分别验证。
+
 1. DBeaver / Navicat 里依次执行 `db/mysql/01-schema.sql`、`db/mysql/02-seed.sql`
 2. 改 `src/main/resources/application-mysql.yml` 里的连接信息
 3. 启动加参数（PowerShell）：`java -jar target/xuejitai-backend-1.0.0.jar --spring.profiles.active=mysql`
@@ -193,7 +195,7 @@ xuejitai-backend/
 **两种跑法**：
 
 - **交付 / 演示**：后端托管（`http://localhost:8090`）→ 真实数据，右下角显示「真实后端」，状态切换器隐藏；
-- **日常开发**：`frontend-src` 里 `npm run dev`（Vite，默认 `http://localhost:5173`）+ 后端 `8090`；`vite.config.js` 已把 `/api` 代理到后端，探测成功 → API 模式。未启后端时探测失败 → 自动退回 MOCK（原型状态照旧）。
+- **日常开发**：`frontend-src` 里 `npm run dev`（Vite，默认 `http://localhost:5173`）+ 后端 `8090`；`vite.config.js` 已把 `/api` 代理到后端，探测成功后进入 API 模式；后端不可达时显示重试入口。开发预览可显式添加 `?mock=1`。
 
 写操作：页面先本地变更（即时反馈），再调接口；被拒绝则提示并重新拉取。**确认公布前会先把未保存成绩存草稿**——后端按库校验，不按界面。
 

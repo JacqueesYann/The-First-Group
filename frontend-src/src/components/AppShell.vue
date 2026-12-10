@@ -10,6 +10,7 @@ const props = defineProps({
   role: { type: String, default: 'teacher' }, // teacher | student
   nav: { type: String, default: 'home' },     // home | classes | courses | workspace
   course: { type: String, default: '' },
+  beforeNavigate: { type: Function, default: null },
 })
 
 const isStudent = computed(() => props.role === 'student')
@@ -23,7 +24,21 @@ const NAV = [
   { id: 'courses', page: 'courses', label: '我的课程', icon: 'book' },
 ]
 
+function navigate(page, query) {
+  if (props.beforeNavigate && !props.beforeNavigate()) return
+  go(page, query)
+}
+
+function changeSemester(event) {
+  if (props.beforeNavigate && !props.beforeNavigate()) {
+    event.target.value = store.teacherSemester
+    return
+  }
+  selectTeacherSemester(event.target.value)
+}
+
 async function logout() {
+  if (props.beforeNavigate && !props.beforeNavigate()) return
   await logoutSession()
   go('login')
 }
@@ -34,12 +49,12 @@ function demoSelfCheck() {
 </script>
 
 <template>
-  <div class="app" :class="{ 'no-side': isStudent }">
+  <div class="app" :class="{ 'no-side': isStudent, 'workspace-shell': nav === 'workspace' }">
     <header class="topbar">
       <a
         class="brand"
         href="#"
-        @click.prevent="go(isStudent ? 'my-grades' : 'teacher-home')"
+        @click.prevent="navigate(isStudent ? 'my-grades' : 'teacher-home')"
       >
         <span class="brand-mark"><Icon name="cap" :size="20" /></span>学绩台
       </a>
@@ -57,7 +72,7 @@ function demoSelfCheck() {
 
       <div class="top-actions">
         <select v-if="!isStudent && store.mode === 'api'" aria-label="教学学期"
-          :value="store.teacherSemester" @change="selectTeacherSemester($event.target.value)">
+          :value="store.teacherSemester" @change="changeSemester" class="semester-select">
           <option v-for="term in store.teacherSemesters" :key="term.id" :value="term.id">{{ term.label }}</option>
         </select>
         <NotificationPanel />
@@ -83,7 +98,7 @@ function demoSelfCheck() {
         class="nav-item"
         :class="{ active: nav === item.id || (nav === 'workspace' && item.id === 'courses') }"
         href="#"
-        @click.prevent="go(item.page)"
+        @click.prevent="navigate(item.page)"
       >
         <Icon :name="item.icon" :size="18" />
         <span>{{ item.label }}</span>
@@ -97,7 +112,7 @@ function demoSelfCheck() {
         class="nav-course"
         :class="{ active: nav === 'workspace' && course === c.code }"
         href="#"
-        @click.prevent="go('workspace', { course: c.code })"
+        @click.prevent="navigate('workspace', { course: c.code })"
       >
         <span class="swatch" :style="{ background: `var(--${c.tone})` }" />{{ c.code }} · {{ c.name.replace(/（.*）/, '') }}
       </a>

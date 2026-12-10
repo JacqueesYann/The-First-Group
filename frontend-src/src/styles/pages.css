@@ -616,3 +616,139 @@
 .grade-level { display: inline-block; padding: 2px 8px; border-radius: 8px; background: var(--primary-50); color: var(--primary); font-size: 11px; }
 .grade-level.low { background: var(--rose-50); color: var(--rose); }
 .chart-foot { display: inline-flex; align-items: center; gap: 6px; cursor: help; }
+
+/* 成绩工作台 */
+.semester-select {
+  max-width: 260px;
+  min-height: 36px;
+  padding: 4px 32px 4px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  font-size: var(--fs-sm);
+}
+
+.workspace-heading {
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(110deg, var(--surface) 48%, var(--primary-50));
+}
+
+.workspace-heading .page-sub {
+  margin-top: 6px;
+  line-height: 1.55;
+}
+
+.workspace-batches {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.workspace-grade-bar {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  margin: calc(-1 * var(--card-pad-y)) calc(-1 * var(--card-pad-x)) 0;
+  padding: 15px var(--card-pad-x);
+  border-bottom: 1px solid var(--line);
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  background: var(--surface);
+}
+
+.workspace-grade-title,
+.workspace-grade-actions,
+.workspace-save-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.workspace-save-status {
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+}
+
+.workspace-save-status.has-edits {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.workspace-save-status.has-edits .ic { color: var(--amber); }
+
+.workspace-grade-actions {
+  flex: none;
+  justify-content: flex-end;
+}
+
+.workspace-table-scroll {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.workspace-shell .grade-table .score-input {
+  min-height: 36px;
+}
+
+@media (max-width: 1100px) {
+  body:has(.workspace-shell) { min-width: 0; }
+  body:has(.workspace-shell) .datasource-badge { display: none; }
+  .workspace-shell .top-search { display: none; }
+  .workspace-shell .topbar { justify-content: space-between; }
+  .workspace-shell .kpi-row.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 740px) {
+  .workspace-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .workspace-shell .topbar { min-height: var(--topbar-h); padding: 8px 14px; gap: 8px; }
+  .workspace-shell .brand { width: auto; flex: none; font-size: 16px; }
+  .workspace-shell .top-actions { gap: 8px; }
+  .workspace-shell .top-user .meta,
+  .workspace-shell .top-divider,
+  .workspace-shell .sidebar-foot { display: none; }
+  .workspace-shell .semester-select { max-width: min(42vw, 220px); }
+  .workspace-shell .sidebar {
+    position: static;
+    height: auto;
+    display: flex;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 8px 14px;
+    gap: 6px;
+  }
+  .workspace-shell .sidebar .nav-label { display: none; }
+  .workspace-shell .sidebar :is(.nav-item, .nav-course, .nav-logout) {
+    flex: none;
+    white-space: nowrap;
+    margin: 0;
+  }
+  .workspace-shell .main { padding: 16px 12px 56px; }
+  .workspace-shell .split { grid-template-columns: minmax(0, 1fr); }
+  .workspace-shell #members .panel-head { flex-wrap: wrap; }
+  .workspace-shell #members .panel-head .spacer { display: none; }
+  .workspace-shell #members .member-search { flex: 1 0 100%; max-width: 100%; order: 1; }
+  .workspace-heading { flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; }
+  .workspace-shell .kpi-row.cols-4 { gap: 10px; }
+  .workspace-shell .kpi { padding: 12px; gap: 8px; }
+  .workspace-shell .kpi .kpi-icon { width: 32px; height: 32px; }
+  .workspace-heading .page-title { font-size: 23px; line-height: 1.25; }
+  .workspace-grade-bar { align-items: flex-start; flex-direction: column; }
+  .workspace-grade-actions { justify-content: flex-start; }
+  .workspace-shell .dialog-card { max-width: calc(100vw - 24px); }
+  .workspace-shell .grade-table { min-width: 520px; }
+}

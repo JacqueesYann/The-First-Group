@@ -8,7 +8,7 @@ import { changes, classes, findBatch, findClass, findCourse, notify, pushChange,
 import { PASS_LINE, batchStats } from '../data/mock.js'
 import { plainText } from '../services/text.js'
 import {
-  addMembers as addMembersApi, confirmBatch, createBatch as createBatchApi, push, removeMember as removeMemberApi, saveGrades,
+  addMembers as addMembersApi, confirmBatch, createBatch as createBatchApi, push, removeMember as removeMemberApi, reopenBatch, saveGrades,
 } from '../services/remote.js'
 
 const props = defineProps({ state: { type: Object, default: null } })
@@ -21,7 +21,8 @@ const klass = ref('计算机2101')
 const loading = ref(false)
 const pending = ref(false)
 const error = ref('')
-const dirty = ref(false)
+const draftScores = reactive(new Map())
+const dirty = computed(() => draftScores.size > 0)
 const memberQuery = ref('')
 const expanded = ref(false)
 const banner = ref(null)
@@ -34,8 +35,19 @@ const memberDialog = reactive({ open: false, selected: [], klass: '' })
 
 const course = computed(() => findCourse(courseCode.value))
 const batch = computed(() => findBatch(courseCode.value, klass.value))
-const rows = computed(() => batch.value?.grades || [])
-const stats = computed(() => (batch.value ? batchStats(batch.value) : { total: 0, entered: 0, missing: 0, fail: 0, invalid: 0, pct: 0 }))
+const rows = computed(() => (batch.value?.grades || []).map((row) =>
+  draftScores.has(row.no) ? { ...row, score: draftScores.get(row.no) } : row))
+const changedRows = computed(() => rows.value.filter((row) => draftScores.has(row.no)))
+const stats = computed(() => batchStats({ grades: rows.value }))
+const semesterLabel = computed(() => store.teacherSemesters.find((term) => term.id === store.teacherSemester)?.label)
+const actionDisabled = computed(() => !batch.value || !rows.value.length || loading.value || pending.value || !!error.value || sessionExpired.value)
+const saveStatus = computed(() => {
+  if (pending.value) return '正在提交…'
+  if (dirty.value) return draftScores.size + ' 项待保存'
+  if (batch.value?.status === 'confirmed') return '学生可查看已公布成绩'
+  if (batch.value?.savedAt) return '上次保存 ' + batch.value.savedAt
+  return batch.value ? '尚未保存' : '请先选择班级批次'
+})
 const readonly = computed(() => batch.value?.status === 'confirmed' || sessionExpired.value)
 
 const courseMembers = computed(() => course.value?.batches.reduce((sum, b) => sum + b.grades.length, 0) || 0)
@@ -73,7 +85,7 @@ function remark(row, kind) {
   return ''
 }
 
-const zeroCount = computed(() => rows.value.filter((r) => Number(r.score) === 0).length)
+const zeroCount = computed(() => rows.value.filter((r) => kindOf(r.score) === "fail" && Number(r.score) === 0).length)
 
 /* ---------------- 状态预设 ---------------- */
 
@@ -92,7 +104,7 @@ watch(() => [route.query.course, route.query.klass, store.teacherSemester], () =
 function resetFlags() {
   error.value = ''
   loading.value = false
-  dirty.value = false
+  draftScores.clear()
   memberQuery.value = ''
   expanded.value = false
   banner.value = null
@@ -233,18 +245,21 @@ function apply() {
 /* ---------------- 交互 ---------------- */
 
 function switchBatch(name) {
+  if (name === klass.value || !mayLeaveGrades()) return
   klass.value = name
   memberQuery.value = ''
   expanded.value = false
-  dirty.value = false
+  draftScores.clear()
   banner.value = null
   if (batch.value?.status !== 'confirmed') conflict.value = null
 }
 
 function onScore(row, event) {
-  if (readonly.value) return
-  row.score = event.target.value
-  dirty.value = true
+  if (readonly.value || pending.value) return
+  const saved = batch.value.grades.find((item) => item.no === row.no)?.score
+  const input = event.target.value
+  if (input.trim() === String(saved ?? "")) draftScores.delete(row.no)
+  else draftScores.set(row.no, input)
 }
 
 function applyServerBatch(view) {
@@ -262,8 +277,54 @@ function showSaveFailure(response, version) {
   notify(response.message || '保存未通过，已保留本地输入', 'error')
 }
 
+function mayLeaveGrades() {
+  if (pending.value) {
+    notify('正在提交，请等本次操作完成', 'info')
+    return false
+  }
+  if (!dirty.value) return true
+  if (!window.confirm('当前有未保存的成绩。要放弃本次修改吗？')) return false
+  draftScores.clear()
+  return true
+}
+
+function protectPageExit(event) {
+  if (!dirty.value && !pending.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+function startReopen() {
+  confirmDialog.mode = 'reopen'
+  confirmDialog.open = true
+}
+
+async function doReopen() {
+  if (pending.value || batch.value?.status !== 'confirmed') return
+  confirmDialog.open = false
+  pending.value = true
+  try {
+    if (store.mode === 'api') {
+      const result = await reopenBatch(courseCode.value, klass.value, batch.value.version)
+      if (result.status !== 200) {
+        showSaveFailure(result, batch.value.version)
+        return
+      }
+      applyServerBatch(result.data?.batch)
+    } else {
+      batch.value.status = 'draft'
+      batch.value.confirmedAt = null
+      batch.value.version += 1
+    }
+    conflict.value = null
+    banner.value = { tone: 'ok', text: '已退回草稿，学生端暂时看不到该批次成绩。' }
+  } finally {
+    pending.value = false
+  }
+}
+
 async function saveDraft() {
-  if (pending.value) return
+  if (pending.value || !dirty.value) return
   if (readonly.value) {
     notify(sessionExpired.value ? '登录状态已失效，无法保存' : '该批次已确认，成绩只读', 'error')
     return
@@ -282,7 +343,7 @@ async function saveDraft() {
   pending.value = true
   try {
     if (store.mode === 'api') {
-      const res = await saveGrades(courseCode.value, klass.value, sendingVersion, rows.value)
+      const res = await saveGrades(courseCode.value, klass.value, sendingVersion, changedRows.value)
       if (res.status !== 200) {
         showSaveFailure(res, sendingVersion)
         return
@@ -290,12 +351,13 @@ async function saveDraft() {
       applyServerBatch(res.data?.batch)
       if (res.data?.grades) batch.value.grades = res.data.grades
     } else {
+      batch.value.grades = rows.value
       batch.value.version += 1
       const now = new Date()
       const pad = (n) => String(n).padStart(2, '0')
       batch.value.savedAt = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
     }
-    dirty.value = false
+    draftScores.clear()
     notify(`已阶段性保存 · 批次版本 v${batch.value.version}；空项仍为未录入，学生看不到草稿`, 'ok')
   } finally {
     pending.value = false
@@ -303,6 +365,7 @@ async function saveDraft() {
 }
 
 function openConfirm() {
+  if (!batch.value || !rows.value.length || pending.value || conflict.value) return
   if (readonly.value) {
     notify(sessionExpired.value ? '登录状态已失效，无法确认' : '该批次已确认', 'error')
     return
@@ -336,13 +399,14 @@ async function doConfirm() {
     // 真实后端按「库里的成绩」校验是否可确认，界面上的未保存修改必须先进库。
     // 原型（MOCK）本来就是内存态，跳过这一步。
     if (store.mode === 'api' && dirty.value) {
-      const res = await saveGrades(courseCode.value, klass.value, batch.value.version, rows.value)
+      const res = await saveGrades(courseCode.value, klass.value, batch.value.version, changedRows.value)
       if (res.status !== 200) {
         showSaveFailure(res, batch.value.version)
         return
       }
       applyServerBatch(res.data?.batch)
-      dirty.value = false
+      if (res.data?.grades) batch.value.grades = res.data.grades
+      draftScores.clear()
     }
 
     const sendingVersion = batch.value.version
@@ -353,12 +417,13 @@ async function doConfirm() {
     if (!ok) return
 
     if (store.mode !== 'api') {
+      batch.value.grades = rows.value
       batch.value.status = 'confirmed'
       const now = new Date()
       const pad = (n) => String(n).padStart(2, '0')
       batch.value.confirmedAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
     }
-    dirty.value = false
+    draftScores.clear()
     pushChange({
       target: `${courseCode.value} × ${klass.value}`,
       change: '批次状态 草稿 → 已确认',
@@ -386,7 +451,7 @@ async function conflictReload() {
   }
   conflict.value = null
   banner.value = { tone: 'info', text: '已拉取服务器最新版本：本地未保存的修改被丢弃，批次回到最新状态。' }
-  dirty.value = false
+  draftScores.clear()
   notify('已刷新为服务器最新版本', 'ok')
 }
 
@@ -579,6 +644,7 @@ async function removeMember(row) {
   try {
     const ok = await push(() => removeMemberApi(courseCode.value, klass.value, row.no))
     if (!ok) return
+    draftScores.delete(row.no)
     notify(`已移出 ${row.name}（${row.no}）`, 'ok')
   } finally {
     pending.value = false
@@ -599,10 +665,26 @@ function scrollTo(id) {
 onMounted(() => {
   if (route.query.focus) scrollTo(route.query.focus)
   window.addEventListener('keydown', onEsc)
+  window.addEventListener('beforeunload', protectPageExit)
 })
-onUnmounted(() => window.removeEventListener('keydown', onEsc))
+onUnmounted(() => {
+  window.removeEventListener('keydown', onEsc)
+  window.removeEventListener('beforeunload', protectPageExit)
+})
+
+function focusNextScore(event) {
+  if (readonly.value || pending.value) return
+  const next = event.target.closest('tr')?.nextElementSibling?.querySelector('.score-input')
+  next?.focus()
+  next?.select()
+}
 
 function onEsc(event) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && dirty.value && !confirmDialog.open && !memberDialog.open) {
+    event.preventDefault()
+    void saveDraft()
+    return
+  }
   if (event.key !== 'Escape') return
   confirmDialog.open = false
   memberDialog.open = false
@@ -612,23 +694,31 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
 </script>
 
 <template>
-  <AppShell role="teacher" nav="workspace" :course="courseCode">
-    <div class="page-head">
+  <AppShell role="teacher" nav="workspace" :course="courseCode" :before-navigate="mayLeaveGrades">
+    <section v-if="!course" class="card panel empty-block">
+      <h1 class="panel-title">暂无课程工作台</h1>
+      <p>可在我的课程中创建或选择课程。</p>
+      <button class="btn btn-primary" type="button" @click="go('courses')">查看我的课程</button>
+    </section>
+    <template v-else>
+    <div class="page-head workspace-heading">
       <div>
         <h1 class="page-title">{{ course.code }} · {{ course.name }}</h1>
-        <p class="page-sub">任课教师 {{ course.teacher }} · {{ course.batches.length }} 个班级 · 课程成员 {{ courseMembers }} 人</p>
+        <p class="page-sub"><template v-if="semesterLabel">{{ semesterLabel }} · </template>任课教师 {{ course.teacher }} · {{ course.batches.length }} 个班级 · 课程成员 {{ courseMembers }} 人</p>
       </div>
       <div class="head-actions">
         <button class="btn btn-ghost" type="button" @click="scrollTo('changes')"><Icon name="history" :size="16" />变更记录</button>
       </div>
     </div>
 
-    <div class="seg ws-tabs">
+    <div class="seg ws-tabs workspace-batches" role="group" aria-label="班级批次">
       <button
         v-for="b in course.batches"
         :key="b.klass"
         type="button"
         :class="{ active: klass === b.klass }"
+        :aria-pressed="klass === b.klass"
+        :disabled="pending"
         @click="switchBatch(b.klass)"
       >
         <span class="seg-dot" :style="{ background: klass === b.klass ? '#fff' : (b.status === 'confirmed' ? 'var(--mint)' : b.status === 'empty' ? 'var(--faint)' : 'var(--amber)') }" />{{ b.klass }}
@@ -694,18 +784,30 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
 
     <!-- 成绩区 -->
     <section id="grades" class="card panel stack">
-      <div class="panel-head">
-        <h2 class="panel-title">成绩录入 · {{ klass || '未选择班级' }}</h2>
-        <span class="pill" :class="BATCH_PILL[batch?.status || 'draft'].cls">{{ BATCH_PILL[batch?.status || 'draft'].label }}</span>
-        <span class="panel-hint">上次保存 {{ batch?.savedAt || '尚未保存' }}</span>
-        <span class="spacer" />
-        <span v-if="dirty" class="dirty"><Icon name="info" :size="14" />有未保存的修改</span>
-        <button class="btn btn-ghost btn-sm" type="button" :disabled="readonly || loading || pending || !!error" @click="saveDraft">
-          <Icon name="save" :size="14" />阶段性保存
-        </button>
-        <button class="btn btn-primary btn-sm" type="button" :disabled="readonly || loading || pending || !!error" @click="openConfirm">
-          <Icon name="checkCircle" :size="14" />最终确认
-        </button>
+      <div class="workspace-grade-bar">
+        <div class="workspace-grade-heading">
+          <div class="workspace-grade-title">
+            <h2 class="panel-title">成绩录入 · {{ klass || '未选择班级' }}</h2>
+            <span v-if="batch" class="pill" :class="BATCH_PILL[batch.status].cls">{{ BATCH_PILL[batch.status].label }}</span>
+          </div>
+          <p class="workspace-save-status" :class="{ 'has-edits': dirty }" role="status">
+            <Icon :name="dirty ? 'info' : 'clock'" :size="15" />{{ saveStatus }}
+          </p>
+        </div>
+        <div v-if="batch" class="workspace-grade-actions">
+          <button v-if="batch.status === 'confirmed'" class="btn btn-soft btn-sm" type="button"
+            :disabled="actionDisabled" @click="startReopen">
+            <Icon name="refresh" :size="15" />退回草稿
+          </button>
+          <template v-else>
+            <button class="btn btn-ghost btn-sm" type="button" :disabled="actionDisabled || !dirty || !!conflict" @click="saveDraft">
+              <Icon name="save" :size="15" />保存草稿
+            </button>
+            <button class="btn btn-primary btn-sm" type="button" :disabled="actionDisabled || !!conflict" @click="openConfirm">
+              <Icon name="checkCircle" :size="15" />确认并公布
+            </button>
+          </template>
+        </div>
       </div>
 
       <!-- 加载中 -->
@@ -742,6 +844,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
       </div>
 
       <template v-else>
+        <div class="workspace-table-scroll" role="region" aria-label="成绩表" tabindex="0">
         <table class="table grade-table">
           <thead><tr><th>学号</th><th>姓名</th><th class="center">分数</th><th>判定</th><th>备注</th></tr></thead>
           <tbody>
@@ -763,9 +866,11 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
                   :value="row.score === null || row.score === undefined ? '' : row.score"
                   placeholder="未录入"
                   inputmode="numeric"
-                  :readonly="readonly"
+                  :readonly="readonly || pending"
+                  :aria-invalid="kindOf(row.score) === 'invalid'"
                   :aria-label="`${row.name} 的分数`"
                   @input="onScore(row, $event)"
+                  @keydown.enter.prevent="focusNextScore"
                 >
               </td>
               <td><span :class="judge(kindOf(row.score)).cls">{{ judge(kindOf(row.score)).label }}</span></td>
@@ -773,6 +878,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
             </tr>
           </tbody>
         </table>
+        </div>
 
         <div class="grade-legend">
           <span><span class="missing-chip">未录入</span>＝留空，单独计数，不算 0 分</span>
@@ -789,6 +895,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
         <span class="spacer" />
         <span class="panel-hint">按批次汇总，口径统一</span>
       </div>
+      <div class="workspace-table-scroll" role="region" aria-label="课程统计表" tabindex="0">
       <table class="table">
         <thead><tr><th>班级批次</th><th>人数</th><th>已录入</th><th>未录入</th><th>不及格</th><th>其中 0 分</th><th>状态</th></tr></thead>
         <tbody>
@@ -803,6 +910,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
           </tr>
         </tbody>
       </table>
+      </div>
       <div class="notice">
         <Icon name="info" :size="16" />
         <span>课程级「未录入」只统计留空项；0 分是合法成绩，计入不及格而不是未录入。两个口径不会互相抵扣。</span>
@@ -824,7 +932,8 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
           <button class="btn btn-primary btn-sm" type="button" @click="openMembers('class')"><Icon name="users" :size="14" />按班加入</button>
         </div>
 
-        <table v-if="shownMembers.length" class="table">
+        <div v-if="shownMembers.length" class="workspace-table-scroll" role="region" aria-label="成员表" tabindex="0">
+        <table class="table">
           <thead><tr><th>学号</th><th>姓名</th><th>班级归属（加入时快照）</th><th class="right">操作</th></tr></thead>
           <tbody>
             <tr v-for="(row, index) in shownMembers" :key="row.no">
@@ -843,6 +952,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
             </tr>
           </tbody>
         </table>
+        </div>
 
         <div v-else class="empty-block tight">
           <span class="kpi-icon tone-sky"><Icon name="search" :size="22" /></span>
@@ -901,7 +1011,15 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
       <section class="dialog-card" role="dialog" aria-modal="true">
         <button class="dialog-close" type="button" aria-label="关闭" @click="confirmDialog.open = false"><Icon name="x" :size="16" /></button>
 
-        <template v-if="confirmDialog.mode === 'reject'">
+        <template v-if="confirmDialog.mode === 'reopen'">
+          <h2>退回草稿</h2>
+          <p class="dialog-sub">退回后，学生将暂时看不到 {{ klass }} 的该批次成绩。更正后可重新公布。</p>
+          <div class="dialog-actions">
+            <button class="btn btn-ghost" type="button" @click="confirmDialog.open = false">取消</button>
+            <button class="btn btn-primary" type="button" :disabled="pending" @click="doReopen">撤回公布</button>
+          </div>
+        </template>
+        <template v-else-if="confirmDialog.mode === 'reject'">
           <h2>无法最终确认</h2>
           <p class="dialog-sub">{{ course.code }} × {{ klass }}：以下 {{ confirmDialog.items.length }} 名学生需要先修正，批次仍保持草稿。</p>
           <div class="dialog-list">
@@ -1004,5 +1122,6 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
         </div>
       </section>
     </div>
+    </template>
   </AppShell>
 </template>
