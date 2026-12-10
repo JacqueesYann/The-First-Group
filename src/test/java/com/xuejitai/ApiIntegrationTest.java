@@ -830,7 +830,15 @@ class ApiIntegrationTest {
                 "SELECT COUNT(*) FROM t_grade g JOIN t_batch bt ON g.batch_id = bt.id WHERE bt.class_name = ? AND g.student_no = ?",
                 Integer.class, target, no);
 
-        call(json(post("/api/students/{no}/transfer", no), t, obj("toClass", target)), 200);
+        call(json(patch("/api/students/{no}/enrollment", no), t,
+                obj("status", "suspended", "major", "数据科学", "reason", "学籍核验")), 200);
+        JsonNode transfer = call(json(post("/api/students/{no}/transfer", no), t, obj("toClass", target)), 200).path("data");
+        assertEquals(gradeRows, transfer.path("retainedMemberships").asInt());
+        assertEquals(0, transfer.path("autoEnrolled").asInt());
+        JsonNode history = call(auth(get("/api/status-changes").param("student", no), t), 200).path("data");
+        assertTrue(history.size() >= 3);
+        assertEquals("transfer", history.get(0).path("type").asText());
+        assertEquals("suspended", jdbc.queryForObject("SELECT status FROM t_student WHERE student_no = ?", String.class, no));
 
         assertEquals(target, jdbc.queryForObject(
                 "SELECT c.name FROM t_student s JOIN t_class c ON s.class_id = c.id WHERE s.student_no = ?", String.class, no));

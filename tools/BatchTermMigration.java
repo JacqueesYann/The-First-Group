@@ -63,6 +63,7 @@ public final class BatchTermMigration {
         if (!hasColumn(db, "t_class", "archived_key")) {
             sql(db, "ALTER TABLE t_class ADD COLUMN archived_key BIGINT NOT NULL DEFAULT 0");
         }
+        ensureEnrollmentSchema(db);
         if (!hasTerm) sql(db, "ALTER TABLE t_batch ADD COLUMN semester_id VARCHAR(16)");
         if (!hasColumn(db, "t_change", "course_owner")) {
             sql(db, "ALTER TABLE t_change ADD COLUMN course_owner VARCHAR(32)");
@@ -101,6 +102,30 @@ public final class BatchTermMigration {
         sql(db, h2 ? "ALTER TABLE t_batch ALTER COLUMN semester_id SET NOT NULL"
                 : "ALTER TABLE t_batch MODIFY COLUMN semester_id VARCHAR(16) NOT NULL");
         System.out.println("Mapped batches: " + pending.size());
+    }
+
+    private static void ensureEnrollmentSchema(Connection db) throws SQLException {
+        addColumn(db, "t_student", "enroll_year", "VARCHAR(4)");
+        addColumn(db, "t_student", "major", "VARCHAR(50)");
+        addColumn(db, "t_student", "status", "VARCHAR(16) NOT NULL DEFAULT 'enrolled'");
+        addColumn(db, "t_student", "status_updated_at", "VARCHAR(30)");
+        sql(db, "CREATE TABLE IF NOT EXISTS t_status_change ("
+                + "id BIGINT NOT NULL PRIMARY KEY, student_no VARCHAR(20) NOT NULL, "
+                + "student_name VARCHAR(50) NOT NULL, change_type VARCHAR(16) NOT NULL, "
+                + "from_value VARCHAR(50), to_value VARCHAR(50), reason VARCHAR(240), "
+                + "operator VARCHAR(50), created_at VARCHAR(30) NOT NULL)");
+        if (!hasIndex(db, "t_status_change", "idx_status_change_student")) {
+            sql(db, "CREATE INDEX idx_status_change_student ON t_status_change (student_no, created_at)");
+        }
+        if (!hasIndex(db, "t_status_change", "idx_status_change_time")) {
+            sql(db, "CREATE INDEX idx_status_change_time ON t_status_change (created_at)");
+        }
+    }
+
+    private static void addColumn(Connection db, String table, String column, String type) throws SQLException {
+        if (!hasColumn(db, table, column)) {
+            sql(db, "ALTER TABLE " + table + " ADD COLUMN " + column + " " + type);
+        }
     }
 
     private static boolean alreadyMapped(Connection db, long id, String term, boolean hasTerm) throws SQLException {

@@ -10,6 +10,14 @@ public class Student {
     private String name;
     private Long classId;
     private String formerClass;
+    /** 入学年份，如 2023 */
+    private String enrollYear;
+    /** 专业 */
+    private String major;
+    /** enrolled / suspended / withdrawn / graduated */
+    private String status;
+    /** 最近一次学籍状态变更时间 */
+    private String statusUpdatedAt;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -21,4 +29,12 @@ public class Student {
     public void setClassId(Long classId) { this.classId = classId; }
     public String getFormerClass() { return formerClass; }
     public void setFormerClass(String formerClass) { this.formerClass = formerClass; }
+    public String getEnrollYear() { return enrollYear; }
+    public void setEnrollYear(String enrollYear) { this.enrollYear = enrollYear; }
+    public String getMajor() { return major; }
+    public void setMajor(String major) { this.major = major; }
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+    public String getStatusUpdatedAt() { return statusUpdatedAt; }
+    public void setStatusUpdatedAt(String statusUpdatedAt) { this.statusUpdatedAt = statusUpdatedAt; }
 }
