@@ -80,6 +80,7 @@ export function clearSession() {
 export const courses = () => store.data.courses
 export const classes = () => store.data.classes
 export const changes = () => store.data.changes
+export const statusChanges = () => store.data.statusChanges || []
 export const semesters = () => store.data.semesters
 
 export function findCourse(code) {
@@ -118,5 +119,24 @@ export function pushChange({ target, change, from, to, reason, tone = 'sky', kin
     reason,
     tone,
     kind,
+  })
+}
+
+/** 学籍异动记录只增不改：MOCK 模式下与后端保持同一语义 */
+export function pushStatusChange({ no, name, type, typeLabel, from, to, reason }) {
+  const now = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  if (!store.data.statusChanges) store.data.statusChanges = []
+  store.data.statusChanges.unshift({
+    id: `S${Date.now()}${store.data.statusChanges.length}`,
+    no,
+    name,
+    type,
+    typeLabel,
+    from,
+    to,
+    reason,
+    who: store.session?.displayName || '王建国',
+    time: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`,
   })
 }

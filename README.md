@@ -2,7 +2,7 @@
 
 后端 + 前端界面已经打在一起：**启动后打开 `http://localhost:8090` 就是完整系统**，六个页面用的是真实接口和真实数据库，不再是 MOCK 数据。
 
-接口：登录鉴权、教师首页概览、班级与学生、课程与批次、成绩录入/保存/确认/只读、成员增删、变更记录、学生成绩。
+接口：登录鉴权、教师首页概览、班级与学生、学籍档案与异动记录、课程与批次、成绩录入/保存/确认/只读、成员增删、变更记录、学生成绩。
 
 - 接口契约（唯一事实源）：[docs/api-contract.md](docs/api-contract.md)
 - 技术栈：Java 8 · Spring Boot 2.7.18 · MyBatis-Plus 3.5.3 · H2（MySQL 兼容模式，免安装）
@@ -85,6 +85,8 @@ java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.0.0.jar
 | PATCH | `/students/{no}` | 改姓名 |
 | POST | `/students/{no}/transfer` | 转班 |
 | GET | `/students/unassigned` | 无班级归属名单 |
+| PATCH | `/students/{no}/enrollment` | 编辑学籍档案（入学年份/专业/状态），原因必填、逐项留痕 |
+| GET | `/status-changes?student=&limit=` | 学籍异动流水（按学号或全部） |
 | GET/POST | `/courses` | 课程列表 / 新建（代码重复 409） |
 | GET | `/courses/{code}` `/stats` | 课程详情 / 课程级统计 |
 | GET | `/courses/{code}/batches/{klass}` | 批次详情（成绩、成员、变更） |
@@ -115,6 +117,7 @@ java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.0.0.jar
 | 已确认批次加成员退回草稿 | `BatchService#addMembers` |
 | 并发冲突 | `BatchService#checkVersion`（409 + 双版本号） |
 | 审批留痕 | `service/ChangeService`（只有 insert，没有改/删接口） |
+| 学籍异动留痕 | `service/ClassService#logStatusChange` + `t_status_change`（只增不改；编辑学籍、入学、转班、删班自动写入） |
 | 删除班级不级联 | `service/ClassService#delete`（学生置空、批次保留） |
 
 ## 5. 自测
@@ -281,3 +284,4 @@ Copy-Item -Force target\xuejitai-backend-1.0.0.jar app.jar
 | 20 | 2026-12-07 16:34 | 学生转班的口径没有文档（原第 19 项） | 在 `docs/api-contract.md` 4.3 节补充「转班口径」表：转班只改学生当前归属，原班批次的成员与成绩不动，不会自动加入新班批次，历史学期不受影响，当前学期课程列表改为按新班批次推导；同时注明已知限制（新班已确认批次未加入该生时，学生端显示已公布但分数为空）和操作建议。第 6 节业务规则表新增一行。新增 1 个测试锁定该口径（成绩行不增不减、原班分数与版本不变、新班批次不自动出现该生），共 61 个测试全部通过。 |
 | 21 | 2026-12-07 16:36 | 课程统计只有计数，没有平均分和分数段（原第 20 项） | `/api/courses/{code}/stats` 与批次详情的 `batch` 对象新增 `avg`（保留一位小数）、`max`、`min` 和 `bands`（不及格 / 60-69 / 70-79 / 80-89 / 90-100，100 分归入最后一段）。只统计合法成绩，未录入和非法值不计入，全部未录入时三项为 `null`；原有字段含义不变，前端不改也能继续工作。新增 5 个测试：边界分数（0、59、60、69、100）的分段、未录入与非法值排除、平均分四舍五入、空列表安全，以及接口端到端（含学生访问 403）。共 66 个测试全部通过。 |
 | 22 | 2026-12-08 09:55 | README 接口一览与代码不同步 | 补齐第 2、16、17、18、19 项优化新增的 7 个接口；修正 `/auth/logout` 已不是"token 无状态"的旧说明。 |
+| 23 | 2026-12-10 11:30 | 缺少学籍档案与异动追溯 | `t_student` 新增 `enroll_year` / `major` / `status` / `status_updated_at`（H2 用 `ALTER ... IF NOT EXISTS` 兼容老库），新增只增表 `t_status_change`。新增 `PATCH /api/students/{no}/enrollment`（入学年份/专业/学籍状态，原因必填、逐项留痕，非法状态 400 `INVALID_STATUS`）与 `GET /api/status-changes`（按学号或全部）。新生入学、转班、删除班级自动写入异动。教师端「班级与学生」页新增学籍状态列、学籍编辑弹窗与异动流水面板，MOCK/API 双模式同步。契约升至 v1.1。 |

@@ -8,6 +8,20 @@ export const student = {
 
 const TONES = ['primary', 'lavender', 'peach', 'mint', 'sky', 'rose']
 
+export const MAJOR_OF_CLASS = {
+  '计算机2101': '计算机科学与技术',
+  '计算机2102': '计算机科学与技术',
+  '软件工程2201': '软件工程',
+  '数据科学2202': '数据科学与技术',
+}
+
+export const STATUS_OPTIONS = [
+  { value: 'enrolled', label: '在读' },
+  { value: 'suspended', label: '休学' },
+  { value: 'withdrawn', label: '退学' },
+  { value: 'graduated', label: '毕业' },
+]
+
 const NAMES = [
   '李明', '王芳', '张伟', '刘洋', '陈静', '赵磊', '孙悦', '周杰',
   '吴昊', '郑爽', '冯敏', '蒋龙', '韩雪', '曹阳', '许静', '邓超',
@@ -21,6 +35,11 @@ function makeStudents(klass, startNo, count, disabled = false) {
     name: NAMES[index % NAMES.length],
     klass,
     accountStatus: disabled && index === count - 1 ? 'disabled' : 'active',
+    enrollYear: String(startNo).slice(0, 4),
+    major: MAJOR_OF_CLASS[klass] || '计算机科学与技术',
+    status: 'enrolled',
+    statusLabel: '在读',
+    statusUpdatedAt: null,
   }))
 }
 
@@ -120,11 +139,22 @@ export function createSeed() {
     name: '郑楠',
     klass: null,
     formerKlass: '计算机2101',
+    enrollYear: '2023',
+    major: '计算机科学与技术',
+    status: 'suspended',
+    statusLabel: '休学',
+    statusUpdatedAt: '2026-09-20 10:00',
     isNew: false,
     index: 0,
   }]
 
-  return { classes, accounts, courses, changes, unassigned, semesters }
+  const statusChanges = [
+    { id: 8001, no: '20230101', name: '李明', type: 'enroll', typeLabel: '入学注册', from: null, to: '在读', reason: '新生入学注册', who: '王建国', time: '2023-09-01 09:00' },
+    { id: 8002, no: '20230110', name: '郑楠', type: 'status', typeLabel: '学籍状态', from: '在读', to: '休学', reason: '个人申请休学，登录账号同步停用', who: '王建国', time: '2026-09-20 10:00' },
+    { id: 8003, no: '20230205', name: '陈茜', type: 'status', typeLabel: '学籍状态', from: '休学', to: '在读', reason: '休学期满复学', who: '王建国', time: '2026-09-25 14:30' },
+  ]
+
+  return { classes, accounts, courses, changes, statusChanges, unassigned, semesters }
 }
 
 export function batchStats(batch) {

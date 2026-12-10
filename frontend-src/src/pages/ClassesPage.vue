@@ -3,10 +3,11 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
 import { api } from '../services/api.js'
-import { classes, findClass, notify, pushChange, store } from '../services/store.js'
+import { classes, findClass, notify, pushChange, pushStatusChange, statusChanges, store } from '../services/store.js'
 import { plainText } from '../services/text.js'
+import { STATUS_OPTIONS } from '../data/mock.js'
 import {
-  addStudent, createClass, deleteClass, push, renameClass, renameStudent, transferStudent,
+  addStudent, createClass, deleteClass, push, renameClass, renameStudent, transferStudent, updateEnrollment,
 } from '../services/remote.js'
 
 const props = defineProps({ state: { type: Object, default: null } })
@@ -16,13 +17,16 @@ const loading = ref(false)
 const error = ref('')
 const selected = ref('计算机2101')
 const query = ref('')
+const statusFilter = ref('')
 const banner = ref(null)
 
 const TONES = ['blue', 'lavender', 'mint', 'peach', 'sky', 'rose']
+const ENROLL_LABELS = { profile: '档案更正', major: '专业调整', status: '学籍状态' }
 
 const dialog = reactive({
   open: false, kind: '', error: '',
   name: '', no: '', studentName: '', target: '', student: null, replacing: false,
+  enrollYear: '', major: '', status: 'enrolled', reason: '',
 })
 
 const currentClass = computed(() => findClass(selected.value))
@@ -45,6 +49,27 @@ const accountPill = (no) => {
   return { cls: 'pill-ok', label: '已开通' }
 }
 
+const statusPill = (status) => {
+  const label = STATUS_OPTIONS.find((o) => o.value === status)?.label || '在读'
+  if (status === 'enrolled') return { cls: 'pill-ok', label }
+  if (status === 'suspended') return { cls: 'pill-draft', label }
+  if (status === 'withdrawn') return { cls: 'pill-fail', label }
+  return { cls: 'pill-muted', label }
+}
+
+const filteredStatusChanges = computed(() => {
+  const q = statusFilter.value.trim().toLowerCase()
+  const rows = statusChanges()
+  if (!q) return rows
+  return rows.filter((r) => `${r.no} ${r.name} ${r.typeLabel} ${r.reason || ''}`.toLowerCase().includes(q))
+})
+
+function nowText() {
+  const d = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 /* ---------------- 状态预设 ---------------- */
 
 watch(() => props.state, () => apply(), { immediate: true })
@@ -60,7 +85,7 @@ function apply() {
   if (v === 'addsuccess') {
     // 与真实「添加学生」走同一条路径，产物即状态：新行 + 计数更新 + 成功反馈
     const klass = '计算机2101'
-    const student = { no: '20230111', name: '林嘉', isNew: true }
+    const student = { no: '20230111', name: '林嘉', isNew: true, enrollYear: '2023', major: '计算机科学与技术', status: 'enrolled', statusLabel: '在读' }
     const target = findClass(klass)
     if (target && !target.students.some((s) => s.no === student.no)) {
       target.students.push(student)
@@ -141,6 +166,13 @@ function openEditStudent(student) {
     student,
   })
 }
+function openEnrollment(student) {
+  Object.assign(dialog, {
+    open: true, kind: 'enrollment', error: '', student,
+    enrollYear: student.enrollYear || String(student.no || '').slice(0, 4),
+    major: student.major || '', status: student.status || 'enrolled', reason: '',
+  })
+}
 function closeDialog() { dialog.open = false }
 
 async function saveAdd() {
@@ -157,7 +189,7 @@ async function saveAdd() {
   }
   const target = findClass(selected.value)
   if (!target) { dialog.error = '请先选择班级。'; return }
-  target.students.push({ no, name, isNew: true })
+  target.students.push({ no, name, isNew: true, enrollYear: no.slice(0, 4), major: '计算机科学与技术', status: 'enrolled', statusLabel: '在读' })
   store.data.accounts.push({ username: no, password: '123456', role: 'student', displayName: name, status: 'active' })
   const ok = await push(() => addStudent(selected.value, no, name))
   if (!ok) return
@@ -284,6 +316,50 @@ async function saveEditStudent() {
   closeDialog()
 }
 
+async function saveEnrollment() {
+  dialog.error = ''
+  const student = dialog.student
+  if (!student) { dialog.error = '请先选择学生。'; return }
+  const enrollYear = dialog.enrollYear.trim()
+  const major = dialog.major.trim()
+  const status = dialog.status
+  if (!/^\d{4}$/.test(enrollYear)) { dialog.error = '入学年份应为 4 位数字。'; return }
+  if (!major) { dialog.error = '专业不能为空。'; return }
+
+  const diffs = []
+  if (enrollYear !== (student.enrollYear || '')) {
+    diffs.push({ type: 'profile', from: student.enrollYear || null, to: enrollYear })
+  }
+  if (major !== (student.major || '')) {
+    diffs.push({ type: 'major', from: student.major || null, to: major })
+  }
+  if (status !== (student.status || 'enrolled')) {
+    diffs.push({ type: 'status', from: statusPill(student.status).label, to: statusPill(status).label })
+  }
+  if (!diffs.length) { dialog.error = '学籍信息没有变化，无需保存。'; return }
+  const reason = dialog.reason.trim()
+  if (!reason) { dialog.error = '学籍异动必须填写原因。'; return }
+
+  diffs.forEach((d) => pushStatusChange({
+    no: student.no, name: student.name, type: d.type,
+    typeLabel: ENROLL_LABELS[d.type], from: d.from, to: d.to, reason,
+  }))
+  student.enrollYear = enrollYear
+  student.major = major
+  student.status = status
+  student.statusLabel = statusPill(status).label
+  student.statusUpdatedAt = nowText()
+
+  const ok = await push(() => updateEnrollment(student.no, { enrollYear, major, status, reason }))
+  if (!ok) return
+  banner.value = {
+    tone: 'info',
+    text: `已更新 <b>${student.name}（${student.no}）</b>的学籍档案：${statusPill(status).label} · ${major} · ${enrollYear} 级，${diffs.length} 项异动已留痕。`,
+  }
+  notify(`已更新 ${student.name} 的学籍档案`, 'ok')
+  closeDialog()
+}
+
 function submitDialog() {
   const map = {
     add: saveAdd,
@@ -291,6 +367,7 @@ function submitDialog() {
     rename: saveRename,
     delete: saveDelete,
     editStudent: saveEditStudent,
+    enrollment: saveEnrollment,
   }
   map[dialog.kind]?.()
 }
@@ -429,7 +506,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
             </div>
 
             <table v-if="filtered.length" class="table">
-              <thead><tr><th>学号</th><th>姓名</th><th>当前班级归属</th><th>登录账号</th><th class="right">操作</th></tr></thead>
+              <thead><tr><th>学号</th><th>姓名</th><th>学籍状态</th><th>当前班级归属</th><th>登录账号</th><th class="right">操作</th></tr></thead>
               <tbody>
                 <tr v-for="(student, index) in filtered" :key="student.no" :class="{ 'row-new': student.isNew }">
                   <td class="num">{{ student.no }}</td>
@@ -439,10 +516,12 @@ const classOptions = computed(() => classes().map((c) => c.name))
                       <span v-if="student.isNew" class="pill pill-ok no-dot">新增</span>
                     </span>
                   </td>
+                  <td><span class="pill" :class="statusPill(student.status).cls">{{ statusPill(student.status).label }}</span></td>
                   <td><span class="tag">{{ selected }}</span></td>
                   <td><span class="pill" :class="accountPill(student.no).cls">{{ accountPill(student.no).label }}</span></td>
                   <td class="right">
                     <span class="row-actions">
+                      <button type="button" @click="openEnrollment(student)"><Icon name="edit" :size="14" />学籍</button>
                       <button type="button" @click="openEditStudent(student)"><Icon name="edit" :size="14" />编辑</button>
                     </span>
                   </td>
@@ -467,6 +546,38 @@ const classOptions = computed(() => classes().map((c) => c.name))
           </template>
         </section>
       </div>
+
+      <section class="card panel" style="margin-top: 20px">
+        <div class="panel-head">
+          <h2 class="panel-title bar-sky">学籍异动记录</h2>
+          <span class="spacer" />
+          <label class="input sm search-box">
+            <Icon name="search" :size="16" />
+            <input v-model="statusFilter" placeholder="按学号 / 姓名 / 事项搜索">
+          </label>
+        </div>
+        <table v-if="filteredStatusChanges.length" class="table">
+          <thead><tr><th>时间</th><th>学生</th><th>事项</th><th>变更前</th><th>变更后</th><th>原因</th><th>操作人</th></tr></thead>
+          <tbody>
+            <tr v-for="row in filteredStatusChanges" :key="row.id">
+              <td class="num">{{ row.time }}</td>
+              <td>{{ row.name }}（{{ row.no }}）</td>
+              <td><span class="tag">{{ row.typeLabel }}</span></td>
+              <td>{{ row.from || '—' }}</td>
+              <td>{{ row.to || '—' }}</td>
+              <td>{{ row.reason || '—' }}</td>
+              <td>{{ row.who || '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-else class="empty-block tight">
+          <span class="kpi-icon tone-sky"><Icon name="info" :size="20" /></span>
+          <b>{{ statusFilter ? '没有匹配的学籍异动' : '暂无学籍异动记录' }}</b>
+          <p>{{ statusFilter ? '清空搜索条件可查看完整流水。' : '学籍状态、专业、入学年份以及转班 / 班级归属变化都会自动留痕，记录只增不改。' }}</p>
+          <button v-if="statusFilter" class="btn btn-ghost btn-sm" type="button" @click="statusFilter = ''">清空搜索</button>
+        </div>
+        <div class="table-foot"><span class="panel-hint">共 {{ filteredStatusChanges.length }} 条 · 记录只增不改</span></div>
+      </section>
     </template>
 
     <!-- 弹窗 -->
@@ -557,6 +668,38 @@ const classOptions = computed(() => classes().map((c) => c.name))
             <ul>
               <li>学号不可改；录错学号需按正确学号重新添加</li>
               <li>更换班级不会自动加入新班课程批次，历史成绩保留在原批次</li>
+            </ul>
+          </div>
+          <div v-if="dialog.error" class="danger-note" role="alert">{{ dialog.error }}</div>
+        </template>
+
+        <template v-else-if="dialog.kind === 'enrollment'">
+          <h2>编辑学籍档案</h2>
+          <p class="dialog-sub">{{ dialog.student?.name }}（{{ dialog.student?.no }}）· 修改后自动生成异动记录，原因必填。</p>
+          <div class="dialog-fields">
+            <div class="field"><label for="d-enroll">入学年份</label>
+              <div class="input"><input id="d-enroll" v-model="dialog.enrollYear" placeholder="例如 2023" maxlength="4"></div>
+            </div>
+            <div class="field"><label for="d-major">专业</label>
+              <div class="input"><input id="d-major" v-model="dialog.major" placeholder="例如 计算机科学与技术"></div>
+            </div>
+            <div class="field"><label for="d-status">学籍状态</label>
+              <div class="input">
+                <select id="d-status" v-model="dialog.status" style="border:0;outline:0;background:none;flex:1">
+                  <option v-for="option in STATUS_OPTIONS" :key="option.value" :value="option.value">{{ option.label }}</option>
+                </select>
+              </div>
+            </div>
+            <div class="field"><label for="d-reason">异动原因</label>
+              <div class="input"><input id="d-reason" v-model="dialog.reason" placeholder="例如 个人申请休学，已审批通过"></div>
+            </div>
+          </div>
+          <div class="dialog-list">
+            <b>留痕说明</b>
+            <ul>
+              <li>每一项发生变化的信息都会单独写入异动记录</li>
+              <li>历史成绩与课程成员关系不受学籍状态影响</li>
+              <li>异动记录只增不改，可在下方流水按学号检索</li>
             </ul>
           </div>
           <div v-if="dialog.error" class="danger-note" role="alert">{{ dialog.error }}</div>

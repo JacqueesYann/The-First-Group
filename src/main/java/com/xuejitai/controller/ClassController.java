@@ -2,6 +2,7 @@ package com.xuejitai.controller;
 
 import com.xuejitai.common.ApiResponse;
 import com.xuejitai.common.Guards;
+import com.xuejitai.dto.EnrollmentRequest;
 import com.xuejitai.dto.NameRequest;
 import com.xuejitai.dto.StudentRequest;
 import com.xuejitai.dto.TransferRequest;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -82,5 +84,20 @@ public class ClassController {
     public ApiResponse unassigned() {
         Guards.teacher();
         return ApiResponse.ok(classService.unassigned());
+    }
+
+    /** 编辑学籍档案：入学年份 / 专业 / 学籍状态，变化即写异动记录 */
+    @PatchMapping("/students/{no}/enrollment")
+    public ApiResponse updateEnrollment(@PathVariable String no, @RequestBody EnrollmentRequest req) {
+        Guards.teacher();
+        return ApiResponse.ok("学籍信息已更新", classService.updateEnrollment(no, req));
+    }
+
+    /** 学籍异动流水：student 为空返回全部，limit 最大 200 */
+    @GetMapping("/status-changes")
+    public ApiResponse statusChanges(@RequestParam(required = false) String student,
+                                     @RequestParam(defaultValue = "50") int limit) {
+        Guards.teacher();
+        return ApiResponse.ok(classService.statusChanges(student, limit));
     }
 }

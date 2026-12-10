@@ -6,6 +6,7 @@ CREATE DATABASE IF NOT EXISTS xuejitai DEFAULT CHARACTER SET utf8mb4 COLLATE utf
 USE xuejitai;
 
 DROP TABLE IF EXISTS t_student_course;
+DROP TABLE IF EXISTS t_status_change;
 DROP TABLE IF EXISTS t_change;
 DROP TABLE IF EXISTS t_grade;
 DROP TABLE IF EXISTS t_batch;
@@ -42,6 +43,10 @@ CREATE TABLE t_student (
   name         VARCHAR(50) NOT NULL,
   class_id     BIGINT      NULL COMMENT '当前归属班级；NULL = 无班级归属',
   former_class VARCHAR(50) NULL COMMENT '原班级快照（删除班级后展示用）',
+  enroll_year  VARCHAR(4)  NULL COMMENT '入学年份',
+  major        VARCHAR(50) NULL COMMENT '专业',
+  status       VARCHAR(16) NOT NULL DEFAULT 'enrolled' COMMENT '学籍状态：enrolled/suspended/withdrawn/graduated',
+  status_updated_at VARCHAR(30) NULL COMMENT '最近一次学籍状态变更时间',
   PRIMARY KEY (id),
   UNIQUE KEY uk_student_no (student_no),
   KEY idx_student_class (class_id)
@@ -96,6 +101,22 @@ CREATE TABLE t_change (
   PRIMARY KEY (id),
   KEY idx_change_course (course_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='变更记录（只增不改）';
+
+-- 学籍异动记录：只增不改；t_change 负责全局动态，本表负责按学生完整追溯学籍轨迹
+CREATE TABLE t_status_change (
+  id           BIGINT      NOT NULL COMMENT '雪花主键',
+  student_no   VARCHAR(20) NOT NULL COMMENT '学号',
+  student_name VARCHAR(50) NOT NULL COMMENT '姓名快照',
+  change_type  VARCHAR(16) NOT NULL COMMENT '事项：enroll/profile/major/status/transfer/class',
+  from_value   VARCHAR(50) NULL COMMENT '变更前',
+  to_value     VARCHAR(50) NULL COMMENT '变更后',
+  reason       VARCHAR(240) NULL COMMENT '原因',
+  operator     VARCHAR(50) NULL COMMENT '操作人',
+  created_at   VARCHAR(30) NOT NULL COMMENT '发生时间',
+  PRIMARY KEY (id),
+  KEY idx_status_change_student (student_no, created_at),
+  KEY idx_status_change_time (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='学籍异动记录（只增不改）';
 
 CREATE TABLE t_semester (
   id         VARCHAR(16) NOT NULL COMMENT '如 2026-1',

@@ -31,7 +31,10 @@ public class TeacherService {
             List<Map<String, Object>> students = new ArrayList<Map<String, Object>>();
             for (Map<String, Object> s : (List<Map<String, Object>>) roster.get("students")) {
                 students.add(ApiResponse.map("no", s.get("no"), "name", s.get("name"),
-                        "klass", s.get("klass"), "accountStatus", s.get("accountStatus")));
+                        "klass", s.get("klass"), "accountStatus", s.get("accountStatus"),
+                        "enrollYear", s.get("enrollYear"), "major", s.get("major"),
+                        "status", s.get("status"), "statusLabel", s.get("statusLabel"),
+                        "statusUpdatedAt", s.get("statusUpdatedAt")));
             }
             classes.add(ApiResponse.map("name", name, "tone", row.get("tone"),
                     "count", row.get("studentCount"), "students", students));
@@ -40,6 +43,7 @@ public class TeacherService {
                 "classes", classes,
                 "courses", courseService.listWithGrades(),
                 "changes", changeService.recent(null, 20),
+                "statusChanges", classService.statusChanges(null, 50),
                 "unassigned", classService.unassigned());
     }
 

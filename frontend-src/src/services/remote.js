@@ -57,6 +57,11 @@ function toClasses(rows) {
       name: s.name,
       klass: s.klass,
       accountStatus: s.accountStatus,
+      enrollYear: s.enrollYear,
+      major: s.major,
+      status: s.status,
+      statusLabel: s.statusLabel,
+      statusUpdatedAt: s.statusUpdatedAt,
     })),
   }))
 }
@@ -75,6 +80,21 @@ function toCourses(rows) {
       confirmedAt: b.confirmedAt,
       grades: (b.grades || []).map((g) => ({ no: g.no, name: g.name, score: g.score })),
     })),
+  }))
+}
+
+function toStatusChanges(rows) {
+  return (rows || []).map((row) => ({
+    id: row.id,
+    no: row.no,
+    name: row.name,
+    type: row.type,
+    typeLabel: row.typeLabel,
+    from: row.from,
+    to: row.to,
+    reason: row.reason,
+    who: row.who,
+    time: row.time,
   }))
 }
 
@@ -103,11 +123,17 @@ export async function loadTeacher() {
   store.data.accounts = toAccounts(classes)
   store.data.courses = toCourses(data.courses)
   store.data.changes = toChanges(data.changes)
+  store.data.statusChanges = toStatusChanges(data.statusChanges)
   store.data.unassigned = (data.unassigned || []).map((s, index) => ({
     no: s.no,
     name: s.name,
     klass: null,
     formerKlass: s.formerClass || s.formerKlass || null,
+    enrollYear: s.enrollYear,
+    major: s.major,
+    status: s.status,
+    statusLabel: s.statusLabel,
+    statusUpdatedAt: s.statusUpdatedAt,
     isNew: false,
     index,
   }))
@@ -184,6 +210,8 @@ export const deleteClass = (name) => del(`/api/classes/${seg(name)}`)
 export const addStudent = (klass, no, name) => post(`/api/classes/${seg(klass)}/students`, { no, name })
 export const renameStudent = (no, name) => patch(`/api/students/${seg(no)}`, { name })
 export const transferStudent = (no, toClass) => post(`/api/students/${seg(no)}/transfer`, { toClass })
+export const updateEnrollment = (no, payload) =>
+  patch(`/api/students/${seg(no)}/enrollment`, payload)
 
 export const createCourse = (code, name) => post('/api/courses', { code, name })
 export const renameCourse = (code, name) => patch(`/api/courses/${seg(code)}`, { name })

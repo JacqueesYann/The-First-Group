@@ -35,6 +35,12 @@ CREATE TABLE IF NOT EXISTS t_student (
 CREATE UNIQUE INDEX IF NOT EXISTS uk_student_no ON t_student (student_no);
 CREATE INDEX IF NOT EXISTS idx_student_class ON t_student (class_id);
 
+-- 学籍字段：老库文件用 ALTER 幂等补列，新库由上面的 CREATE 兜底
+ALTER TABLE t_student ADD COLUMN IF NOT EXISTS enroll_year VARCHAR(4);
+ALTER TABLE t_student ADD COLUMN IF NOT EXISTS major VARCHAR(50);
+ALTER TABLE t_student ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'enrolled';
+ALTER TABLE t_student ADD COLUMN IF NOT EXISTS status_updated_at VARCHAR(30);
+
 CREATE TABLE IF NOT EXISTS t_course (
   id         BIGINT      NOT NULL PRIMARY KEY,
   code       VARCHAR(16) NOT NULL,
@@ -83,6 +89,21 @@ CREATE TABLE IF NOT EXISTS t_change (
   created_at  VARCHAR(30)  NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_change_course ON t_change (course_code);
+
+-- 学籍异动记录：只增不改，与 t_change 并行；t_change 负责全局动态，本表负责按学生追溯
+CREATE TABLE IF NOT EXISTS t_status_change (
+  id           BIGINT      NOT NULL PRIMARY KEY,
+  student_no   VARCHAR(20) NOT NULL,
+  student_name VARCHAR(50) NOT NULL,
+  change_type  VARCHAR(16) NOT NULL,
+  from_value   VARCHAR(50),
+  to_value     VARCHAR(50),
+  reason       VARCHAR(240),
+  operator     VARCHAR(50),
+  created_at   VARCHAR(30) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_status_change_student ON t_status_change (student_no, created_at);
+CREATE INDEX IF NOT EXISTS idx_status_change_time ON t_status_change (created_at);
 
 CREATE TABLE IF NOT EXISTS t_semester (
   id            VARCHAR(16) NOT NULL PRIMARY KEY,

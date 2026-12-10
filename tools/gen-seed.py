@@ -44,6 +44,13 @@ CLASSES = [
     (1004, '数据科学2202', 'mint', []),
 ]
 
+MAJOR_OF_CLASS = {
+    '计算机2101': '计算机科学与技术',
+    '计算机2102': '计算机科学与技术',
+    '软件工程2201': '软件工程',
+    '数据科学2202': '数据科学与技术',
+}
+
 COURSES = [
     (2001, 'CS101', '数据结构', 'primary'),
     (2002, 'CS102', '计算机网络', 'lavender'),
@@ -72,6 +79,13 @@ CHANGES = [
      '补录（原为留空，留空不等于 0 分）', 'mint', 'score', '王建国', '2026-09-28 15:40'),
     (5004, 'CS101', '20230107 孙悦', '成绩 60 → 64', '60', '64', '阶段性保存时更正', 'sky', 'score',
      '王建国', '2026-09-27 20:11'),
+]
+
+# 学籍异动样例：入学、休学、复学。郑楠的账号停用状态与「休学」对应。
+STATUS_CHANGES = [
+    (8001, '20230101', '李明', 'enroll', None, '在读', '新生入学注册', '王建国', '2023-09-01 09:00'),
+    (8002, '20230110', '郑楠', 'status', '在读', '休学', '个人申请休学，登录账号同步停用', '王建国', '2026-09-20 10:00'),
+    (8003, '20230205', '陈茜', 'status', '休学', '在读', '休学期满复学', '王建国', '2026-09-25 14:30'),
 ]
 
 SEMESTERS = [
@@ -159,6 +173,7 @@ def build_rows():
         't_batch': [],
         't_grade': [],
         't_change': [],
+        't_status_change': [],
         't_semester': [],
         't_student_course': [],
     }
@@ -189,11 +204,14 @@ def build_rows():
     for cid, cname, _, roster_list in CLASSES:
         for no, name in roster_list:
             sid += 1
-            tables['t_student'].append(('id, student_no, name, class_id, former_class',
-                                        (sid, no, name, cid, None)))
-    # 郑楠：停用且无班级归属
-    tables['t_student'].append(('id, student_no, name, class_id, former_class',
-                                (4999, '20230110', '郑楠', None, '计算机2101')))
+            tables['t_student'].append(
+                ('id, student_no, name, class_id, former_class, enroll_year, major, status, status_updated_at',
+                 (sid, no, name, cid, None, no[:4], MAJOR_OF_CLASS.get(cname, '未划分专业'), 'enrolled', None)))
+    # 郑楠：休学、账号停用、无班级归属
+    tables['t_student'].append(
+        ('id, student_no, name, class_id, former_class, enroll_year, major, status, status_updated_at',
+         (4999, '20230110', '郑楠', None, '计算机2101', '2023', '计算机科学与技术', 'suspended',
+          '2026-09-20 10:00')))
 
     # --- 课程 ---
     for cid, code, name, tone in COURSES:
@@ -221,6 +239,12 @@ def build_rows():
     for row in CHANGES:
         tables['t_change'].append(
             ('id, course_code, target, change_text, from_value, to_value, reason, tone, kind, operator, created_at',
+             row))
+
+    # --- 学籍异动记录 ---
+    for row in STATUS_CHANGES:
+        tables['t_status_change'].append(
+            ('id, student_no, student_name, change_type, from_value, to_value, reason, operator, created_at',
              row))
 
     # --- 学期 ---

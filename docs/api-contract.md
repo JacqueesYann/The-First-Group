@@ -1,6 +1,6 @@
-# 学绩台 · 后端接口契约 v1.0
+# 学绩台 · 后端接口契约 v1.1
 
-> 状态：定稿（2026-11-16）
+> 状态：定稿 v1.1（2026-12-10）
 > 适用：`xuejitai-backend`（Spring Boot 2.7 + MyBatis-Plus + H2/MySQL）
 > 唯一事实源：本文件。前端与后端的分歧一律以本文为准；改接口先改本文并升版本，再改代码。
 
@@ -32,6 +32,7 @@
 | 200 | `OK` | 成功 |
 | 400 | `BAD_REQUEST` | 参数缺失/格式错误 |
 | 400 | `INVALID_SCORE` | 成绩不是 0–100 的整数 |
+| 400 | `INVALID_STATUS` | 学籍状态不在 `enrolled/suspended/withdrawn/graduated` 之内 |
 | 400 | `INCOMPLETE` | 最终确认时仍有未录入/非法值（`data.offenders` 逐条点名） |
 | 401 | `UNAUTHORIZED` | 无 token / token 失效 |
 | 401 | `INVALID_CREDENTIALS` | 账号或口令不匹配 |
@@ -83,11 +84,24 @@
 
 ```json
 { "id": 1, "name": "计算机2101", "tone": "primary", "studentCount": 9 }
-{ "no": "20230101", "name": "李明", "klass": "计算机2101", "accountStatus": "active" }
+{ "no": "20230101", "name": "李明", "klass": "计算机2101", "accountStatus": "active",
+  "enrollYear": "2023", "major": "计算机科学与技术", "status": "enrolled",
+  "statusLabel": "在读", "statusUpdatedAt": null }
 ```
 `accountStatus`：`active` / `disabled` / `none`（无登录账号）。
+`status`：学籍状态，`enrolled` 在读 / `suspended` 休学 / `withdrawn` 退学 / `graduated` 毕业；`statusLabel` 为中文展示。
 
-### 2.5 Change（变更记录，只增不改）
+### 2.5 StatusChange（学籍异动，只增不改）
+
+```json
+{ "id": 8002, "no": "20230110", "name": "郑楠", "type": "status",
+  "typeLabel": "学籍状态", "from": "在读", "to": "休学",
+  "reason": "个人申请休学，登录账号同步停用", "who": "王建国", "time": "2026-09-20 10:00" }
+```
+`type`：`enroll` 入学注册 / `profile` 档案更正 / `major` 专业调整 / `status` 学籍状态 / `transfer` 转班 / `class` 班级归属。
+与 `Change` 并行：`Change` 是全局动态，`StatusChange` 可按学号完整追溯学籍轨迹。
+
+### 2.6 Change（变更记录，只增不改）
 
 ```json
 {
@@ -185,6 +199,18 @@
 | PATCH | `/api/students/{no}` | `{ name }` 改姓名（不动账号与成绩） |
 | POST | `/api/students/{no}/transfer` | `{ toClass }` 只改当前归属，历史课程关系与成绩不变 |
 | GET | `/api/students/unassigned` | 无班级归属成员列表 |
+| PATCH | `/api/students/{no}/enrollment` | `{ enrollYear, major, status, reason }` 编辑学籍档案；有变化才保存，`reason` 必填；逐项写异动记录 |
+| GET | `/api/status-changes?student=&limit=` | 学籍异动流水（按时间倒序），`student` 为空返回全部，`limit` 上限 200 |
+
+#### 学籍档案口径（`PATCH /api/students/{no}/enrollment`）
+
+- 只提交需要修改的字段，未提交的字段保持原值；`reason` 必填且不为空。
+- `enrollYear` 为 4 位数字，`major` 非空，`status` 为 `enrolled/suspended/withdrawn/graduated` 之一，否则 400 `INVALID_STATUS`。
+- 无任何字段变化 → 400 `BAD_REQUEST`（`学籍信息没有变化，无需保存`）。
+- 每变化一项写一条 `StatusChange`，另写一条 `Change` 汇总；只增不改。
+- 新生入学、转班、删除班级也会自动写入对应异动记录。
+
+> 学籍状态不参与成绩与课程成员判定：休学/退学的学生成绩仍保留，公布口径不变。
 
 #### 转班口径（`POST /api/students/{no}/transfer`）
 
@@ -382,3 +408,4 @@
 | 版本 | 日期 | 变更 |
 |---|---|---|
 | v1.0 | 2026-11-16 | 首版：登录、班级、课程、批次成绩、学生成绩全量接口 |
+| v1.1 | 2026-12-10 | 学籍档案字段（入学年份/专业/状态）与学籍异动流水；新增 `PATCH /students/{no}/enrollment`、`GET /status-changes` |
