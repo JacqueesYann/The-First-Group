@@ -1,4 +1,5 @@
 <script setup>
+import BrandMark from '../components/BrandMark.vue'
 import { computed } from 'vue'
 import Icon from '../components/Icon.vue'
 import { go } from '../services/router.js'
@@ -33,7 +34,7 @@ async function logout() {
   <main class="denied-wrap">
     <section class="denied-card">
       <div class="brand" style="justify-content: center; width: auto; margin-bottom: 22px">
-        <span class="brand-mark"><Icon name="cap" :size="20" /></span>学绩台
+        <BrandMark />学绩台
       </div>
       <span class="kpi-icon tone-amber"><Icon name="shield" :size="28" /></span>
       <h1>无法访问该页面</h1>

@@ -53,14 +53,11 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 
 .brand-mark {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, #5b87ff, #3d68e0);
-  color: #fff;
-  box-shadow: 0 6px 14px rgba(79, 124, 247, 0.32);
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
 }
 
 .top-search {

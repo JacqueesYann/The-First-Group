@@ -1,6 +1,8 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import Icon from '../components/Icon.vue'
+import BrandMark from '../components/BrandMark.vue'
+import LoginArt from '../components/LoginArt.vue'
 import { api } from '../services/api.js'
 import { go } from '../services/router.js'
 import { clearSession, notify, setSession, store } from '../services/store.js'
@@ -12,13 +14,6 @@ const props = defineProps({
   query: { type: Object, default: () => ({}) },
 })
 
-const FEATURES = [
-  { icon: 'layers', tone: 'tone-primary', title: '统一存放', text: '成绩不再散落在本地文件' },
-  { icon: 'save', tone: 'tone-peach', title: '过程可中断', text: '随时阶段性保存，下次续录' },
-  { icon: 'checkCircle', tone: 'tone-mint', title: '结果可确认', text: '按课程 × 班级定稿公布' },
-  { icon: 'shield', tone: 'tone-lavender', title: '权限可追溯', text: '服务端鉴权，改动全程留痕' },
-]
-
 const creds = reactive({ username: '', password: '' })
 const errors = reactive({ username: '', password: '' })
 const phase = ref('initial')
@@ -26,6 +21,7 @@ const status = reactive({ tone: '', text: '' })
 const identity = ref(null)
 const fromPage = ref('')
 const autoEnter = ref(false)
+const showPassword = ref(false)
 
 const PAGE_LABEL = {
   workspace: '课程工作台', classes: '班级与学生', courses: '我的课程',
@@ -48,6 +44,7 @@ function preset(p) {
   setStatus('', '')
   creds.username = ''
   creds.password = ''
+  showPassword.value = false
   autoEnter.value = false
   fromPage.value = props.query.from || ''
 
@@ -179,44 +176,13 @@ function fillAs(kind) {
 <template>
   <main class="login-page">
     <div class="login-card card">
-      <!-- 左栏：品牌、预览、功能点 -->
-      <section class="login-hero">
-        <div class="brand"><span class="brand-mark"><Icon name="cap" :size="20" /></span>学绩台</div>
+      <section class="login-hero" aria-labelledby="login-product">
+        <div class="login-brand"><BrandMark /> <span>学绩台</span></div>
+        <LoginArt />
         <div class="hero-copy">
-          <h1>高校学生成绩管理系统</h1>
-          <p>统一存放 · 过程可中断 · 结果可确认 · 权限可追溯</p>
+          <h1 id="login-product">高校成绩与学籍管理</h1>
+          <p>录入成绩、管理学籍、按学期查询</p>
         </div>
-
-        <div class="hero-visual" aria-hidden="true">
-          <div class="hv-card hv-main">
-            <div class="hv-head"><span class="panel-title">成绩录入 · 计算机2101</span><span class="pill pill-draft">草稿</span></div>
-            <div class="hv-row"><span>李明</span><b>88</b></div>
-            <div class="hv-row"><span>刘洋</span><b class="fail">55</b></div>
-            <div class="hv-row"><span>陈静</span><span class="missing-chip">未录入</span></div>
-            <div class="hv-row"><span>赵磊</span><b>0</b></div>
-          </div>
-          <div class="hv-card hv-kpi">
-            <span class="kpi-icon tone-mint"><Icon name="checkCircle" :size="22" /></span>
-            <div>
-              <div class="kpi-label">已确认批次</div>
-              <div class="kpi-value">2<small>/ 8</small></div>
-            </div>
-          </div>
-          <div class="hv-card hv-note">
-            <span class="kpi-icon tone-peach"><Icon name="history" :size="20" /></span>
-            <div>
-              <b>成绩 58 → 55</b>
-              <div class="kpi-note">王建国 · 15:42 · 录入时更正</div>
-            </div>
-          </div>
-        </div>
-
-        <ul class="hero-features">
-          <li v-for="f in FEATURES" :key="f.title">
-            <span class="kpi-icon" :class="f.tone"><Icon :name="f.icon" :size="18" /></span>
-            <div><b>{{ f.title }}</b><span>{{ f.text }}</span></div>
-          </li>
-        </ul>
       </section>
 
       <!-- 右栏：登录表单 / 成功分流 -->
@@ -226,7 +192,7 @@ function fillAs(kind) {
             <div class="login-success">
               <span class="mark"><Icon name="checkCircle" :size="30" /></span>
               <h2>欢迎回来，{{ identity.displayName }}</h2>
-              <p>登录验证成功 · 原型状态「成功 · 按角色分流」<span v-if="autoEnter">，正在进入工作台…</span></p>
+              <p>登录成功<span v-if="autoEnter">，正在进入工作台…</span></p>
             </div>
             <div class="route-cards">
               <button
@@ -258,7 +224,7 @@ function fillAs(kind) {
 
           <template v-else>
             <h2>欢迎登录</h2>
-            <p class="page-sub">使用学号或工号登录，系统将按身份进入对应工作台</p>
+            <p class="login-intro">使用学校分配的学号或工号登录。</p>
 
             <form novalidate @submit.prevent="submit">
               <div class="field">
@@ -285,13 +251,16 @@ function fillAs(kind) {
                   <input
                     id="login-pass"
                     v-model="creds.password"
-                    type="password"
+                    :type="showPassword ? 'text' : 'password'"
                     autocomplete="current-password"
                     placeholder="请输入口令"
                     :disabled="busy"
                     :aria-invalid="!!errors.password"
                     @input="errors.password = ''"
                   >
+                  <button type="button" class="login-password-toggle" :aria-pressed="showPassword" @click="showPassword = !showPassword">
+                    {{ showPassword ? '隐藏' : '显示' }}
+                  </button>
                 </div>
                 <div v-if="errors.password" class="field-error" role="alert">{{ errors.password }}</div>
               </div>
@@ -312,7 +281,8 @@ function fillAs(kind) {
               <span>本系统仅限校内师生使用；教师账号由管理员创建，学生账号由教师创建，不提供自助注册。</span>
             </div>
 
-            <div class="demo-split"><span>原型演示</span></div>
+            <template v-if="store.mode === 'mock'">
+            <div class="demo-split"><span>样本账号</span></div>
             <div class="demo-entries">
               <button class="demo-entry" type="button" @click="fillAs('teacher')">
                 <span class="kpi-icon tone-primary"><Icon name="book" :size="18" /></span>
@@ -325,7 +295,7 @@ function fillAs(kind) {
                 <Icon name="chevronRight" :size="18" />
               </button>
             </div>
-            <p class="panel-hint" style="margin-top: 10px">演示入口只填充账号并触发同一认证请求，不是免校验通道。</p>
+            </template>
           </template>
         </div>
       </section>

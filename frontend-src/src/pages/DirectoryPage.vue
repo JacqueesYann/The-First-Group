@@ -1,4 +1,5 @@
 <script setup>
+import BrandMark from '../components/BrandMark.vue'
 import { computed, ref } from 'vue'
 import Icon from '../components/Icon.vue'
 import { go } from '../services/router.js'
@@ -33,7 +34,7 @@ function open(s) {
   <main class="dir-page">
     <section class="dir-hero">
       <div>
-        <div class="brand"><span class="brand-mark"><Icon name="cap" :size="20" /></span>学绩台</div>
+        <div class="brand"><BrandMark />学绩台</div>
         <h1>原型状态目录</h1>
         <p>六个页面 + P0 统一拒绝；数量由注册表自动统计，不是手写数字。教师/学生页的状态需先以对应身份登录。</p>
       </div>

@@ -1,4 +1,5 @@
 <script setup>
+import BrandMark from './BrandMark.vue'
 import { computed } from 'vue'
 import Icon from './Icon.vue'
 import NotificationPanel from './NotificationPanel.vue'
@@ -56,7 +57,7 @@ function demoSelfCheck() {
         href="#"
         @click.prevent="navigate(isStudent ? 'my-grades' : 'teacher-home')"
       >
-        <span class="brand-mark"><Icon name="cap" :size="20" /></span>学绩台
+        <BrandMark />学绩台
       </a>
 
       <label class="top-search">
