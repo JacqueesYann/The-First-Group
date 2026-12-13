@@ -1,6 +1,6 @@
 
 import { store, notify } from './store.js'
-import { del, get, patch, post, put, seg } from './http.js'
+import { del, get, patch, post, put, request, seg } from './http.js'
 
 const TONES = ['primary', 'lavender', 'peach', 'mint', 'sky']
 
@@ -258,3 +258,11 @@ export const addMembers = (code, klass, nos) =>
 
 export const removeMember = (code, klass, no) =>
   del(`/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/members/${seg(no)}`)
+
+export const downloadGradesCsv = (code, klass) =>
+  request('GET', `/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/grades.csv`,
+    undefined, { responseType: 'csv' })
+
+export const uploadGradesCsv = (code, klass, version, file) =>
+  request('POST', `/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/grades/import?version=${seg(version)}`,
+    file, { contentType: 'text/csv' })

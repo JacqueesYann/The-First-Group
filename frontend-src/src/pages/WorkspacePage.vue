@@ -8,7 +8,7 @@ import { changes, classes, findBatch, findClass, findCourse, notify, pushChange,
 import { PASS_LINE, batchStats } from '../data/mock.js'
 import { plainText } from '../services/text.js'
 import {
-  addMembers as addMembersApi, confirmBatch, createBatch as createBatchApi, push, removeMember as removeMemberApi, reopenBatch, saveGrades,
+  addMembers as addMembersApi, confirmBatch, createBatch as createBatchApi, push, removeMember as removeMemberApi, reopenBatch, saveGrades, downloadGradesCsv, uploadGradesCsv,
 } from '../services/remote.js'
 
 const props = defineProps({ state: { type: Object, default: null } })
@@ -22,6 +22,7 @@ const loading = ref(false)
 const pending = ref(false)
 const error = ref('')
 const draftScores = reactive(new Map())
+const csvImport = reactive({ open: false, file: null, version: null, error: "" })
 const dirty = computed(() => draftScores.size > 0)
 const memberQuery = ref('')
 const expanded = ref(false)
@@ -318,6 +319,64 @@ async function doReopen() {
     }
     conflict.value = null
     banner.value = { tone: 'ok', text: '已退回草稿，学生端暂时看不到该批次成绩。' }
+  } finally {
+    pending.value = false
+  }
+}
+
+
+async function exportCsv() {
+  if (pending.value || !batch.value) return
+  pending.value = true
+  try {
+    const result = await downloadGradesCsv(courseCode.value, klass.value)
+    if (!(result.data instanceof Blob)) {
+      notify(result.message || '导出成绩失败', 'error')
+      return
+    }
+    const url = URL.createObjectURL(result.data)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = [courseCode.value, batch.value.semesterId, klass.value, '成绩'].join('_')
+      .replace(/[\\/:*?"<>|]/g, '_') + '.csv'
+    document.body.append(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } finally {
+    pending.value = false
+  }
+}
+
+function chooseCsv() {
+  if (actionDisabled.value || dirty.value || readonly.value || conflict.value) return
+  Object.assign(csvImport, { open: true, file: null, version: batch.value.version, error: '' })
+}
+
+async function importCsv() {
+  if (!csvImport.file || actionDisabled.value || dirty.value || readonly.value || conflict.value) return
+  if (csvImport.file.size > 1024 * 1024) {
+    csvImport.error = '请选择不超过 1 MB 的 CSV 文件。'
+    return
+  }
+  pending.value = true
+  csvImport.error = ''
+  try {
+    const result = await uploadGradesCsv(courseCode.value, klass.value, csvImport.version, csvImport.file)
+    if (result.status !== 200) {
+      const rows = result.data?.offenders || []
+      csvImport.error = [result.message, ...rows.slice(0, 5).map(row => row.no + ' ' + (row.reason || '分数无效'))]
+        .filter(Boolean).join('；') || '导入失败，请检查文件后重试。'
+      if (result.code === 'VERSION_CONFLICT') {
+        showSaveFailure(result, csvImport.version)
+        csvImport.open = false
+      }
+      return
+    }
+    applyServerBatch(result.data.batch)
+    batch.value.grades = result.data.grades
+    csvImport.open = false
+    notify('已导入 ' + result.data.imported + ' 条，跳过空分 ' + result.data.skipped + ' 条。成绩仍为草稿。', 'ok')
   } finally {
     pending.value = false
   }
@@ -795,6 +854,9 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
           </p>
         </div>
         <div v-if="batch" class="workspace-grade-actions">
+          <button v-if="store.mode === 'api'" class="btn btn-ghost btn-sm" type="button" :disabled="pending" @click="exportCsv">导出 CSV</button>
+          <button v-if="store.mode === 'api' && batch.status !== 'confirmed'" class="btn btn-ghost btn-sm" type="button"
+            :disabled="actionDisabled || dirty || !!conflict" @click="chooseCsv">导入 CSV</button>
           <button v-if="batch.status === 'confirmed'" class="btn btn-soft btn-sm" type="button"
             :disabled="actionDisabled" @click="startReopen">
             <Icon name="refresh" :size="15" />退回草稿
@@ -1052,6 +1114,24 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
             <button class="btn btn-primary" type="button" :disabled="pending" @click="doConfirm">{{ pending ? '处理中…' : '确认并公布' }}</button>
           </div>
         </template>
+      </section>
+    </div>
+
+    <div v-if="csvImport.open" class="dialog-backdrop">
+      <section class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="csv-title">
+        <h2 id="csv-title">导入成绩 CSV</h2>
+        <p class="dialog-sub">{{ courseCode }} · {{ klass }} · {{ batch?.semesterId }} · v{{ csvImport.version }}</p>
+        <p class="dialog-sub">可先导出当前批次，保留学号、姓名和成绩列。空分会跳过，导入后仍需手动公布。</p>
+        <form @submit.prevent="importCsv" @keydown.esc.stop="!pending && (csvImport.open = false)">
+          <label for="grade-csv">选择 CSV 文件</label>
+          <input id="grade-csv" type="file" accept=".csv,text/csv" :disabled="pending"
+            @change="csvImport.file = $event.target.files[0] || null; csvImport.error = ''">
+          <p v-if="csvImport.error" role="alert">{{ csvImport.error }}</p>
+          <div class="dialog-actions">
+            <button class="btn btn-ghost" type="button" :disabled="pending" @click="csvImport.open = false">取消</button>
+            <button class="btn btn-primary" type="submit" :disabled="!csvImport.file || pending">{{ pending ? '导入中…' : '导入为草稿' }}</button>
+          </div>
+        </form>
       </section>
     </div>
 

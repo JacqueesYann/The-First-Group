@@ -39,18 +39,18 @@ const BAD_RESPONSE = (status) => ({
   data: null,
 })
 
-export async function request(method, path, body) {
-  const headers = { Accept: 'application/json' }
+export async function request(method, path, body, { contentType = "application/json", responseType = "json" } = {}) {
+  const headers = { Accept: responseType === 'csv' ? 'text/csv, application/json' : 'application/json' }
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (body !== undefined) headers['Content-Type'] = contentType
 
   let response
   try {
     response = await fetch(path, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: contentType === "application/json" && body !== undefined ? JSON.stringify(body) : body,
       cache: 'no-store',
     })
   } catch (error) {
@@ -59,6 +59,14 @@ export async function request(method, path, body) {
       code: 'NETWORK_ERROR',
       message: `无法连接后端服务，请确认后端已启动（${location.host}）。`,
       data: null,
+    }
+  }
+
+  if (response.ok && responseType === "csv" && response.headers.get("Content-Type")?.includes("text/csv")) {
+    try {
+      return { status: response.status, code: "OK", data: await response.blob() }
+    } catch {
+      return BAD_RESPONSE(response.status)
     }
   }
 

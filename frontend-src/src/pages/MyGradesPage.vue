@@ -195,7 +195,7 @@ async function logout() {
       <div class="head-actions">
         <label class="input sem-select" title="选择学期">
           <Icon name="calendar" :size="15" />
-          <select v-model="semesterId">
+          <select v-model="semesterId" aria-label="成绩学期">
             <option v-for="s in semesters()" :key="s.id" :value="s.id">{{ s.label }}{{ s.current ? '（当前）' : '' }}</option>
           </select>
           <Icon name="chevronDown" :size="14" />
@@ -317,7 +317,8 @@ async function logout() {
           </label>
         </div>
 
-        <table v-if="filtered.length" class="table grades-table">
+        <div v-if="filtered.length" class="workspace-table-scroll" role="region" aria-label="课程成绩表" tabindex="0">
+        <table class="table grades-table">
           <thead>
             <tr>
               <th>课程名称</th>
@@ -346,6 +347,7 @@ async function logout() {
             </tr>
           </tbody>
         </table>
+        </div>
 
         <div v-else class="grade-none empty-block">
           <span class="kpi-icon tone-sky"><Icon name="search" :size="22" /></span>

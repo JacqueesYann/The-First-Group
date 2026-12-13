@@ -630,3 +630,22 @@
   .workspace-shell .dialog-card { max-width: calc(100vw - 24px); }
   .workspace-shell .grade-table { min-width: 520px; }
 }
+
+@media (max-width: 1050px) {
+  body:has(.student-shell) { min-width: 0; }
+  body:has(.student-shell) .datasource-badge { display: none; }
+  .student-shell .top-search { display: none; }
+  .student-shell .topbar { padding-inline: 16px; justify-content: space-between; gap: 12px; }
+  .student-shell .brand { width: auto; }
+  .student-shell .main { padding-inline: 14px; }
+  .student-shell .grades-top { grid-template-columns: minmax(0, 1fr); }
+  .student-shell .grades-table { min-width: 680px; }
+}
+@media (max-width: 650px) {
+  .student-shell .top-actions { gap: 8px; }
+  .student-shell .top-user .meta, .student-shell .top-divider { display: none; }
+  .student-shell .page-head { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+  .student-shell .panel-head, .student-shell .toolbar { flex-wrap: wrap; }
+  .student-shell :is(.input, .chart-row, .page-head > div) { max-width: 100%; min-width: 0; }
+  .workspace-grade-actions { flex-wrap: wrap; }
+}

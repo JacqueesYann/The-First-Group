@@ -50,7 +50,7 @@ function demoSelfCheck() {
 </script>
 
 <template>
-  <div class="app" :class="{ 'no-side': isStudent, 'workspace-shell': nav === 'workspace' }">
+  <div class="app" :class="{ 'no-side': isStudent, 'student-shell': isStudent, 'workspace-shell': nav === 'workspace' }">
     <header class="topbar">
       <a
         class="brand"
