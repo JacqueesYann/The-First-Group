@@ -4,6 +4,7 @@
 @import './pages.css';
 @import './states.css';
 @import './login.css';
+@import './interaction.css';
 
 /* work 原型中使用但 pages.css 未显式定义的容器（保持行内流） */
 .legend-group { display: inline-flex; align-items: center; gap: 10px; }

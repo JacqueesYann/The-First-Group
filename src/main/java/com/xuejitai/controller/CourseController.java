@@ -125,6 +125,13 @@ public class CourseController {
                 .body(body);
     }
 
+    @PostMapping("/courses/{code}/batches/{klass}/grades/preview")
+    public ApiResponse previewGrades(@PathVariable String code, @PathVariable String klass,
+                                     @RequestParam Integer version, @RequestBody byte[] content) {
+        Guards.teacher();
+        return ApiResponse.ok("复核完成", gradeCsvService.preview(code, klass, version, content));
+    }
+
     @PostMapping("/courses/{code}/batches/{klass}/grades/import")
     public ApiResponse importGrades(@PathVariable String code, @PathVariable String klass,
                                     @RequestParam Integer version, @RequestBody byte[] content) {

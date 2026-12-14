@@ -412,7 +412,7 @@ public class BatchService {
         }
     }
 
-    private void checkVersion(Batch batch, Integer version) {
+    void checkVersion(Batch batch, Integer version) {
         if (version == null) {
             throw ApiException.badRequest("缺少批次版本号");
         }

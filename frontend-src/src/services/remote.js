@@ -263,6 +263,13 @@ export const downloadGradesCsv = (code, klass) =>
   request('GET', `/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/grades.csv`,
     undefined, { responseType: 'csv' })
 
+export const readBatch = (code, klass) =>
+  get(`/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}`)
+
+export const previewGradesCsv = (code, klass, version, file) =>
+  request('POST', `/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/grades/preview?version=${seg(version)}`,
+    file, { contentType: 'text/csv' })
+
 export const uploadGradesCsv = (code, klass, version, file) =>
   request('POST', `/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/grades/import?version=${seg(version)}`,
     file, { contentType: 'text/csv' })

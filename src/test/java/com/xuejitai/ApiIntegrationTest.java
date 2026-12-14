@@ -676,7 +676,8 @@ class ApiIntegrationTest {
         String a = b.path("grades").get(0).path("no").asText();
         String c = b.path("grades").get(1).path("no").asText();
         saveGrades(t, version(b), 200, gradeItem(a, 70.0));
-        JsonNode data = importCsv(t, dbVersion(), ("学号,姓名,成绩\n" + a + ",x,\n" + c + ",\"王, 某\",81\n")
+        String name = b.path("grades").get(1).path("name").asText();
+        JsonNode data = importCsv(t, dbVersion(), ("学号,姓名,成绩\n" + a + ",x,\n" + c + ",\"" + name + "\",81\n")
                 .getBytes(StandardCharsets.UTF_8), 200).path("data");
         assertEquals(1, data.path("imported").asInt());
         assertEquals(1, data.path("skipped").asInt());
@@ -919,6 +920,28 @@ class ApiIntegrationTest {
 
     private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder b, String token, Object body) throws Exception {
         return auth(b, token).contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(body));
+    }
+
+    @Test
+    void reviewChecksIdentityAndRevalidatesVersion() throws Exception {
+        String t = login("T0012");
+        JsonNode g = batch(t).path("grades").get(0);
+        String no = g.path("no").asText();
+        String prefix = no + "," + g.path("name").asText() + ",";
+        saveGrades(t, dbVersion(), 200, gradeItem(no, 59.0));
+        int v = dbVersion();
+        byte[] csv = (prefix + "60\n").getBytes(StandardCharsets.UTF_8);
+        JsonNode review = call(auth(post(BATCH + "/grades/preview", KLASS), t).param("version", String.valueOf(v))
+                .contentType("text/csv").content(csv), 200).path("data");
+        assertEquals(1, review.path("crossed").asInt());
+        assertEquals(59, review.path("changes").get(0).path("from").asInt());
+        assertEquals("ROSTER_MISMATCH", importCsv(t, v, (no + ",错名,90").getBytes(StandardCharsets.UTF_8), 400).path("code").asText());
+        assertEquals(0, importCsv(t, v, (prefix + "59").getBytes(StandardCharsets.UTF_8), 200).path("data").path("changed").asInt());
+        assertEquals(v, dbVersion());
+        assertEquals(Integer.valueOf(59), dbScore(no));
+        saveGrades(t, v, 200, gradeItem(no, 77.0));
+        importCsv(t, v, csv, 409);
+        assertEquals(Integer.valueOf(77), dbScore(no));
     }
 
     private JsonNode importCsv(String t, int version, byte[] csv, int expectedStatus) throws Exception {

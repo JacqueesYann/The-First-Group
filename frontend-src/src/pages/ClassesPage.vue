@@ -6,8 +6,9 @@ import { api } from '../services/api.js'
 import { classes, findClass, notify, pushChange, pushStatusChange, statusChanges, store } from '../services/store.js'
 import { plainText } from '../services/text.js'
 import { STATUS_OPTIONS } from '../data/mock.js'
+import { route } from '../services/router.js'
 import {
-  addStudent, createClass, deleteClass, push, renameClass, renameStudent, transferStudent, updateEnrollment,
+  addStudent, createClass, deleteClass, push, renameClass, renameStudent, transferStudent, updateEnrollment, loadTeacher,
 } from '../services/remote.js'
 
 const props = defineProps({ state: { type: Object, default: null } })
@@ -73,6 +74,12 @@ function nowText() {
 /* ---------------- 状态预设 ---------------- */
 
 watch(() => props.state, () => apply(), { immediate: true })
+watch(() => route.key, () => {
+  if (props.state) return
+  selected.value = findClass(route.query.klass)?.name || classes()[0]?.name || ''
+  query.value = route.query.no || ''
+  if (route.query.klass) nextTick(() => document.querySelector('.master-detail > :last-child')?.scrollIntoView({ block: 'start' }))
+}, { immediate: true })
 
 function apply() {
   const v = variant.value
@@ -203,7 +210,7 @@ async function saveNewClass() {
   const name = dialog.name.trim()
   if (!name) { dialog.error = '班级名称必填。'; return }
   if (classes().some((c) => c.name === name)) { dialog.error = `班级「${name}」已存在。`; return }
-  store.data.classes.push({ id: `C${Date.now()}`, name, tone: TONES[classes().length % TONES.length], students: [] })
+  if (store.mode !== 'api') store.data.classes.push({ id: `C${Date.now()}`, name, tone: TONES[classes().length % TONES.length], students: [] })
   const ok = await push(() => createClass(name))
   if (!ok) return
   selected.value = name
@@ -360,7 +367,9 @@ async function saveEnrollment() {
   closeDialog()
 }
 
-function submitDialog() {
+const submitting = ref(false)
+async function submitDialog() {
+  if (submitting.value) return
   const map = {
     add: saveAdd,
     newClass: saveNewClass,
@@ -369,11 +378,20 @@ function submitDialog() {
     editStudent: saveEditStudent,
     enrollment: saveEnrollment,
   }
-  map[dialog.kind]?.()
+  submitting.value = true
+  try {
+    await map[dialog.kind]?.()
+    if (!dialog.open && store.mode === 'api') {
+      // bootstrap 使用字符串返回长整型班级 ID，开设批次时不能用本地临时 ID。
+      const res = await loadTeacher()
+      if (res.status !== 200) notify('名单刷新失败，请重新加载页面', 'error')
+      if (dialog.kind === 'newClass' || dialog.kind === 'add') query.value = ''
+    }
+  } finally { submitting.value = false }
 }
 
 function onEsc(event) {
-  if (event.key === 'Escape' && dialog.open) closeDialog()
+  if (event.key === 'Escape' && dialog.open && !submitting.value) closeDialog()
 }
 onMounted(() => window.addEventListener('keydown', onEsc))
 onUnmounted(() => window.removeEventListener('keydown', onEsc))
@@ -458,21 +476,21 @@ const classOptions = computed(() => classes().map((c) => c.name))
           </div>
 
           <div v-else class="klass-list">
-            <button
+            <div
               v-for="klass in classes()"
               :key="klass.name"
               class="klass-item"
               :class="{ active: selected === klass.name }"
-              type="button"
-              @click="selectClass(klass.name)"
             >
+              <button type="button" class="klass-select" :aria-pressed="selected === klass.name" @click="selectClass(klass.name)">
               <span class="klass-mark" :class="`tone-${klass.tone}`">{{ klass.name.slice(0, 1) }}</span>
               <span class="klass-text"><b>{{ klass.name }}</b><span>{{ klass.students.length }} 人</span></span>
+              </button>
               <span class="klass-more" title="重命名 / 删除" @click.stop>
                 <button type="button" aria-label="重命名班级" @click.stop="openRename(klass)"><Icon name="edit" :size="15" /></button>
                 <button type="button" aria-label="删除班级" @click.stop="openDelete(klass)"><Icon name="trash" :size="15" /></button>
               </span>
-            </button>
+            </div>
           </div>
 
           <div v-if="unassigned.length" class="notice inline">
@@ -505,7 +523,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
               <button class="btn btn-primary btn-sm" type="button" @click="openAdd"><Icon name="userPlus" :size="14" />添加学生</button>
             </div>
 
-            <table v-if="filtered.length" class="table">
+            <table v-if="filtered.length" class="table roster-table">
               <thead><tr><th>学号</th><th>姓名</th><th>学籍状态</th><th>当前班级归属</th><th>登录账号</th><th class="right">操作</th></tr></thead>
               <tbody>
                 <tr v-for="(student, index) in filtered" :key="student.no" :class="{ 'row-new': student.isNew }">
@@ -556,7 +574,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
             <input v-model="statusFilter" placeholder="按学号 / 姓名 / 事项搜索">
           </label>
         </div>
-        <table v-if="filteredStatusChanges.length" class="table">
+        <table v-if="filteredStatusChanges.length" class="table history-table">
           <thead><tr><th>时间</th><th>学生</th><th>事项</th><th>变更前</th><th>变更后</th><th>原因</th><th>操作人</th></tr></thead>
           <tbody>
             <tr v-for="row in filteredStatusChanges" :key="row.id">
@@ -581,8 +599,9 @@ const classOptions = computed(() => classes().map((c) => c.name))
     </template>
 
     <!-- 弹窗 -->
-    <div v-if="dialog.open" class="dialog-backdrop" @click.self="closeDialog" @keydown.esc="closeDialog">
-      <section class="dialog-card" role="dialog" aria-modal="true">
+    <div v-if="dialog.open" class="dialog-backdrop" @click.self="!submitting && closeDialog()">
+      <section class="dialog-card" role="dialog" aria-modal="true" :inert="submitting"
+        @keydown.enter="!$event.isComposing && $event.target.tagName === 'INPUT' && submitDialog()">
         <button class="dialog-close" type="button" aria-label="关闭" @click="closeDialog"><Icon name="x" :size="16" /></button>
 
         <template v-if="dialog.kind === 'add'">
@@ -708,7 +727,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
         <div class="dialog-actions">
           <button class="btn btn-ghost" type="button" @click="closeDialog">取消</button>
           <button v-if="dialog.kind === 'delete'" class="btn btn-danger" type="button" @click="submitDialog">确认删除班级</button>
-          <button v-else class="btn btn-primary" type="button" @click="submitDialog">确认</button>
+          <button v-else class="btn btn-primary" type="button" :disabled="submitting" @click="submitDialog">{{ submitting ? '保存中…' : '确认' }}</button>
         </div>
       </section>
     </div>

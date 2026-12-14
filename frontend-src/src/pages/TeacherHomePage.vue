@@ -6,6 +6,9 @@ import { api } from '../services/api.js'
 import { go } from '../services/router.js'
 import { changes, courses, notify, store } from '../services/store.js'
 import { batchStats, totals } from '../data/mock.js'
+import { loadTeacher } from '../services/remote.js'
+const allRecords = ref(false)
+const allTodos = ref(false)
 
 const props = defineProps({ state: { type: Object, default: null } })
 
@@ -20,6 +23,7 @@ watch(variant, (v) => boot(v))
 function boot(v) {
   error.value = ''
   loading.value = false
+  if (store.mode === 'api') return
   if (v === 'loading') loading.value = true
   if (v === 'error') {
     loading.value = true
@@ -72,13 +76,10 @@ const highlight = computed(() => {
 
 const noticeText = computed(() => {
   const rows = viewCourses.value.flatMap((c) => c.batches.map((b) => ({ c, b })))
-  const pick = (code, klass) => rows.find((r) => r.c.code === code && r.b.klass === klass)
-  const one = pick('CS101', '计算机2101')
-  const two = pick('CS101', '计算机2102')
-  if (!one || !two) return '未录入与不及格分列统计：未录入从不并入不及格。'
-  const s1 = batchStats(one.b)
-  const s2 = batchStats(two.b)
-  return `未录入与不及格分列统计：计算机2101 是「未录入 ${s1.missing} + 不及格 ${s1.fail}」，计算机2102 是「未录入 ${s2.missing} + 不及格 ${s2.fail}」——未录入从不并入不及格。`
+  const gaps = rows.map(({ c, b }) => ({ c, b, n: batchStats(b).missing })).filter(r => r.n).sort((a,b) => b.n - a.n)
+  if (!gaps.length) return '当前没有缺分记录。草稿确认公布后，学生才能查分。'
+  const { c, b, n } = gaps[0]
+  return `${gaps.length} 个批次仍缺分，${c.name} · ${b.klass} 缺分最多（${n} 人）。点击班级名即可录入。`
 })
 
 /* --------- 成绩分布图：只统计已确认批次里已录入的成绩 --------- */
@@ -91,7 +92,7 @@ const BANDS = [
   { label: '90–100', test: (s) => s >= 90 },
 ]
 
-const series = computed(() => {
+const distributions = computed(() => {
   const out = []
   viewCourses.value.forEach((c) => c.batches.forEach((b) => {
     if (b.status !== 'confirmed') return
@@ -103,10 +104,16 @@ const series = computed(() => {
       values: BANDS.map((band) => Math.round((entered.filter((g) => band.test(Number(g.score))).length / entered.length) * 1000) / 10),
     })
   }))
-  return out.slice(0, 2)
+  return out
 })
+const compare = ref(['', ''])
+watch(distributions, () => { compare.value = distributions.value.slice(0, 2).map(s => s.name) }, { immediate: true })
+const series = computed(() => compare.value.map((name,i) => {
+  const data = distributions.value.find(s => s.name === name)
+  return { ...data, color: i ? '#cf6829' : '#315fca' }
+}))
 
-const CHART = { W: 760, H: 330, L: 44, R: 20, T: 24, B: 36, MAX: 40 }
+const CHART = { W: 760, H: 330, L: 44, R: 32, T: 24, B: 36 }
 
 function smoothPath(pts) {
   let d = `M${pts[0][0]},${pts[0][1]}`
@@ -123,11 +130,12 @@ function smoothPath(pts) {
 }
 
 const chart = computed(() => {
-  const { W, H, L, R, T, B, MAX } = CHART
+  const { W, H, L, R, T, B } = CHART
   if (!series.value.length) return null
+  const MAX = Math.max(40, Math.ceil(Math.max(...series.value.flatMap(s => s.values)) / 20) * 20)
   const xs = BANDS.map((_, i) => L + ((W - L - R) / (BANDS.length - 1)) * i)
   const y = (v) => T + (H - T - B) * (1 - v / MAX)
-  const grid = [0, 10, 20, 30, 40].map((v) => ({ v, y: y(v), dash: v ? '4 4' : '' }))
+  const grid = [0, 1, 2, 3, 4].map(i => ({ v: i*MAX/4, y: y(i*MAX/4), dash: i ? '4 4' : '' }))
   const bands = xs.map((x, i) => (i % 2 ? { x: x - 38, w: 76 } : null)).filter(Boolean)
   const lines = series.value.map((s) => {
     const pts = s.values.map((v, i) => [xs[i], y(v)])
@@ -144,13 +152,16 @@ const chart = computed(() => {
     const x = xs[maxIndex]
     const yy = y(s.values[maxIndex])
     return {
-      x: Math.max(L + 6, x - 58),
-      y: yy - 58,
+      x: Math.min(W - 120, Math.max(L + 6, x - 58)),
+      y: Math.max(2, yy - 58),
       color: s.color,
       title: `${s.name.split(' × ')[0]} ${BANDS[maxIndex].label} 分`,
       sub: `占比 ${s.values[maxIndex]}%`,
     }
   })
+  if (tips.length === 2 && Math.abs(tips[0].x - tips[1].x) < 120 && Math.abs(tips[0].y - tips[1].y) < 50) {
+    tips[1].x = tips[0].x > W/2 ? tips[0].x - 125 : tips[0].x + 125
+  }
   return { xs, y, grid, bands, lines, tips, W, H, B }
 })
 
@@ -159,7 +170,7 @@ const todos = computed(() => {
   viewCourses.value.forEach((c) => c.batches.forEach((b) => {
     const s = batchStats(b)
     if (b.status === 'empty') {
-      list.push({ accent: 'accent-lavender', title: `${c.code} × ${b.klass}`, text: '该班暂无学生，先去加课程成员', action: '加成员', rank: 500, target: 'classes' })
+      list.push({ accent: 'accent-lavender', title: `${c.code} × ${b.klass}`, text: '该班暂无学生，先去加课程成员', action: '加成员', rank: 500, course: c.code, klass: b.klass, focus: 'members' })
     } else if (b.status === 'draft' && s.missing) {
       const all = s.missing === s.total
       list.push({
@@ -168,28 +179,33 @@ const todos = computed(() => {
         text: all ? `全班 ${s.total} 人均未录入` : `还有 ${s.missing} 人未录入`,
         action: '去录入',
         rank: (all ? 1000 : 0) + s.missing,
-        target: 'workspace',
+        course: c.code, klass: b.klass, focus: 'grades',
       })
+    } else if (b.status === 'draft' && s.total) {
+      list.push({ accent: 'accent-primary', title: c.code + ' × ' + b.klass, text: '录入完成，待核对公布', action: '去核对', rank: 0, course: c.code, klass: b.klass, focus: 'grades' })
     }
   }))
   return list.sort((a, b) => b.rank - a.rank)
 })
 
 function openTodo(t) {
-  go(t.target, t.target === 'workspace' ? { course: t.title.slice(0, 5) } : {})
+  go('workspace', { course: t.course, klass: t.klass, focus: t.focus })
 }
 
 async function refresh() {
   if (refreshing.value) return
   refreshing.value = true
-  await api.load('概览', 'ok')
-  refreshing.value = false
-  notify('概览已刷新：数据仍来自 MOCK 服务', 'ok')
+  try {
+    if (store.mode === 'api') {
+      const result = await loadTeacher()
+      if (result.status !== 200) return notify(result.message || '刷新失败，请重试', 'error')
+    } else await api.load('概览', 'ok')
+    notify('概览已刷新', 'ok')
+  } finally { refreshing.value = false }
 }
 
 function emptyCoursesAction() {
-  notify('无课程空态：这里应进入「新建课程」或「加入课程」流程（课程页可实际新建）。', 'info')
-  go('courses')
+  go('courses', { create: '1' })
 }
 </script>
 
@@ -251,10 +267,9 @@ function emptyCoursesAction() {
         <div class="empty-block">
           <span class="kpi-icon tone-primary"><Icon name="book" :size="24" /></span>
           <b>还没有任何课程</b>
-          <p>课程由任课关系产生。新建一门课程，或加入已有的课程批次后，这里会出现录入进度、成绩分布与待办提醒。</p>
+          <p>新建课程并加入班级后，即可查看录入进度、成绩分布与待办提醒。</p>
           <div class="fail-actions">
             <button class="btn btn-primary" type="button" @click="emptyCoursesAction"><Icon name="plus" :size="16" />新建课程</button>
-            <button class="btn btn-ghost" type="button" @click="notify('加入课程为原型演示入口：本轮无真实审批流程。', 'info')">加入课程</button>
           </div>
         </div>
       </section>
@@ -315,7 +330,7 @@ function emptyCoursesAction() {
                 class="pg-row"
                 :class="{ hl: highlight && highlight.code === course.code && highlight.klass === batch.klass }"
               >
-                <div class="pg-klass">{{ batch.klass }}</div>
+                <button type="button" class="link-btn pg-klass" @click="go('workspace', { course: course.code, klass: batch.klass, focus: batch.status === 'empty' ? 'members' : 'grades' })">{{ batch.klass }}</button>
                 <div class="pg-count num">{{ batchStats(batch).total }} 人</div>
                 <div class="pg-bar">
                   <template v-if="batchStats(batch).total">
@@ -346,7 +361,12 @@ function emptyCoursesAction() {
             <div class="panel-head">
               <h2 class="panel-title bar-peach">成绩分布 · 已确认批次</h2>
               <span class="spacer" />
-              <span v-for="s in series" :key="s.name" class="legend"><i :style="{ background: s.color }" />{{ s.name }}</span>
+              <label v-for="(s,i) in series" :key="i" class="legend"><i :style="{ background: s.color }" />
+                <select v-if="distributions.length > 2" v-model="compare[i]" :aria-label="'对比批次 ' + (i+1)">
+                  <option v-for="d in distributions" :key="d.name" :disabled="compare[1-i] === d.name">{{ d.name }}</option>
+                </select>
+                <template v-else>{{ s.name }}</template>
+              </label>
             </div>
             <svg v-if="chart" class="chart" :viewBox="`0 0 ${chart.W} ${chart.H}`" role="img" aria-label="分数段分布折线图">
               <defs>
@@ -389,8 +409,9 @@ function emptyCoursesAction() {
               <h2 class="panel-title bar-lavender">待办提醒</h2>
               <span class="spacer" />
               <span class="panel-hint">{{ todos.length }} 项</span>
+              <button v-if="todos.length > 3" class="link-btn" @click="allTodos = !allTodos">{{ allTodos ? '收起' : '展开全部' }}</button>
             </div>
-            <div v-for="t in todos.slice(0, 3)" :key="t.title" class="list-card todo-card" :class="t.accent">
+            <div v-for="t in allTodos ? todos : todos.slice(0, 3)" :key="t.title" class="list-card todo-card" :class="t.accent">
               <div><h4>{{ t.title }}</h4><div class="sub">{{ t.text }}</div></div>
               <button class="btn btn-soft btn-sm" type="button" @click="openTodo(t)">{{ t.action }}</button>
             </div>
@@ -405,10 +426,11 @@ function emptyCoursesAction() {
           <div class="panel-head">
             <h2 class="panel-title bar-peach">最近变更记录</h2>
             <span class="spacer" />
-            <button class="link-btn" type="button" @click="go('workspace', { course: 'CS101', state: 'S21-成绩变更记录-确认前改动留痕' })">全部</button>
+            <button v-if="changes().length > 4" class="link-btn" type="button" @click="allRecords = !allRecords">{{ allRecords ? '收起' : '查看全部 ' + changes().length + ' 条' }}</button>
           </div>
           <div class="record-grid">
-            <div v-for="item in changes().slice(0, 4)" :key="item.time + item.change" class="record">
+            <p v-if="!changes().length" class="panel-hint">暂无变更记录</p>
+            <div v-for="item in allRecords ? changes() : changes().slice(0, 4)" :key="item.id || item.time + item.change" class="record">
               <div class="record-body">
                 <h4>{{ item.change }}</h4>
                 <div class="sub">{{ item.target }}</div>

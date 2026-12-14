@@ -3,9 +3,10 @@ import BrandMark from './BrandMark.vue'
 import { computed } from 'vue'
 import Icon from './Icon.vue'
 import NotificationPanel from './NotificationPanel.vue'
+import QuickFind from './QuickFind.vue'
 import { selectTeacherSemester } from '../services/remote.js'
 import { go } from '../services/router.js'
-import { logoutSession, courses, notify, store } from '../services/store.js'
+import { logoutSession, courses, store } from '../services/store.js'
 
 const props = defineProps({
   role: { type: String, default: 'teacher' }, // teacher | student
@@ -41,12 +42,9 @@ function changeSemester(event) {
 async function logout() {
   if (props.beforeNavigate && !props.beforeNavigate()) return
   await logoutSession()
-  go('login')
+  go('login', {}, { replace: true })
 }
 
-function demoSelfCheck() {
-  notify('顶栏全局搜索是原型演示入口；班级名单与成绩表内的搜索可实际过滤。', 'info')
-}
 </script>
 
 <template>
@@ -60,28 +58,19 @@ function demoSelfCheck() {
         <BrandMark />学绩台
       </a>
 
-      <label v-if="store.mode === 'mock'" class="top-search">
-        <Icon name="search" :size="16" />
-        <input
-          type="search"
-          :placeholder="isStudent ? '搜索课程名称' : '搜索课程、班级或学生'"
-          aria-label="全局搜索（原型演示）"
-          @keyup.enter="demoSelfCheck"
-          @search="demoSelfCheck"
-        >
-      </label>
+      <QuickFind v-if="!isStudent" @choose="navigate" />
 
       <div class="top-actions">
         <select v-if="!isStudent && store.mode === 'api'" aria-label="教学学期"
           :value="store.teacherSemester" @change="changeSemester" class="semester-select">
           <option v-for="term in store.teacherSemesters" :key="term.id" :value="term.id">{{ term.label }}</option>
         </select>
-        <NotificationPanel />
+        <NotificationPanel :before-navigate="beforeNavigate" />
         <span class="top-divider"></span>
         <div class="top-user">
           <div class="meta">
             <div class="name">{{ isStudent ? studentName : teacherName }}</div>
-            <div class="role">{{ isStudent ? `学生 · ${studentNo}` : '教师 · 计算机学院' }}</div>
+            <div class="role">{{ isStudent ? `学生 · ${studentNo}` : '教师 · ' + store.session?.username }}</div>
           </div>
           <span class="avatar" :class="{ blue: isStudent }">{{ (isStudent ? studentName : teacherName).slice(0, 1) }}</span>
         </div>

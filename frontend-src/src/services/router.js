@@ -9,6 +9,21 @@ import { reactive } from 'vue'
 export const PAGES = ['login', 'teacher-home', 'classes', 'courses', 'workspace', 'my-grades', 'denied', 'directory']
 
 export const route = reactive({ page: 'login', query: {}, key: 0 })
+let historyGuard
+export function guardHistory(check) {
+  historyGuard = check
+  return () => { if (historyGuard === check) historyGuard = undefined }
+}
+function historyChanged() {
+  const prior = href(route.page, route.query)
+  const next = parse()
+  if (prior === href(next.page, next.query)) return
+  if (historyGuard && !historyGuard()) {
+    history.pushState({}, '', prior)
+    return
+  }
+  sync()
+}
 
 function parse() {
   const raw = location.hash.replace(/^#\/?/, '')
@@ -35,7 +50,7 @@ export function href(page, query = {}) {
   return `#/${page}${qs ? `?${qs}` : ''}`
 }
 
-export function go(page, query = {}, { replace = false } = {}) {
+export function go(page, query = {}, { replace = false, keepScroll = false } = {}) {
   const target = href(page, query)
   const url = `${location.pathname}${location.search}${target}`
   try {
@@ -46,7 +61,7 @@ export function go(page, query = {}, { replace = false } = {}) {
     location.hash = target
   }
   sync()
-  window.scrollTo({ top: 0 })
+  if (!keepScroll) window.scrollTo({ top: 0 })
 }
 
 export function currentStateId() {
@@ -56,6 +71,6 @@ export function currentStateId() {
 export function startRouter() {
   if (!location.hash) go('login', {}, { replace: true })
   else sync()
-  window.addEventListener('popstate', sync)
-  window.addEventListener('hashchange', sync)
+  window.addEventListener('popstate', historyChanged)
+  window.addEventListener('hashchange', historyChanged)
 }

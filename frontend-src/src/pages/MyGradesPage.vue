@@ -1,9 +1,9 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, nextTick } from 'vue'
 import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
 import { api } from '../services/api.js'
-import { go } from '../services/router.js'
+import { go, route } from '../services/router.js'
 import { logoutSession, notify, semesters, store } from '../services/store.js'
 import { PASS_LINE, student } from '../data/mock.js'
 import { plainText } from '../services/text.js'
@@ -100,7 +100,9 @@ const filtered = computed(() => {
 })
 
 function setFilter(value) {
+  query.value = ''
   filter.value = value
+  nextTick(() => document.getElementById('grade-results')?.scrollIntoView({block:'start'}))
 }
 
 function toggleSort(key) {
@@ -125,6 +127,12 @@ const profile = computed(() => store.mode === "mock" ? student : store.data.stud
 const subtitle = computed(() => `${profile.value?.klass || "无班级归属"} · 学号 ${profile.value?.no || store.session?.username || ""}`)
 
 watch(() => props.state, () => apply(), { immediate: true })
+watch(() => route.key, () => {
+  if (route.page !== 'my-grades' || !route.query.course) return
+  if (semesters().some(s => s.id === route.query.semester)) semesterId.value = route.query.semester
+  setFilter('published')
+  query.value = route.query.course
+}, { immediate: true })
 
 function apply() {
   const v = variant.value
@@ -164,7 +172,7 @@ function clearFilters() {
 }
 
 function viewRetake() {
-  filter.value = 'fail'
+  setFilter('fail')
   notify('已筛选不及格课程', 'info')
 }
 
@@ -195,7 +203,7 @@ async function logout() {
       <div class="head-actions">
         <label class="input sem-select" title="选择学期">
           <Icon name="calendar" :size="15" />
-          <select v-model="semesterId" aria-label="成绩学期">
+          <select v-model="semesterId" aria-label="成绩学期" @change="clearFilters">
             <option v-for="s in semesters()" :key="s.id" :value="s.id">{{ s.label }}{{ s.current ? '（当前）' : '' }}</option>
           </select>
           <Icon name="chevronDown" :size="14" />
@@ -300,7 +308,7 @@ async function logout() {
         </div>
       </div>
 
-      <section class="card panel">
+      <section class="card panel" id="grade-results">
         <div class="panel-head">
           <h2 class="panel-title">全部课程成绩</h2>
           <span class="tag">共 {{ list.length }} 门</span>
@@ -317,6 +325,11 @@ async function logout() {
           </label>
         </div>
 
+        <div v-if="filtered.length" class="mobile-sort">
+          <button v-for="(label,key) in {code:'课程代码',credit:'学分',score:'成绩'}" :key="key" type="button" class="link-btn" @click="toggleSort(key)">
+            {{ label }} {{ sortKey === key ? (sortDir === 'asc' ? '↑' : '↓') : '↕' }}
+          </button>
+        </div>
         <div v-if="filtered.length" class="workspace-table-scroll" role="region" aria-label="课程成绩表" tabindex="0">
         <table class="table grades-table">
           <thead>

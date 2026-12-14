@@ -85,7 +85,6 @@ async function changeInitialPassword() {
 
 const pageComponent = computed(() => MAP[view.value.page])
 const pageState = computed(() => (prototype.value && view.value.page === route.page ? state.value : null))
-const backendAddress = window.location.host
 
 function applyTitle() {
   if (route.page === 'directory') {
@@ -148,7 +147,4 @@ watch(view, (v) => {
     :page="route.page"
     :state="state"
   />
-  <span v-else-if="!prototype" class="datasource-badge" title="页面数据来自 Spring Boot 后端与 H2/MySQL 数据库">
-    <i></i>真实后端 · {{ backendAddress }}
-  </span>
 </template>

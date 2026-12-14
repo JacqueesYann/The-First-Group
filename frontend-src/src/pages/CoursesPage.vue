@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
 import { api } from '../services/api.js'
-import { go } from '../services/router.js'
+import { go, route } from '../services/router.js'
 import { courses, notify, store } from '../services/store.js'
 import { batchStats, courseStats } from '../data/mock.js'
 import { plainText } from '../services/text.js'
@@ -18,6 +18,15 @@ const error = ref('')
 const banner = ref(null)
 
 const dialog = reactive({ open: false, mode: 'new', code: '', name: '', originalCode: '', error: '' })
+const saving = ref(false)
+async function submitCourse() {
+  if (saving.value) return
+  saving.value = true
+  try {
+    if (dialog.mode === 'edit') await saveEdit()
+    else await saveNew()
+  } finally { saving.value = false }
+}
 
 const DOT = { confirmed: 'var(--mint)', draft: 'var(--amber)', empty: 'var(--faint)' }
 
@@ -138,9 +147,12 @@ async function saveNew() {
     notify(`新建被拒：课程代码 ${code} 已存在`, 'error')
     return
   }
-  courses().push({ code, name, tone: 'sky', teacher: store.session?.displayName || '王建国', batches: [] })
   const ok = await push(() => createCourse(code, name))
   if (!ok) return
+  const added = { code, name, tone: 'sky', teacher: store.session?.displayName || '王建国', batches: [] }
+  courses().push(added)
+  if (store.mode === 'api') store.teacherCourses.push(added)
+  filter.value = 'all'
   banner.value = { tone: 'ok', text: `已创建课程 <b>${code} · ${name}</b>；还没有班级批次，进入工作台后可加入班级与成员。` }
   notify(`已创建课程 ${code}`, 'ok')
   closeDialog()
@@ -153,9 +165,11 @@ async function saveEdit() {
   if (!name) { dialog.error = '课程名称不能为空。'; return }
   if (name.length > 80) { dialog.error = '课程名称不能超过 80 个字。'; return }
   const target = courses().find((c) => c.code === code)
-  if (target) target.name = name
   const ok = await push(() => renameCourse(code, name))
   if (!ok) return
+  if (target) target.name = name
+  const original = store.teacherCourses.find(c => c.code === code)
+  if (original) original.name = name
   banner.value = { tone: 'ok', text: `已更新课程 <b>${code}</b> 的名称为「${name}」；课程代码作为引用键保持不变。` }
   notify(`课程 ${code} 已更新`, 'ok')
   closeDialog()
@@ -166,9 +180,12 @@ function openWorkspace(course, focus) {
 }
 
 function onEsc(event) {
-  if (event.key === 'Escape' && dialog.open) closeDialog()
+  if (event.key === 'Escape' && dialog.open && !saving.value) closeDialog()
 }
-onMounted(() => window.addEventListener('keydown', onEsc))
+onMounted(() => {
+  window.addEventListener('keydown', onEsc)
+  if (route.query.create) openNew()
+})
 onUnmounted(() => window.removeEventListener('keydown', onEsc))
 </script>
 
@@ -297,8 +314,9 @@ onUnmounted(() => window.removeEventListener('keydown', onEsc))
     </template>
 
     <!-- 新建 / 修改课程弹窗 -->
-    <div v-if="dialog.open" class="dialog-backdrop" @click.self="closeDialog">
-      <section class="dialog-card" role="dialog" aria-modal="true">
+    <div v-if="dialog.open" class="dialog-backdrop" @click.self="!saving && closeDialog()">
+      <section class="dialog-card" role="dialog" aria-modal="true" :inert="saving"
+        @keydown.enter="!$event.isComposing && $event.target.tagName === 'INPUT' && submitCourse()">
         <button class="dialog-close" type="button" aria-label="关闭" @click="closeDialog"><Icon name="x" :size="16" /></button>
         <h2>{{ dialog.mode === 'edit' ? '修改课程' : '新建课程' }}</h2>
         <p class="dialog-sub">{{ dialog.mode === 'edit' ? '课程代码是引用键，不可修改；这里只更新课程名称。' : '课程代码是唯一标识，创建后作为批次、成绩与导航的依据。' }}</p>
@@ -315,7 +333,7 @@ onUnmounted(() => window.removeEventListener('keydown', onEsc))
         <div v-if="dialog.error" class="danger-note" role="alert">{{ dialog.error }}</div>
         <div class="dialog-actions">
           <button class="btn btn-ghost" type="button" @click="closeDialog">取消</button>
-          <button class="btn btn-primary" type="button" @click="dialog.mode === 'edit' ? saveEdit() : saveNew()">{{ dialog.mode === 'edit' ? '保存修改' : '创建课程' }}</button>
+          <button class="btn btn-primary" type="button" :disabled="saving" @click="submitCourse">{{ saving ? '保存中…' : dialog.mode === 'edit' ? '保存修改' : '创建课程' }}</button>
         </div>
       </section>
     </div>

@@ -6,6 +6,7 @@ import { listNotifications, markAllRead, markRead, unreadCount } from '../servic
 import { store } from '../services/store.js'
 
 const open = ref(false)
+const props = defineProps({ beforeNavigate: Function })
 /** 触发重新计算已读状态（localStorage 变更后） */
 const tick = ref(0)
 
@@ -36,6 +37,7 @@ function onMarkAll() {
 }
 
 function openItem(item) {
+  if (props.beforeNavigate && !props.beforeNavigate()) return
   markRead(item.id)
   refresh()
   close()

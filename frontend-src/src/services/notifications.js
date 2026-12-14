@@ -44,8 +44,8 @@ function teacherItems() {
           id: `t:${c.code}:${b.klass}:empty`,
           title: `${c.code} × ${b.klass}`,
           text: '该班暂无学生，先去加课程成员',
-          page: 'classes',
-          params: {},
+          page: 'workspace',
+          params: { course: c.code, klass: b.klass, focus: 'members' },
           rank: 500,
         })
       } else if (b.status === 'draft' && s.missing) {
@@ -55,7 +55,7 @@ function teacherItems() {
           title: `${c.code} × ${b.klass}`,
           text: all ? `全班 ${s.total} 人均未录入` : `还有 ${s.missing} 人未录入`,
           page: 'workspace',
-          params: { course: c.code, klass: b.klass },
+          params: { course: c.code, klass: b.klass, focus: 'grades' },
           rank: (all ? 1000 : 0) + s.missing,
         })
       }
@@ -75,7 +75,7 @@ function studentItems() {
       title: `${g.code} · ${g.name}`,
       text: g.score === null || g.score === undefined ? '成绩已公布' : `成绩已公布：${g.score} 分`,
       page: 'my-grades',
-      params: {},
+      params: { semester: current.id, course: g.code },
       rank: typeof g.score === 'number' ? g.score : 0,
     }))
     .sort((a, b) => b.rank - a.rank)

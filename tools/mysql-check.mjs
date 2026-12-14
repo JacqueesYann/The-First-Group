@@ -1,0 +1,154 @@
+// Windows, Node 20+, MySQL 8.4. Only starts a private server in a new directory.
+import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, unlinkSync, openSync, closeSync, rmSync, existsSync } from 'node:fs'
+import { resolve, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
+import { createServer } from 'node:net'
+
+process.chdir(fileURLToPath(new URL('../', import.meta.url)))
+const bin = process.env.MYSQL_BIN || 'C:/Program Files/MySQL/MySQL Server 8.4/bin'
+const mysqld = join(bin, 'mysqld.exe')
+const mysql = join(bin, 'mysql.exe')
+const secret = () => randomBytes(32).toString('hex')
+const admin = secret(), password = secret(), signing = secret()
+mkdirSync('target', {recursive:true})
+const dir = mkdtempSync(resolve('target/mysql-check-'))
+const data = join(dir, 'db')
+const init = join(dir, 'init.sql')
+const host = '127.0.0.1'
+async function port() {
+  const listener = createServer()
+  await new Promise((ok, fail) => listener.once('error',fail).listen(0,host,ok))
+  const n = listener.address().port
+  await new Promise(ok => listener.close(ok))
+  return n
+}
+const dbPort = await port()
+let httpPort = await port()
+while (httpPort === dbPort) httpPort = await port()
+const base = 'http://' + host + ':' + httpPort + '/api'
+const flags = ['--no-defaults','--datadir=' + data]
+const options = {windowsHide:true, encoding:'utf8', timeout:60000}
+let db, app
+function run(exe, args, extra={}) {
+  const r = spawnSync(exe, args, {...options,...extra})
+  if (r.error) throw r.error
+  if (r.status !== 0) throw Error(r.stderr.replaceAll(password,'***').replaceAll(admin,'***'))
+  return r.stdout.trim()
+}
+function sql(input) {
+  return run(mysql, ['--no-defaults','--no-login-paths','--protocol=TCP','-h',host,'-P',String(dbPort),
+    '-uroot','--ssl-mode=REQUIRED','--default-character-set=utf8mb4','-BN','--connect-timeout=2'],
+    {input,env:{...process.env,MYSQL_PWD:admin}})
+}
+function start(exe,args,name,env={}) {
+  const fd = openSync(join(dir,name+'.log'),'a')
+  const child = spawn(exe,args,{windowsHide:true,env:{...process.env,...env},stdio:['ignore',fd,fd]})
+  closeSync(fd)
+  child.on('error',err => {child.failure = err})
+  return child
+}
+async function wait(child, check) {
+  let last
+  for(let i=0;i<90;i++) {
+    if(child.failure || child.exitCode !== null) throw child.failure || Error('启动失败，查看 ' + dir)
+    try { if(await check()) return } catch(e) { last=e }
+    await delay(500)
+  }
+  throw last || Error('等待服务超时')
+}
+async function boot(first) {
+  db = start(mysqld, [...flags,'--console','--bind-address='+host,'--port='+dbPort,'--mysqlx=OFF',
+    '--innodb-buffer-pool-size=64M','--skip-log-bin',...(first ? ['--init-file='+init] : [])], 'mysql')
+  await wait(db,()=>sql('SELECT 1')==='1')
+  assert.equal(resolve(sql('SELECT @@datadir').replaceAll('\\\\','\\')),resolve(data))
+  console.log('MySQL',sql('SELECT VERSION(),@@port,@@default_storage_engine'), 'verified local datadir')
+  if(first) {
+    unlinkSync(init)
+    sql(readFileSync('db/mysql/01-schema.sql','utf8'))
+    sql('USE xuejitai;\n'+readFileSync('db/mysql/02-seed.sql','utf8'))
+    sql("CREATE USER 'xjt'@'127.0.0.1' IDENTIFIED BY '"+password+"' REQUIRE SSL; GRANT SELECT,INSERT,UPDATE,DELETE ON xuejitai.* TO 'xjt'@'127.0.0.1';")
+  }
+  app = start(resolve('jre/bin/java.exe'), ['-jar','app.jar','--spring.profiles.active=mysql,prod',
+    '--server.address='+host,'--server.port='+httpPort], 'app', {
+    XJT_DB_URL:'jdbc:mysql://'+host+':'+dbPort+'/xuejitai?sslMode=REQUIRED&serverTimezone=Asia/Shanghai&characterEncoding=UTF-8',
+    XJT_DB_USERNAME:'xjt',XJT_DB_PASSWORD:password,XJT_AUTH_SECRET:signing
+  })
+  await wait(app,async()=> (await fetch(base+'/health',{signal:AbortSignal.timeout(4000)})).ok)
+  assert.ok(Number(sql("SELECT COUNT(*) FROM information_schema.processlist WHERE user='xjt' AND db='xuejitai'"))>0)
+  console.log('mysql,prod health UP, connected as xjt')
+}
+async function stop() {
+  for(const child of [app,db]) {
+    if(!child?.pid || child.exitCode!==null || child.signalCode) continue
+    if(child===db) {
+      try { sql('SHUTDOWN') } catch { child.kill() }
+    } else child.kill()
+    for(let i=0;i<100 && child.exitCode===null && !child.signalCode;i++) await delay(150)
+    assert.ok(child.exitCode!==null || child.signalCode,'服务未退出')
+  }
+}
+async function api(path,token,body,method='POST',expected=200) {
+  const csv=typeof body==='string'
+  const res=await fetch(base+path,{method:body===undefined?'GET':method,signal:AbortSignal.timeout(15000),
+    headers:{'Content-Type':csv?'text/csv':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+    body:csv?body:JSON.stringify(body)})
+  const json=await res.json()
+  if(expected) assert.equal(res.status,expected,path+' '+json.code+' '+json.message)
+  return expected===200?json.data:{status:res.status,code:json.code}
+}
+const login=async username=>(await api('/auth/login',null,{username,password:'123456'})).token
+const batch='/courses/CS101/batches/id-3001'
+const studentGrade=async token=>(await api('/student/grades?semester=2026-1',token)).grades.find(g=>g.code==='CS101').score
+const snapshot=()=>sql('SELECT b.version,g.score,b.status FROM xuejitai.t_batch b JOIN xuejitai.t_grade g ON b.id=g.batch_id WHERE b.id=3001 AND g.student_no=20230101')
+try {
+  run(mysqld,[...flags,'--initialize-insecure','--console'])
+  writeFileSync(init,"ALTER USER 'root'@'localhost' IDENTIFIED BY '"+admin+"';\n")
+  await boot(true)
+  const t=await login('T0012'), s=await login('20230101')
+  const initial=await api(batch,t)
+  assert.equal(initial.batch.version,7)
+  const csv='学号,姓名,成绩\n20230101,李明,0\n20230102,王芳,\n'
+  const report=await api(batch+'/grades/preview?version=7',t,csv)
+  assert.equal(report.crossed,1)
+  assert.equal(report.skipped,1)
+  const submit=batch+'/grades/import?version=7'
+  assert.equal((await api(submit,t,csv+'20230103,错名,98', 'POST',400)).code,'ROSTER_MISMATCH')
+  assert.equal(snapshot(),'7\t88\tdraft')
+  const auditCount=()=>Number(sql("SELECT COUNT(*) FROM xuejitai.t_change WHERE course_code='CS101' AND kind='score'"))
+  const before=auditCount()
+  assert.equal((await api(submit,t,csv)).changed,1)
+  assert.equal(snapshot(),'8\t0\tdraft')
+  assert.equal((await api(batch+'/grades/import?version=8',t,csv)).changed,0)
+  assert.equal(sql("SELECT score FROM xuejitai.t_grade WHERE batch_id=3001 AND student_no='20230102'"),'76')
+  assert.equal(auditCount(),before+1)
+  assert.equal(await studentGrade(s),null)
+  console.log('Preview, identity rejection, zero, blank, idempotency and hidden draft OK')
+  const save=(score)=>api(batch+'/grades',t,{version:8,grades:[{no:'20230101',score}]},'PUT',0)
+  const results=await Promise.all([save(65),save(69)])
+  console.log('Concurrent writes',results)
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409])
+  assert.equal(results.find(r=>r.status===409).code,'VERSION_CONFLICT')
+  const score=results[0].status===200?65:69
+  assert.equal(snapshot(),'9\t'+score+'\tdraft')
+  assert.equal(auditCount(),before+2)
+  console.log('Exactly one committed audit row for the two concurrent requests')
+  const missing=initial.grades.filter(g=>g.score===null).map(g=>({no:g.no,score:80}))
+  await api(batch+'/grades',t,{version:9,grades:missing},'PUT')
+  await api(batch+'/confirm',t,{version:10})
+  assert.equal(await studentGrade(s),score)
+  assert.equal((await api(submit,t,csv,'POST',403)).code,'CONFIRMED_LOCKED')
+  await stop()
+  await boot(false)
+  assert.equal(snapshot(),'11\t'+score+'\tconfirmed')
+  assert.equal(await studentGrade(await login('20230101')),score)
+  console.log('PASS: published score after MySQL + application restart',score,'v11')
+} finally {
+  if (existsSync(init)) unlinkSync(init)
+  await stop()
+  if(db?.exitCode===0) rmSync(data,{recursive:true,force:true})
+  console.log('Logs:',dir)
+}

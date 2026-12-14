@@ -284,12 +284,21 @@
 导出本批次成绩为 CSV（`text/csv; charset=UTF-8`，带 BOM，Excel 双击打开不乱码），以附件下载。
 表头 `学号,姓名,成绩`，成绩为空表示未录入。以 `= + - @` 开头的文本会加前缀 `'`，防止被 Excel 当作公式执行。
 
+#### `POST /api/courses/{code}/batches/{klass}/grades/preview?version=3`
+
+仅教师可用。请求与导入相同，工作台使用 `id-{批次ID}` 标识具体学期的批次。预览不修改成绩、版本或日志。响应包含以下字段。
+
+- `changes[]` 包含记录序号 record、学号 no、姓名 name、原分 from、新分 to 和跨及格线标志 crossing。新增成绩的原分为 null。
+- `added`、`crossed`、`unchanged`、`skipped` 分别统计新增、跨线、未变、空分跳过数量。覆盖数等于变化总数减新增数。
+- `absentMissing[]` 仅列出未出现于文件且库中仍无成绩的学生。`offenders[]` 汇总非法分数及名单问题。结构错误直接返回 400。存在问题或没有变化时，工作台禁用提交。
+- 复核后用相同文件和原版本提交。预览不锁定数据，提交时重新验证。
+
 #### `POST /api/courses/{code}/batches/{klass}/grades/import?version=3`
 请求体为 CSV 文件原始内容（`Content-Type: text/csv`），格式同导出；支持 UTF-8（可带 BOM）和 Excel 默认的 GBK，最大 1MB / 2000 行。
 
-- 按学号匹配，姓名列仅供核对。允许省略精确表头；每条记录必须恰有三列，带引号字段可包含换行。
+- 非空分数按学号和批次名单中的姓名双重核对，错人或非本批次成员返回 400 `ROSTER_MISMATCH`。允许省略精确表头，每条记录必须恰有三列，带引号字段可包含换行。
 - **成绩为空的行跳过、不清空已有成绩**；只想改几个人时，表里只放这几行即可。
-- 校验与 `PUT …/grades` 完全一致：非法值 → 400 `INVALID_SCORE`（附 `offenders`）；学生不在批次 → 400；
+- 接受 0–100 的十进制整数及仅带零小数位的写法。非法值返回 400 `INVALID_SCORE`（附 `offenders`）。全部同分时返回成功且不增加版本。
   版本不一致 → 409 `VERSION_CONFLICT`；已确认 → 403 `CONFIRMED_LOCKED`。
   学号重复、列数不符、引号畸形或编码无效 → 400 `INVALID_CSV`。任何一处出错整份文件都不写入。没有有效非空成绩返回 400 `EMPTY_IMPORT`，不增加版本。
 - 成功响应在保存结果基础上增加 `imported`（导入行数）、`skipped`（空成绩跳过行数），变更记录原因记为「CSV 导入」。`changed` 为分数实际变化的行数。

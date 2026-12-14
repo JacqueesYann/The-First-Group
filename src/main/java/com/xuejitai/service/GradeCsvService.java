@@ -2,6 +2,7 @@ package com.xuejitai.service;
 
 import com.xuejitai.common.ApiException;
 import com.xuejitai.common.ApiResponse;
+import com.xuejitai.common.ScoreUtil;
 import com.xuejitai.dto.GradeItem;
 import com.xuejitai.dto.SaveGradesRequest;
 import com.xuejitai.entity.Batch;
@@ -24,7 +25,7 @@ import java.util.Set;
 /**
  * 批次成绩的 CSV 导出 / 导入。
  * 格式：表头「学号,姓名,成绩」，每行一名学生；成绩留空表示未录入。
- * 导入只负责解析，校验（0–100 整数、学生须在批次内、已确认只读、版本号）全部复用 BatchService.saveGrades。
+ * 预览和写入共享名单核验，写入时由 BatchService 再做版本校验和事务保存。
  */
 @Service
 public class GradeCsvService {
@@ -62,6 +63,15 @@ public class GradeCsvService {
      */
     @Transactional
     public Map<String, Object> importCsv(String code, String klass, Integer version, byte[] content) {
+        return process(code, klass, version, content, false);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> preview(String code, String klass, Integer version, byte[] content) {
+        return process(code, klass, version, content, true);
+    }
+
+    private Map<String, Object> process(String code, String klass, Integer version, byte[] content, boolean preview) {
         if (content == null || content.length == 0) {
             throw ApiException.badRequest("INVALID_CSV", "文件为空");
         }
@@ -69,6 +79,16 @@ public class GradeCsvService {
             throw ApiException.badRequest("INVALID_CSV", "文件超过 1MB");
         }
         List<List<String>> records = parseRecords(decode(content));
+        Batch batch = batchService.requireBatch(code, klass);
+        if ("confirmed".equals(batch.getStatus())) {
+            throw ApiException.forbidden("CONFIRMED_LOCKED", "该批次已公布，请先退回草稿");
+        }
+        batchService.checkVersion(batch, version);
+        Map<String, Grade> roster = new java.util.LinkedHashMap<>();
+        for (Grade g : batchService.gradesOf(batch.getId())) roster.put(g.getStudentNo(), g);
+        List<Map<String, Object>> changes = new ArrayList<>();
+        List<Map<String, Object>> identityErrors = new ArrayList<>();
+        int added = 0, crossed = 0;
         List<GradeItem> items = new ArrayList<GradeItem>();
         List<Map<String, Object>> offenders = new ArrayList<Map<String, Object>>();
         Set<String> seen = new HashSet<String>();
@@ -96,25 +116,64 @@ public class GradeCsvService {
                 skipped++;
                 continue;
             }
-            Double score;
-            try {
-                score = Double.valueOf(raw);
-            } catch (NumberFormatException e) {
+            if (!raw.matches("[0-9]+(?:\\.0+)?") || Double.parseDouble(raw) > 100) {
                 offenders.add(ApiResponse.map("no", no, "name", cols.get(1).trim(), "value", raw,
                         "reason", "第 " + lineNo + " 行：请输入 0–100 的整数"));
                 continue;
+            }
+            Double score = Double.valueOf(raw);
+            Grade student = roster.get(no);
+            String name = cols.get(1).trim();
+            String expected = student == null ? "" : student.getStudentName();
+            if (student == null || !(name.equals(expected) ||
+                    (expected.matches("^[=+@-].*") && name.equals("'" + expected)))) {
+                identityErrors.add(ApiResponse.map("no", no, "name", name, "reason",
+                        "第 " + lineNo + " 条：" + (student == null ? "不在本批次" : "姓名应为 " + expected)));
+                continue;
+            }
+            Integer old = student.getScore();
+            int next = score.intValue();
+            if (old == null || old != next) {
+                boolean crossing = old != null && (old < ScoreUtil.PASS_LINE) != (next < ScoreUtil.PASS_LINE);
+                if (old == null) added++;
+                if (crossing) crossed++;
+                changes.add(ApiResponse.map("no", no, "name", expected, "from", old, "to", next,
+                        "crossing", crossing, "record", lineNo));
             }
             GradeItem item = new GradeItem();
             item.setNo(no);
             item.setScore(score);
             items.add(item);
         }
+        if (preview) {
+            offenders.addAll(identityErrors);
+            List<Map<String, Object>> missing = new ArrayList<>();
+            for (Grade g : roster.values()) {
+                if (g.getScore() == null && !seen.contains(g.getStudentNo())) {
+                    missing.add(ApiResponse.map("no", g.getStudentNo(), "name", g.getStudentName()));
+                }
+            }
+            return ApiResponse.map("changes", changes, "added", added, "crossed", crossed,
+                    "unchanged", items.size() - changes.size(), "skipped", skipped,
+                    "offenders", offenders, "absentMissing", missing);
+        }
         if (!offenders.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SCORE",
                     "有 " + offenders.size() + " 处非法值，请修正后再导入", ApiResponse.map("offenders", offenders));
         }
 
+        if (!identityErrors.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "ROSTER_MISMATCH",
+                    "学号和姓名与批次名单不符", ApiResponse.map("offenders", identityErrors));
+        }
         if (items.isEmpty()) throw ApiException.badRequest("EMPTY_IMPORT", "没有可导入的成绩");
+        if (changes.isEmpty()) {
+            Map<String, Object> same = batchService.detail(code, klass);
+            same.put("changed", 0);
+            same.put("imported", items.size());
+            same.put("skipped", skipped);
+            return same;
+        }
         SaveGradesRequest req = new SaveGradesRequest();
         req.setVersion(version);
         req.setGrades(items);

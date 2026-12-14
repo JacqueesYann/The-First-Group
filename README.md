@@ -1,5 +1,13 @@
 # 学绩台（完整系统：Spring Boot 2.7 + MyBatis-Plus + 六页界面）
 
+教师在「课程工作台」可先导出 CSV，再用「导入 CSV → 预览并核对」检查覆盖分数、跨及格线变化和漏报。**有成绩的行必须保留正确的学号和姓名**。保存草稿遇到版本冲突时，点击「对比并合并」，选择需要保留的分数，再保存。详见[复测步骤及结果](docs/grade-review.md)。
+
+## 真实 MySQL 隔离验证
+
+Windows 下使用 Node.js 20 以上、MySQL Server 8.4 和随包 JRE。在项目根目录运行 `node tools/mysql-check.mjs`。默认使用 `C:/Program Files/MySQL/MySQL Server 8.4/bin`，其他安装位置可设置环境变量 `MYSQL_BIN` 指向含 mysqld.exe 和 mysql.exe 的目录。
+
+脚本在 target 下创建全新的数据目录，使用随机本机端口，核实数据目录后才执行建表与示例数据脚本。应用以 `mysql,prod` 和专用读写账号通过 TLS 连接。脚本测试当前根目录的 app.jar，重启独立实例检查持久性，正常关闭后移除临时数据库，在 target/mysql-check-* 保留运行日志。不会切换双击启动时的默认数据库。
+
 ## 预发布配置
 
 使用 `mysql,prod` 启动前，由维护账号完成 SQL 初始化或旧库迁移。应用账号使用单独的连接凭据，仅授予目标库的 `SELECT`、`INSERT`、`UPDATE`、`DELETE` 权限。通过环境注入 `XJT_DB_URL`、`XJT_DB_USERNAME`、`XJT_DB_PASSWORD` 和 `XJT_AUTH_SECRET`。签名密钥应独立随机生成，至少 32 字节。跨主机连接应配置数据库 TLS。生产库的初始化资料应来自批准的学校数据，演示种子仅用于隔离验收库。生产启动不执行初始化 SQL、演示种子或批量姓名校正。

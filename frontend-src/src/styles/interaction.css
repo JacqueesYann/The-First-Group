@@ -1,0 +1,206 @@
+/* Navigation and shared controls */
+.app { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) }
+.app.no-side { grid-template-columns: minmax(0, 1fr) }
+.app :is(.card,.panel,.main-inner,.panel-head,.input,.top-actions,.course-card,.kpi,.cc-title) { min-width: 0 }
+.app :is(.panel-head,.head-actions,.page-head,.toolbar,.cc-actions,.pg-course,.fail-actions,.dialog-actions,.workspace-grade-bar) { flex-wrap: wrap }
+.app :is(.page-title,.panel-title,.pg-course b,.record-body,.cc-title,.kpi-label) { overflow-wrap: anywhere }
+.app :is(.seg,.input) { max-width: 100% }
+.app .seg { flex-wrap: wrap; height: auto }
+.topbar { box-shadow: 0 2px 6px #132c5505 }
+.sidebar { overflow-y: auto }
+.sidebar > * { flex-shrink: 0 }
+.nav-item.active,.nav-course.active { background: #eaf0ff; color: #244fae; font-weight: 650 }
+.nav-item.active { box-shadow: inset 3px 0 var(--primary) }
+.nav-item,.nav-course,.btn,.icon-btn,.seg button,.link-btn { transition: background-color .15s, color .15s, box-shadow .15s }
+.app :is(button,a,input,select):focus-visible { outline: 2px solid #305dcc; outline-offset: 2px }
+.app button:disabled { cursor: not-allowed; opacity: .55 }
+.app .btn:not(:disabled):active { transform: translateY(1px) }
+.app .btn-sm { min-height: 34px }
+.app .pg-klass { text-align: left; justify-content: flex-start; white-space: normal; overflow-wrap: anywhere }
+.app .pg-row:hover { background: #f6f9ff }
+.legend select { border: 1px solid var(--line-strong); border-radius: 7px; padding: 6px; max-width: 220px; background: white }
+.app :is(section[id],.master-detail > section) { scroll-margin-top: calc(var(--topbar-h) + 16px) }
+.quick-open,.find-field,.find-item { display: flex; align-items: center; gap: 10px }
+.quick-open { width: min(26vw,340px); border: 1px solid var(--line-strong); color: var(--muted); background: var(--surface-2); padding: 0 12px; height: 38px; border-radius: 10px; cursor: pointer; font-size: 13px }
+.quick-open:hover { background: var(--primary-50); color: var(--primary) }
+.quick-open kbd { margin-left: auto; background: white; padding: 2px 5px; border-radius: 5px; border: 1px solid var(--line-strong); font: 12px var(--font) }
+.quick-find { margin: 12vh auto auto; padding: 0; width: min(94vw,560px); border: none; border-radius: 16px; color: var(--ink); box-shadow: var(--shadow-pop) }
+.quick-find::backdrop { background: #11233f61 }
+.find-field { padding: 14px 18px; color: var(--muted); border-bottom: 1px solid var(--line) }
+.find-field input { flex: 1; min-width: 0; font-size: 16px; border: 0; padding: 6px }
+.find-results { max-height: 55dvh; overflow: auto; padding: 10px }
+.find-results p { color: var(--muted); margin: 6px 12px; font-size: 13px }
+.find-item { width: 100%; padding: 11px; border-radius: 9px; text-align: left; background: white; border: none; cursor: pointer; overflow-wrap: anywhere }
+.find-item small { flex: none; color: var(--muted) }
+.find-item .ic { margin-left: auto }
+.find-item.current,.find-item:hover { background: var(--primary-50); color: var(--primary) }
+.grade-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0 }
+.grade-tools .input { width: 200px }
+.grade-tools .seg { background: var(--surface-2); box-shadow: none }
+.grade-tools .seg button { padding: 0 12px }
+.grade-tools .shortcuts { margin-left: auto }
+.app .grade-table tr:focus-within td { background: #f2f6ff }
+.edited-score td:first-child { box-shadow: inset 3px 0 var(--primary) }
+.app .score-input { scroll-margin-top: 190px }
+.app .dialog-card { max-width: calc(100vw - 24px); max-height: 90dvh; overflow: auto }
+body:has(.dialog-backdrop,dialog[open]) { overflow: hidden }
+.app .klass-item:focus-within .klass-more { opacity: 1 }
+.mobile-sort { display: none }
+#app > .notice { display: grid; max-width: min(440px,92vw); gap: 16px; margin: 12vh auto; background: white; color: var(--ink); border-radius: 18px; box-shadow: var(--shadow); padding: 28px }
+#app > .notice input { display: block; width: 100%; padding: 10px; border: 1px solid var(--line-strong); border-radius: 8px }
+@media (max-width: 1380px) {
+  .app .master-detail { grid-template-columns: 220px minmax(0,1fr) }
+  .master-detail > section,.main-inner > section:has(> .table) { overflow-x: auto }
+  .main-inner > section > .table { min-width: 720px }
+  .master-detail .roster-table :is(th,td) { padding-inline: 7px }
+  .master-detail .roster-table :is(th,td):nth-child(4) { display: none }
+}
+@media (max-width: 1200px) {
+  :root { --sidebar-w: 196px; --page-pad-x: 20px; --card-pad-x: 18px; --gap: 16px; --cell-pad-x: 10px }
+  .app .course-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,400px),1fr)) }
+  .app .record-grid { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .app .pg-header,.app .pg-row { grid-template-columns: 120px 52px minmax(0,1fr) 56px 56px 78px; gap: 8px }
+  .app .kpi { padding: 14px; gap: 10px }
+  .app .master-detail { grid-template-columns: minmax(0,1fr) }
+  .app .klass-list { grid-template-columns: repeat(auto-fit,minmax(min(220px,100%),1fr)); max-height: 245px; overflow: auto }
+  .app .klass-more { opacity: 1 }
+  .grade-tools .shortcuts { display: none }
+}
+@media (max-width: 1020px) {
+  .app .split { grid-template-columns: minmax(0,1fr) }
+  .app .kpi-row.cols-4 { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .app .top-user .meta,.app .top-divider,.quick-open kbd { display: none }
+  .app .topbar { gap: 10px; padding-inline: 16px }
+  .app .brand { width: auto; flex: none }
+  .app .semester-select { max-width: 210px }
+  .app .workspace-grade-bar { position: static }
+  .app .score-input { scroll-margin-top: 90px }
+  .app .notif-panel { position: fixed; top: 60px; right: 12px; max-height: 75dvh; overflow: auto }
+}
+@media (max-width: 900px) {
+  .app:not(.no-side) { grid-template-columns: minmax(0,1fr); grid-template-rows: var(--topbar-h) auto 1fr }
+  .app .sidebar { display: flex; flex-direction: row; position: static; gap: 6px; height: auto; padding: 8px 12px; overflow-x: auto; border-bottom: 1px solid var(--line) }
+  .app .sidebar :is(.nav-label,.nav-course,.sidebar-foot,.count) { display: none }
+  .app .sidebar :is(.nav-item,.nav-logout) { flex: none; margin: 0; padding: 0 10px; gap: 6px; white-space: nowrap; height: 38px }
+  .app .sidebar .nav-logout { margin-left: auto }
+  .app .nav-item.active { box-shadow: none }
+}
+@media (max-width: 740px) {
+  :root { --topbar-h: 56px; --page-pad-y: 16px; --page-pad-x: 12px; --card-pad-x: 14px; --card-pad-y: 16px; --gap: 12px; --radius-lg: 13px }
+  .app .topbar { padding: 0 12px; gap: 6px }
+  .app .brand { font-size: 16px; gap: 6px }
+  .app .brand-mark { width: 28px; height: 28px }
+  .app .top-actions { gap: 6px }
+  .app .top-user,.quick-open span,.app .sidebar .ic,.app .date-tag { display: none }
+  .quick-open { width: 36px; height: 36px; justify-content: center; padding: 0; margin-left: auto }
+  .app .semester-select { width: 39vw; padding-inline: 5px; font-size: 12px }
+  .app .sidebar :is(.nav-item,.nav-logout) { font-size: 13px; padding: 0 7px }
+  .app .main { padding: 16px 12px 48px }
+  .app .page-head { align-items: flex-start; gap: 12px; margin-bottom: 16px }
+  .app .page-title { font-size: 23px }
+  .app .head-actions { gap: 8px }
+  .app .panel-head { gap: 8px }
+  .app .kpi-row.cols-3 { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  .app .kpi-row { gap: 8px }
+  .app .kpi { padding: 12px; gap: 8px; align-items: flex-start }
+  .app .kpi .kpi-icon { width: 30px; height: 30px }
+  .app .cols-3 .kpi-icon { display: none }
+  .app .kpi-value { font-size: 23px }
+  .app .kpi-value small { display: block; margin: 0; font-size: 11px }
+  .app .pg-header,.pg-course .panel-hint { display: none }
+  .app .pg-course { gap: 7px; padding: 8px 0 }
+  .app .pg-row { grid-template-columns: 1fr auto auto; padding: 12px 2px; border-top: 1px solid var(--line); border-radius: 0 }
+  .pg-status { grid-column: 3; grid-row: 1 }
+  .pg-bar { grid-column: 1 / -1; grid-row: 2 }
+  .app .pg-num { text-align: left; font-size: 12px }
+  .pg-num:nth-child(4)::before { content: '未录入 '; color: var(--muted) }
+  .pg-num:nth-child(5)::before { content: '不及格 '; color: var(--muted) }
+  .app .record-grid { grid-template-columns: minmax(0,1fr) }
+  .app .seg button { padding-inline: 9px; font-size: 13px }
+  .app .cc-actions { display: grid; grid-template-columns: repeat(3,1fr) }
+  .app .cc-go { grid-column: 1 / -1; margin: 0 }
+  .app .grade-tools { gap: 8px }
+  .grade-tools .input { width: 100% }
+  .app .workspace-grade-actions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); width: 100% }
+  .app .workspace-grade-actions .btn:only-child { grid-column: 1/-1 }
+  .app .workspace-grade-actions .btn,.app .cc-actions .btn { min-height: 40px }
+  .app .grade-legend > span { display: block }
+  .app .dialog-card { padding: 18px }
+  .toast-host .toast { min-width: 0; width: min(92vw,440px) }
+  .app .grade-table,.app.student-shell .grades-table { min-width: 0 }
+  .app :is(.grade-table,.grades-table) :is(thead,.avatar) { display: none }
+  .app :is(.grade-table,.grades-table) tbody { display: block }
+  .app :is(.grade-table,.grades-table) tr { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 4px 8px; border-bottom: 1px solid var(--line); padding: 10px 0 }
+  .app :is(.grade-table,.grades-table) td { padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere }
+  .app .grade-table td:first-child { grid-row: 2; grid-column: 1; color: var(--muted); font-size: 12px }
+  .grade-table td:nth-child(2) { grid-row: 1; grid-column: 1 }
+  .grade-table td:nth-child(3) { grid-row: 1/3; grid-column: 3 }
+  .grade-table td:nth-child(4) { grid-row: 1/3; grid-column: 2 }
+  .grade-table td:last-child { grid-column: 1/-1 }
+  .grade-table td:last-child:empty { display: none }
+  .app .edited-score td:first-child { padding-left: 6px }
+  .app .score-input { width: 72px; height: 42px; font-size: 16px }
+  .mobile-sort { display: flex; justify-content: space-between; padding: 12px 0 }
+  .app .grades-table tr { grid-template-columns: 1fr 1fr auto }
+  .grades-table td:first-child { grid-column: 1/3; font-weight: 650 }
+  .grades-table td:nth-child(8) { grid-column: 3; grid-row: 1/3 }
+  .grades-table td:nth-child(3)::before { content: '学分 ' }
+  .grades-table td:nth-child(4)::before { content: '绩点 ' }
+  .grades-table td:nth-child(6) { grid-row: 2; grid-column: 2 }
+}
+@media (max-width: 370px) {
+  .app .sidebar :is(.nav-item,.nav-logout) { padding-inline: 4px; font-size: 12px }
+  .app .kpi .kpi-icon { display: none }
+}
+.toast-host { top: auto; bottom: max(18px,env(safe-area-inset-bottom)); pointer-events: none }
+.toast .close { pointer-events: auto }
+.app .klass-list { grid-auto-columns: minmax(0,1fr) }
+.app .klass-item { padding: 4px 6px; gap: 2px; min-width: 0 }
+.klass-select { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 7px 2px; border: 0; background: none; text-align: left; cursor: pointer }
+.klass-text { min-width: 0; overflow-wrap: anywhere }
+.app .klass-more button { width: 30px; height: 34px }
+.app .row-actions button { min-height: 34px }
+.app .table-foot { gap: 10px; flex-wrap: wrap }
+.app .table-foot .notice { flex: 1 1 250px }
+.app .grade-tools .seg button:first-child:not(.active) { background: transparent; color: var(--ink-2) }
+.app .grades-table .row-pending { border: none; opacity: 1; color: var(--muted) }
+@media (min-width:1201px) and (max-width:1380px) {
+  .app .master-detail { grid-template-columns: 250px minmax(0,1fr) }
+}
+@media (max-width:900px) {
+  .app:not(.no-side) .sidebar { position: sticky; top: var(--topbar-h); z-index: 10; padding-block: 5px }
+  .app:not(.no-side) :is(section[id],.master-detail > section,.score-input) { scroll-margin-top: calc(var(--topbar-h) + 60px) }
+  .app .master-detail .roster-table,.main-inner > section > .history-table { min-width: 0 }
+  .app :is(.roster-table,.history-table,#stats table,#members table) thead { display: none }
+  .app :is(.roster-table,.history-table,#stats table,#members table) tbody { display: block }
+  .app :is(.roster-table,.history-table,#stats table,#members table) tr {
+    display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7px; padding: 14px 0; border-bottom: 1px solid var(--line)
+  }
+  .app :is(.roster-table,.history-table,#stats table,#members table) td {
+    border: none; padding: 0; white-space: normal; overflow-wrap: anywhere; min-width: 0
+  }
+  .app :is(.roster-table,.history-table,#stats table,#members table) td:nth-child(even) { text-align: right }
+  .app .roster-table td:nth-child(4),.app #members td:nth-child(3) { display: none }
+  .app .roster-table td:nth-child(6) { grid-column: 1/-1 }
+  .app .roster-table td:nth-child(5)::before { content: '账号 '; color: var(--muted) }
+  .app .main-inner .history-table tr td:nth-child(n+3) { grid-column: 1/-1; text-align: left }
+  .history-table td:nth-child(4)::before { content: '变更前　'; color: var(--muted) }
+  .history-table td:nth-child(5)::before { content: '变更后　'; color: var(--muted) }
+  .history-table td:nth-child(6)::before { content: '原因　　'; color: var(--muted) }
+  .history-table td:nth-child(7)::before { content: '操作人　'; color: var(--muted) }
+  .app #stats td:first-child { font-weight: 650 }
+  .app #stats td:last-child { grid-row: 1; grid-column: 2; text-align: right }
+  .app #stats td:nth-child(n+2):not(:last-child) { text-align: left }
+  #stats td:nth-child(2)::before { content: '学生人数　' }
+  #stats td:nth-child(3)::before { content: '已录入　' }
+  #stats td:nth-child(4)::before { content: '未录入　　' }
+  #stats td:nth-child(5)::before { content: '不及格　' }
+  #stats td:nth-child(6)::before { content: '其中零分　' }
+  .app #members td:last-child { grid-column: 1/-1 }
+}
+@media (max-width:370px) {
+  .app .semester-select { width: 35vw }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important }
+}

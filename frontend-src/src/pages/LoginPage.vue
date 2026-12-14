@@ -154,14 +154,16 @@ async function submit() {
   autoEnter.value = true
   setStatus('', '')
   notify(`欢迎回来，${result.data.displayName}`, 'ok')
-  window.setTimeout(() => enter(result.data.role === 'student' ? 'my-grades' : 'teacher-home'), 1200)
+  const home = result.data.role === 'student' ? 'my-grades' : 'teacher-home'
+  if (store.mode === 'api') enter(home)
+  else window.setTimeout(() => enter(home), 1200)
 }
 
 function enter(page) {
   if (identity.value && identity.value.role === 'student' && page === 'teacher-home') return
   if (identity.value && identity.value.role === 'teacher' && page === 'my-grades') return
-  const target = fromPage.value && page !== 'my-grades' ? fromPage.value : page
-  go(target)
+  const teacherPage = ['teacher-home', 'classes', 'courses', 'workspace'].includes(fromPage.value)
+  go(page === 'teacher-home' && teacherPage ? fromPage.value : page, {}, { replace: true })
 }
 
 function fillAs(kind) {

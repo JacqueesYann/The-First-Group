@@ -3,10 +3,12 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
 import { api } from '../services/api.js'
-import { go, route } from '../services/router.js'
+import { go, route, guardHistory } from '../services/router.js'
 import { changes, classes, findBatch, findClass, findCourse, notify, pushChange, store } from '../services/store.js'
 import { PASS_LINE, batchStats } from '../data/mock.js'
 import { plainText } from '../services/text.js'
+import { reconcile } from '../services/review.js'
+import { readBatch, previewGradesCsv, loadTeacher } from '../services/remote.js'
 import {
   addMembers as addMembersApi, confirmBatch, createBatch as createBatchApi, push, removeMember as removeMemberApi, reopenBatch, saveGrades, downloadGradesCsv, uploadGradesCsv,
 } from '../services/remote.js'
@@ -25,10 +27,20 @@ const draftScores = reactive(new Map())
 const csvImport = reactive({ open: false, file: null, version: null, error: "" })
 const dirty = computed(() => draftScores.size > 0)
 const memberQuery = ref('')
+const gradeQuery = ref('')
+const gradeFilter = ref('all')
+function resetGradeView() {
+  gradeQuery.value = ''
+  gradeFilter.value = 'all'
+}
 const expanded = ref(false)
 const banner = ref(null)
 const sessionExpired = ref(false)
 const conflict = ref(null)
+const merge = ref(null)
+const review = ref(null)
+const risksOnly = ref(false)
+const displayedChanges = computed(() => (review.value?.changes || []).filter(c => !risksOnly.value || c.crossing || c.to === 0))
 const showStats = ref(false)
 
 const confirmDialog = reactive({ open: false, mode: 'confirm', items: [] })
@@ -39,6 +51,20 @@ const batch = computed(() => findBatch(courseCode.value, klass.value))
 const rows = computed(() => (batch.value?.grades || []).map((row) =>
   draftScores.has(row.no) ? { ...row, score: draftScores.get(row.no) } : row))
 const changedRows = computed(() => rows.value.filter((row) => draftScores.has(row.no)))
+const visibleGrades = computed(() => {
+  const q = gradeQuery.value.trim().toLowerCase()
+  return rows.value.filter(r => {
+    if (!(r.no + ' ' + r.name).toLowerCase().includes(q)) return false
+    if (gradeFilter.value === 'changed') return draftScores.has(r.no)
+    // 按点击筛选时的状态保留名单，输入首位数字时不移除正在编辑的行。
+    return gradeFilter.value === 'all' || filteredNumbers.value.has(r.no)
+  })
+})
+const filteredNumbers = ref(new Set())
+function selectGrades(kind) {
+  gradeFilter.value = kind
+  filteredNumbers.value = new Set(rows.value.filter(r => kindOf(r.score) === kind).map(r => r.no))
+}
 const stats = computed(() => batchStats({ grades: rows.value }))
 const semesterLabel = computed(() => store.teacherSemesters.find((term) => term.id === store.teacherSemester)?.label)
 const actionDisabled = computed(() => !batch.value || !rows.value.length || loading.value || pending.value || !!error.value || sessionExpired.value)
@@ -93,7 +119,7 @@ const zeroCount = computed(() => rows.value.filter((r) => kindOf(r.score) === "f
 watch(() => props.state, () => apply(), { immediate: true })
 watch(() => [route.query.course, route.query.klass, store.teacherSemester], () => {
   if (props.state) return
-  if (route.query.course) courseCode.value = route.query.course
+  courseCode.value = route.query.course || store.data.courses[0]?.code || ''
   const target = findCourse(courseCode.value)
   const batches = target?.batches || []
   klass.value = batches.find((b) => b.klass === route.query.klass)?.klass
@@ -103,6 +129,10 @@ watch(() => [route.query.course, route.query.klass, store.teacherSemester], () =
 })
 
 function resetFlags() {
+  resetGradeView()
+  merge.value = null
+  csvImport.open = false
+  review.value = null
   error.value = ''
   loading.value = false
   draftScores.clear()
@@ -121,7 +151,7 @@ function apply() {
   const p = props.state?.preset || {}
   const v = p.variant || 'default'
 
-  courseCode.value = p.course || route.query.course || 'CS101'
+  courseCode.value = p.course || route.query.course || store.data.courses[0]?.code || ''
   const target = findCourse(courseCode.value)
   klass.value = p.klass || target?.batches.find((b) => b.klass === route.query.klass)?.klass
     || target?.batches[0]?.klass || ''
@@ -246,13 +276,19 @@ function apply() {
 /* ---------------- 交互 ---------------- */
 
 function switchBatch(name) {
+  if (pending.value || merge.value || csvImport.open) return
   if (name === klass.value || !mayLeaveGrades()) return
+  if (!props.state) {
+    go('workspace', { course: courseCode.value, klass: name }, { replace: true, keepScroll: true })
+    return
+  }
+  resetGradeView()
   klass.value = name
   memberQuery.value = ''
   expanded.value = false
   draftScores.clear()
   banner.value = null
-  if (batch.value?.status !== 'confirmed') conflict.value = null
+  conflict.value = null
 }
 
 function onScore(row, event) {
@@ -349,6 +385,8 @@ async function exportCsv() {
 }
 
 function chooseCsv() {
+  review.value = null
+  risksOnly.value = false
   if (actionDisabled.value || dirty.value || readonly.value || conflict.value) return
   Object.assign(csvImport, { open: true, file: null, version: batch.value.version, error: '' })
 }
@@ -362,7 +400,10 @@ async function importCsv() {
   pending.value = true
   csvImport.error = ''
   try {
-    const result = await uploadGradesCsv(courseCode.value, klass.value, csvImport.version, csvImport.file)
+    const target = batch.value
+    const send = review.value ? uploadGradesCsv : previewGradesCsv
+    const result = await send(courseCode.value, klass.value, csvImport.version, csvImport.file)
+    if (target !== batch.value || !csvImport.open) return
     if (result.status !== 200) {
       const rows = result.data?.offenders || []
       csvImport.error = [result.message, ...rows.slice(0, 5).map(row => row.no + ' ' + (row.reason || '分数无效'))]
@@ -373,10 +414,15 @@ async function importCsv() {
       }
       return
     }
+    if (send === previewGradesCsv) {
+      review.value = result.data
+      return
+    }
     applyServerBatch(result.data.batch)
     batch.value.grades = result.data.grades
+    resetGradeView()
     csvImport.open = false
-    notify('已导入 ' + result.data.imported + ' 条，跳过空分 ' + result.data.skipped + ' 条。成绩仍为草稿。', 'ok')
+    notify('已更新 ' + result.data.changed + ' 条，跳过空分 ' + result.data.skipped + ' 条。成绩仍为草稿。', 'ok')
   } finally {
     pending.value = false
   }
@@ -417,6 +463,7 @@ async function saveDraft() {
       batch.value.savedAt = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
     }
     draftScores.clear()
+    resetGradeView()
     notify(`已阶段性保存 · 批次版本 v${batch.value.version}；空项仍为未录入，学生看不到草稿`, 'ok')
   } finally {
     pending.value = false
@@ -441,6 +488,7 @@ function focusFirstBlocking() {
   const first = confirmDialog.items[0]
   confirmDialog.open = false
   if (!first) return
+  resetGradeView()
   nextTick(() => {
     const input = document.querySelector(`tr[data-no="${first.no}"] .score-input`)
     if (input) {
@@ -483,6 +531,7 @@ async function doConfirm() {
       batch.value.confirmedAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
     }
     draftScores.clear()
+    resetGradeView()
     pushChange({
       target: `${courseCode.value} × ${klass.value}`,
       change: '批次状态 草稿 → 已确认',
@@ -500,21 +549,41 @@ async function doConfirm() {
 }
 
 async function conflictReload() {
-  if (store.mode === "api") {
-    if (!window.confirm("刷新后将替换当前表格中的未保存输入。继续？")) return
-    const result = await hydrate()
-    if (result.status !== 200) {
-      notify(result.message || "刷新失败，已保留本地输入", "error")
-      return
-    }
+  if (pending.value) return
+  if (store.mode !== 'api') { conflict.value = null; return }
+  const target = batch.value
+  pending.value = true
+  try {
+    const result = await readBatch(courseCode.value, klass.value)
+    if (target !== batch.value) return
+    if (result.status !== 200) return notify(result.message || '刷新失败，已保留输入', 'error')
+    const { batch: view, grades } = result.data
+    merge.value = { target, view, grades, ...reconcile(target.grades, draftScores, grades, view.status === 'confirmed') }
+    if (!merge.value.decisions.length) applyMerge()
+  } finally {
+    pending.value = false
   }
-  conflict.value = null
-  banner.value = { tone: 'info', text: '已拉取服务器最新版本：本地未保存的修改被丢弃，批次回到最新状态。' }
+}
+
+function applyMerge() {
+  const plan = merge.value
+  if (!plan || plan.target !== batch.value || plan.decisions.some(d => !d.choice)) return
+  applyServerBatch(plan.view)
+  batch.value.grades = plan.grades
+  resetGradeView()
   draftScores.clear()
-  notify('已刷新为服务器最新版本', 'ok')
+  plan.retained.forEach((value, no) => draftScores.set(no, value))
+  for (const d of plan.decisions) {
+    if (!d.reason && d.choice === 'local') draftScores.set(d.no, d.local ?? '')
+  }
+  merge.value = null
+  conflict.value = null
+  banner.value = { tone: 'info', text: dirty.value ? '已保留 ' + draftScores.size + ' 项本地修改，请核对后保存。' : '成绩已同步至服务器最新版本。' }
 }
 
 function openMembers(mode) {
+  if (pending.value) return
+  if (dirty.value || conflict.value) return notify('请先处理待保存成绩，再调整成员', 'info')
   if (readonly.value) {
     notify('批次只读（已确认或会话失效），不能调整成员', 'error')
     return
@@ -530,7 +599,11 @@ function openMembers(mode) {
   memberDialog.open = true
   memberDialog.klass = defaultKlass
   memberDialog.mode = mode
-  memberDialog.selected = []
+  selectInitialMembers()
+}
+
+function selectInitialMembers() {
+  memberDialog.selected = memberDialog.mode === 'class' ? candidates.value.map(s => s.no) : []
 }
 
 /** 当前课程下是否已有该班级批次（不做「退回第一个批次」的兜底） */
@@ -590,6 +663,7 @@ async function addMembers() {
 
   // 新建课程后还没有批次：先开设「课程 × 班级」批次（全班加入），再结束
   if (!target) {
+    if (memberDialog.mode === 'single') return notify('请先按班开设批次', 'info')
     const roster = findClass(batchKlass)?.students || []
     pending.value = true
     try {
@@ -602,7 +676,8 @@ async function addMembers() {
         const server = res.data.batch
         target = { ...server, grades: roster.map(({ no, name }) => ({ no, name, score: null })) }
         course.value.batches.push(target)
-        store.teacherCourses.find((row) => row.code === courseCode.value)?.batches.push(target)
+        const all = store.teacherCourses.find((row) => row.code === courseCode.value)
+        if (all && all.batches !== course.value.batches) all.batches.push(target)
         klass.value = target.klass
         store.selected.klass = target.klass
       } else target = openBatchLocally(batchKlass)
@@ -628,16 +703,18 @@ async function addMembers() {
   }
 
   const roster = findClass(batchKlass)?.students || []
-  const list = memberDialog.selected.length
-    ? roster.filter((s) => memberDialog.selected.includes(s.no))
-    : candidates.value
+  const list = candidates.value.filter((s) => memberDialog.selected.includes(s.no))
   if (!list.length) {
-    notify('没有可加入的学生：所选班级的学生都已在批次中', 'error')
+    notify('请先勾选要加入的学生', 'info')
     return
   }
 
   const before = target.status
   if (before === 'confirmed' && !window.confirm('加入成员会撤销当前批次公布。是否继续？')) return
+  if (store.mode === 'api') {
+    await updateMembers(() => addMembersApi(courseCode.value, batchKlass, list.map(s => s.no)), batchKlass, '已加入成员')
+    return
+  }
   list.forEach((s) => target.grades.push({ no: s.no, name: s.name, score: null }))
   if (before === 'confirmed' || before === 'empty') {
     target.status = 'draft'
@@ -679,8 +756,27 @@ async function addMembers() {
   }
 }
 
+async function updateMembers(task, name, message) {
+  pending.value = true
+  try {
+    const result = await task()
+    if (result.status < 200 || result.status >= 300) return notify(result.message || '调整失败', 'error')
+    memberDialog.open = false
+    const fresh = await loadTeacher()
+    if (fresh.status !== 200) {
+      error.value = '成员已更新，名单同步失败，请重新加载页面'
+      return
+    }
+    klass.value = name
+    resetGradeView()
+    memberQuery.value = ''
+    notify(message, 'ok')
+  } finally { pending.value = false }
+}
+
 async function removeMember(row) {
   if (pending.value) return
+  if (dirty.value || conflict.value) return notify('请先处理待保存成绩，再调整成员', 'info')
   if (readonly.value) {
     banner.value = { tone: 'danger', text: `已确认批次不能移出成员：${row.name}（${row.no}）仍在本批次中，数据没有任何变化。` }
     notify('已确认批次不能移出成员', 'error')
@@ -689,6 +785,11 @@ async function removeMember(row) {
   const target = batch.value
   const index = target.grades.findIndex((r) => r.no === row.no)
   if (index < 0) return
+  if (!window.confirm('确定从 ' + klass.value + ' 移出 ' + row.name + '（' + row.no + '）？该生在本批次的成绩也会移除。')) return
+  if (store.mode === 'api') {
+    await updateMembers(() => removeMemberApi(courseCode.value, klass.value, row.no), klass.value, '已移出 ' + row.name)
+    return
+  }
   target.grades.splice(index, 1)
   pushChange({
     target: `${row.no} ${row.name}`,
@@ -710,7 +811,17 @@ async function removeMember(row) {
   }
 }
 
-function retry() {
+async function retry() {
+  if (store.mode === 'api') {
+    loading.value = true
+    try {
+      const result = await loadTeacher()
+      if (result.status !== 200) { error.value = result.message || '加载失败'; return }
+      error.value = ''
+      notify('已更新批次名单和成绩', 'ok')
+    } finally { loading.value = false }
+    return
+  }
   error.value = ''
   loading.value = true
   api.load('成绩区', 'ok').finally(() => { loading.value = false })
@@ -718,33 +829,43 @@ function retry() {
 }
 
 function scrollTo(id) {
+  if (id === 'stats') showStats.value = true
   nextTick(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
 }
 
+const releaseGuard = guardHistory(mayLeaveGrades)
+watch(() => route.key, () => {
+  if (route.page === 'workspace' && route.query.focus) scrollTo(route.query.focus)
+}, { flush: 'post' })
 onMounted(() => {
   if (route.query.focus) scrollTo(route.query.focus)
   window.addEventListener('keydown', onEsc)
   window.addEventListener('beforeunload', protectPageExit)
 })
 onUnmounted(() => {
+  releaseGuard()
   window.removeEventListener('keydown', onEsc)
   window.removeEventListener('beforeunload', protectPageExit)
 })
 
 function focusNextScore(event) {
   if (readonly.value || pending.value) return
-  const next = event.target.closest('tr')?.nextElementSibling?.querySelector('.score-input')
+  const tr = event.target.closest('tr')
+  const next = (event.shiftKey ? tr?.previousElementSibling : tr?.nextElementSibling)?.querySelector('.score-input')
   next?.focus()
   next?.select()
 }
 
 function onEsc(event) {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && dirty.value && !confirmDialog.open && !memberDialog.open) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && !readonly.value) {
     event.preventDefault()
-    void saveDraft()
+    if (dirty.value && !document.querySelector('.dialog-backdrop,dialog[open]')) void saveDraft()
     return
   }
   if (event.key !== 'Escape') return
+  if (pending.value) return
+  merge.value = null
+  csvImport.open = false
   confirmDialog.open = false
   memberDialog.open = false
 }
@@ -766,6 +887,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
         <p class="page-sub"><template v-if="semesterLabel">{{ semesterLabel }} · </template>任课教师 {{ course.teacher }} · {{ course.batches.length }} 个班级 · 课程成员 {{ courseMembers }} 人</p>
       </div>
       <div class="head-actions">
+        <button class="btn btn-ghost" type="button" @click="scrollTo('stats')"><Icon name="chart" :size="16" />课程统计</button>
         <button class="btn btn-ghost" type="button" @click="scrollTo('changes')"><Icon name="history" :size="16" />变更记录</button>
       </div>
     </div>
@@ -809,7 +931,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
         <b>版本冲突：</b>服务器批次版本 v{{ conflict.serverVersion }}，你打开的是 v{{ conflict.localVersion }}。保存被拒绝，避免覆盖他人的修改；本地输入仍保留在表格里。
       </div>
       <span class="push" />
-      <button class="btn btn-ghost btn-sm" type="button" @click="conflictReload">刷新为最新版本</button>
+      <button class="btn btn-ghost btn-sm" type="button" :disabled="pending" @click="conflictReload">{{ dirty ? '对比并合并' : '刷新为最新版本' }}</button>
     </div>
 
     <!-- 状态横幅 -->
@@ -906,11 +1028,22 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
       </div>
 
       <template v-else>
-        <div class="workspace-table-scroll" role="region" aria-label="成绩表" tabindex="0">
+        <div class="grade-tools">
+          <label class="input"><Icon name="search" :size="16" /><input v-model="gradeQuery" type="search" placeholder="搜索姓名或学号" aria-label="搜索成绩名单"></label>
+          <div class="seg">
+            <button v-for="(label, key) in { all:'全部', missing:'未录入', fail:'不及格', changed:'已修改' }" :key="key"
+              type="button" :class="{active: gradeFilter === key}" :aria-pressed="gradeFilter === key" @click="selectGrades(key)">{{ label }}</button>
+          </div>
+          <span class="panel-hint" role="status">{{ visibleGrades.length }} / {{ rows.length }} 人</span>
+          <span v-if="!readonly" class="panel-hint shortcuts">Enter 下一行 · Shift + Enter 上一行 · Ctrl + S 保存</span>
+        </div>
+        <p v-if="gradeFilter !== 'all' && dirty" class="panel-hint">筛选仅影响显示。保存将提交全班所有修改，重新点击筛选可更新名单。</p>
+        <div v-if="!visibleGrades.length" class="empty-block">没有匹配的学生 <button class="link-btn" @click="resetGradeView">清除筛选</button></div>
+        <div v-else class="workspace-table-scroll" role="region" aria-label="成绩表" tabindex="0">
         <table class="table grade-table">
           <thead><tr><th>学号</th><th>姓名</th><th class="center">分数</th><th>判定</th><th>备注</th></tr></thead>
           <tbody>
-            <tr v-for="(row, index) in rows" :key="row.no" :data-no="row.no" :class="{ 'row-hl': kindOf(row.score) === 'invalid' }">
+            <tr v-for="(row, index) in visibleGrades" :key="row.no" :data-no="row.no" :class="{ 'row-hl': kindOf(row.score) === 'invalid', 'edited-score': draftScores.has(row.no) }">
               <td class="num">{{ row.no }}</td>
               <td>
                 <span class="person">
@@ -951,11 +1084,12 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
     </section>
 
     <!-- 课程级统计（S19） -->
-    <section v-if="showStats" class="card panel stack">
+    <section v-if="showStats" id="stats" class="card panel stack">
       <div class="panel-head">
         <h2 class="panel-title bar-mint">课程级统计 · 未录入不并入不及格</h2>
         <span class="spacer" />
-        <span class="panel-hint">按批次汇总，口径统一</span>
+        <span class="panel-hint">按已保存成绩汇总</span>
+        <button class="link-btn" @click="showStats = false">收起</button>
       </div>
       <div class="workspace-table-scroll" role="region" aria-label="课程统计表" tabindex="0">
       <table class="table">
@@ -967,7 +1101,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
             <td class="num">{{ batchStats(b).entered }}</td>
             <td class="num"><b v-if="batchStats(b).missing" class="t-amber">{{ batchStats(b).missing }}</b><template v-else>0</template></td>
             <td class="num"><b v-if="batchStats(b).fail" class="t-rose">{{ batchStats(b).fail }}</b><template v-else>0</template></td>
-            <td class="num">{{ b.grades.filter((r) => Number(r.score) === 0).length }}</td>
+            <td class="num">{{ b.grades.filter((r) => kindOf(r.score) === 'fail' && Number(r.score) === 0).length }}</td>
             <td><span class="pill" :class="BATCH_PILL[b.status].cls">{{ BATCH_PILL[b.status].label }}</span></td>
           </tr>
         </tbody>
@@ -1117,27 +1251,72 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
       </section>
     </div>
 
+    <div v-if="merge" class="dialog-backdrop">
+      <section class="dialog-card grade-review" role="dialog" aria-modal="true" aria-label="合并成绩">
+        <h2>核对同时修改的成绩</h2>
+        <p class="dialog-sub">服务器 v{{ merge.view.version }} · 自动保留 {{ merge.retained.size }} 项。合并后仍需手动保存。</p>
+        <div class="review-scroll">
+          <table>
+            <thead><tr><th>学生</th><th>原分</th><th>本地</th><th>服务器</th><th>采用</th></tr></thead>
+            <tbody><tr v-for="d in merge.decisions" :key="d.no">
+              <td>{{ d.name }} · {{ d.no }}</td><td>{{ d.before ?? '空' }}</td><td>{{ d.local ?? '空' }}</td><td>{{ d.server ?? '空' }}</td>
+              <td><select v-model="d.choice" :aria-label="d.no + ' 采用成绩'">
+                <option disabled value="">{{ d.reason || '请选择' }}</option>
+                <option v-if="!d.reason" value="local">本地</option>
+                <option value="server">{{ d.reason ? '放弃本地修改' : '服务器' }}</option>
+              </select></td>
+            </tr></tbody>
+          </table>
+        </div>
+        <button class="btn btn-ghost" @click="merge = null">取消</button>
+        <button class="btn btn-primary" :disabled="merge.decisions.some(d => !d.choice)" @click="applyMerge">应用选择</button>
+      </section>
+    </div>
     <div v-if="csvImport.open" class="dialog-backdrop">
-      <section class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="csv-title">
+      <section class="dialog-card grade-review" role="dialog" aria-modal="true" aria-labelledby="csv-title">
         <h2 id="csv-title">导入成绩 CSV</h2>
         <p class="dialog-sub">{{ courseCode }} · {{ klass }} · {{ batch?.semesterId }} · v{{ csvImport.version }}</p>
         <p class="dialog-sub">可先导出当前批次，保留学号、姓名和成绩列。空分会跳过，导入后仍需手动公布。</p>
         <form @submit.prevent="importCsv" @keydown.esc.stop="!pending && (csvImport.open = false)">
           <label for="grade-csv">选择 CSV 文件</label>
           <input id="grade-csv" type="file" accept=".csv,text/csv" :disabled="pending"
-            @change="csvImport.file = $event.target.files[0] || null; csvImport.error = ''">
+            @change="csvImport.file = $event.target.files[0] || null; csvImport.error = ''; review = null; risksOnly = false">
+          <template v-if="review">
+            <p class="review-summary" role="status">新增 {{ review.added }} · 覆盖 {{ review.changes.length - review.added }} · 不变 {{ review.unchanged }} · 空分跳过 {{ review.skipped }} · 跨及格线 {{ review.crossed }}</p>
+            <details v-if="review.offenders.length" open>
+              <summary>请修正 {{ review.offenders.length }} 条记录后重新选文件，尚未写入</summary>
+              <div class="review-scroll"><p v-for="(o,i) in review.offenders" :key="i">{{ o.no }} {{ o.name }} {{ o.value }} · {{ o.reason }}</p></div>
+            </details>
+            <details v-if="review.absentMissing.length">
+              <summary>文件未包含且仍缺分的学生（{{ review.absentMissing.length }}）</summary>
+              <div class="review-scroll"><p v-for="s in review.absentMissing" :key="s.no">{{ s.no }} · {{ s.name }}</p></div>
+            </details>
+            <p v-if="!review.changes.length">没有可写入的变化。</p>
+            <template v-else>
+              <label><input type="checkbox" v-model="risksOnly"> 只看跨及格线或零分（不影响导入范围）</label>
+              <div class="review-scroll">
+                <table><thead><tr><th>记录</th><th>学生</th><th>原分</th><th>新分</th><th>变化</th></tr></thead>
+                  <tbody><tr v-for="c in displayedChanges" :key="c.no">
+                    <td>{{ c.record }}</td><td>{{ c.name }} · {{ c.no }}</td><td>{{ c.from ?? '空' }}</td><td>{{ c.to }}</td>
+                    <td>{{ c.crossing ? (c.to >= PASS_LINE ? '转及格' : '转不及格') : c.from == null ? '新增' : (c.to > c.from ? '+' : '') + (c.to - c.from) }}</td>
+                  </tr></tbody>
+                </table>
+                <p v-if="!displayedChanges.length">没有符合筛选的记录</p>
+              </div>
+            </template>
+          </template>
           <p v-if="csvImport.error" role="alert">{{ csvImport.error }}</p>
           <div class="dialog-actions">
             <button class="btn btn-ghost" type="button" :disabled="pending" @click="csvImport.open = false">取消</button>
-            <button class="btn btn-primary" type="submit" :disabled="!csvImport.file || pending">{{ pending ? '导入中…' : '导入为草稿' }}</button>
+            <button class="btn btn-primary" type="submit" :disabled="!csvImport.file || pending || !!review?.offenders.length || review?.changes.length === 0">{{ pending ? '处理中…' : review ? '写入 ' + review.changes.length + ' 条草稿' : '预览并核对' }}</button>
           </div>
         </form>
       </section>
     </div>
 
     <!-- 加入成员弹窗 -->
-    <div v-if="memberDialog.open" class="dialog-backdrop" @click.self="memberDialog.open = false">
-      <section class="dialog-card" role="dialog" aria-modal="true">
+    <div v-if="memberDialog.open" class="dialog-backdrop" @click.self="!pending && (memberDialog.open = false)">
+      <section class="dialog-card" role="dialog" aria-modal="true" :inert="pending">
         <button class="dialog-close" type="button" aria-label="关闭" @click="memberDialog.open = false"><Icon name="x" :size="16" /></button>
         <h2>{{ openingNewBatch ? '开设班级批次' : '加入课程成员' }}</h2>
         <p class="dialog-sub">
@@ -1153,7 +1332,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
           <div class="field">
             <label for="m-class">{{ openingNewBatch ? '开设班级' : '来源班级' }}</label>
             <div class="input">
-              <select id="m-class" v-model="memberDialog.klass" @change="memberDialog.selected = []" style="border:0;outline:0;background:none;flex:1">
+              <select id="m-class" v-model="memberDialog.klass" :disabled="memberDialog.mode === 'single'" @change="selectInitialMembers" style="border:0;outline:0;background:none;flex:1">
                 <option v-for="c in store.data.classes" :key="c.name" :value="c.name">{{ c.name }}（{{ c.students.length }} 人）</option>
               </select>
             </div>
@@ -1167,7 +1346,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
               <input type="checkbox" :checked="allCandidatesSelected" @change="toggleAllCandidates">
               <b>{{ allCandidatesSelected ? '取消全选' : '全选' }}（{{ memberDialog.selected.length }}/{{ candidates.length }}）</b>
             </label>
-            <span class="panel-hint">不勾选则按班全部加入</span>
+              <span class="panel-hint">仅加入勾选的学生</span>
           </div>
           <div style="display:grid;gap:6px;margin-top:6px;max-height:220px;overflow:auto">
             <label v-for="s in candidates" :key="s.no" style="display:flex;align-items:center;gap:8px">
@@ -1188,7 +1367,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
 
         <div v-if="openingNewBatch && candidates.length" class="notice" style="margin-top:12px">
           <Icon name="info" :size="16" />
-          <span>新开批次将加入该班全部学生；若只需部分人，请先开设后再用「按班加入」勾选补充（通常全班即可）。</span>
+          <span>开设批次会加入全班学生，之后可在课程成员列表中调整。</span>
         </div>
         <div v-else-if="batch?.status === 'confirmed'" class="danger-note">
           <b>注意：</b>当前批次已确认。加入成员会按原型规则<b>退回草稿</b>并生成只增不改的变更记录，学生端暂时看不到该课程成绩。
@@ -1196,8 +1375,8 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
 
         <div class="dialog-actions">
           <button class="btn btn-ghost" type="button" @click="memberDialog.open = false">取消</button>
-          <button class="btn btn-primary" type="button" :disabled="!candidates.length" @click="addMembers">
-            {{ openingNewBatch ? '开设并加入' : '加入' }}
+          <button class="btn btn-primary" type="button" :disabled="pending || !candidates.length || (!openingNewBatch && !memberDialog.selected.length)" @click="addMembers">
+            {{ pending ? '正在提交…' : openingNewBatch ? '开设并加入' : '加入 ' + memberDialog.selected.length + ' 人' }}
           </button>
         </div>
       </section>
@@ -1205,3 +1384,16 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
     </template>
   </AppShell>
 </template>
+
+<style scoped>
+.dialog-card.grade-review { width: min(720px, 94vw); max-width: 94vw; max-height: 90vh; overflow: auto; overflow-wrap: anywhere }
+.grade-review input[type=file] { max-width: 100% }
+.review-summary { background: #e7f6f2; color: #135e54; padding: 12px; border-radius: 10px; font-weight: 600 }
+.grade-review details { margin: 12px 0; color: #92430e }
+.grade-review summary { cursor: pointer }
+.review-scroll { overflow: auto; max-height: 32vh; margin: 12px 0 }
+.review-scroll table { width: 100%; font-size: 14px; white-space: nowrap; border-collapse: collapse }
+.review-scroll th { position: sticky; top: 0; background: #edf3fa }
+.review-scroll td, .review-scroll th { padding: 10px; text-align: left; border-bottom: 1px solid #dfe8f0 }
+.review-scroll select { padding: 6px; border-radius: 6px; border: 1px solid #aabbcc }
+</style>
