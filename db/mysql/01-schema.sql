@@ -84,6 +84,7 @@ CREATE TABLE t_grade (
   student_no   VARCHAR(20) NOT NULL,
   student_name VARCHAR(50) NOT NULL COMMENT '加入批次时的姓名快照',
   score        INT         NULL COMMENT 'NULL = 未录入；0 是合法分数',
+  remark       VARCHAR(200) NULL COMMENT '教师录入备注',
   PRIMARY KEY (id),
   UNIQUE KEY uk_grade_batch_student (batch_id, student_no)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='成绩明细';

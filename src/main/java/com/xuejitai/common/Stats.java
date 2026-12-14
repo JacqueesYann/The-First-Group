@@ -95,6 +95,7 @@ public final class Stats {
                 "no", g.getStudentNo(),
                 "name", g.getStudentName(),
                 "score", g.getScore(),
+                "remark", g.getRemark() == null ? "" : g.getRemark(),
                 "judge", ScoreUtil.judge(g.getScore()));
     }
 

@@ -24,8 +24,9 @@ const loading = ref(false)
 const pending = ref(false)
 const error = ref('')
 const draftScores = reactive(new Map())
+const draftRemarks = reactive(new Map())
 const csvImport = reactive({ open: false, file: null, version: null, error: "" })
-const dirty = computed(() => draftScores.size > 0)
+const dirty = computed(() => draftScores.size > 0 || draftRemarks.size > 0)
 const memberQuery = ref('')
 const gradeQuery = ref('')
 const gradeFilter = ref('all')
@@ -48,14 +49,17 @@ const memberDialog = reactive({ open: false, selected: [], klass: '' })
 
 const course = computed(() => findCourse(courseCode.value))
 const batch = computed(() => findBatch(courseCode.value, klass.value))
-const rows = computed(() => (batch.value?.grades || []).map((row) =>
-  draftScores.has(row.no) ? { ...row, score: draftScores.get(row.no) } : row))
-const changedRows = computed(() => rows.value.filter((row) => draftScores.has(row.no)))
+const rows = computed(() => (batch.value?.grades || []).map((row) => ({
+  ...row,
+  score: draftScores.has(row.no) ? draftScores.get(row.no) : row.score,
+  remark: draftRemarks.has(row.no) ? draftRemarks.get(row.no) : (row.remark || ''),
+})))
+const changedRows = computed(() => rows.value.filter((row) => draftScores.has(row.no) || draftRemarks.has(row.no)))
 const visibleGrades = computed(() => {
   const q = gradeQuery.value.trim().toLowerCase()
   return rows.value.filter(r => {
     if (!(r.no + ' ' + r.name).toLowerCase().includes(q)) return false
-    if (gradeFilter.value === 'changed') return draftScores.has(r.no)
+    if (gradeFilter.value === 'changed') return draftScores.has(r.no) || draftRemarks.has(r.no)
     // 按点击筛选时的状态保留名单，输入首位数字时不移除正在编辑的行。
     return gradeFilter.value === 'all' || filteredNumbers.value.has(r.no)
   })
@@ -70,7 +74,7 @@ const semesterLabel = computed(() => store.teacherSemesters.find((term) => term.
 const actionDisabled = computed(() => !batch.value || !rows.value.length || loading.value || pending.value || !!error.value || sessionExpired.value)
 const saveStatus = computed(() => {
   if (pending.value) return '正在提交…'
-  if (dirty.value) return draftScores.size + ' 项待保存'
+  if (dirty.value) return (draftScores.size + draftRemarks.size) + ' 项待保存'
   if (batch.value?.status === 'confirmed') return '学生可查看已公布成绩'
   if (batch.value?.savedAt) return '上次保存 ' + batch.value.savedAt
   return batch.value ? '尚未保存' : '请先选择班级批次'
@@ -105,7 +109,7 @@ function judge(kind) {
   return { cls: 'pill pill-ok', label: '及格' }
 }
 
-function remark(row, kind) {
+function remarkPlaceholder(row, kind) {
   if (kind === 'missing') return '留空即未录入，统计不计入 0 分'
   if (kind === 'invalid') return '请输入 0–100 的整数'
   if (Number(row.score) === 0) return '0 是合法分数，不是「未录入」'
@@ -135,7 +139,7 @@ function resetFlags() {
   review.value = null
   error.value = ''
   loading.value = false
-  draftScores.clear()
+  draftScores.clear(); draftRemarks.clear()
   memberQuery.value = ''
   expanded.value = false
   banner.value = null
@@ -286,7 +290,7 @@ function switchBatch(name) {
   klass.value = name
   memberQuery.value = ''
   expanded.value = false
-  draftScores.clear()
+  draftScores.clear(); draftRemarks.clear()
   banner.value = null
   conflict.value = null
 }
@@ -299,12 +303,29 @@ function onScore(row, event) {
   else draftScores.set(row.no, input)
 }
 
+function onRemark(row, event) {
+  if (readonly.value || pending.value) return
+  const saved = batch.value.grades.find((item) => item.no === row.no)?.remark || ''
+  const input = event.target.value.slice(0, 200)
+  if (input.trim() === String(saved ?? '').trim()) draftRemarks.delete(row.no)
+  else draftRemarks.set(row.no, input)
+}
+
 function applyServerBatch(view) {
   if (!view || !batch.value) return
   if (typeof view.version === 'number') batch.value.version = view.version
   if (view.status) batch.value.status = view.status
   if (view.savedAt !== undefined) batch.value.savedAt = view.savedAt
   if (view.confirmedAt !== undefined) batch.value.confirmedAt = view.confirmedAt
+}
+
+function applyServerGrades(grades) {
+  if (!Array.isArray(grades) || !batch.value) return
+  const byNo = new Map(grades.map((g) => [g.no, g]))
+  batch.value.grades.forEach((g) => {
+    const server = byNo.get(g.no)
+    if (server && server.remark !== undefined) g.remark = server.remark
+  })
 }
 
 function showSaveFailure(response, version) {
@@ -321,7 +342,7 @@ function mayLeaveGrades() {
   }
   if (!dirty.value) return true
   if (!window.confirm('当前有未保存的成绩。要放弃本次修改吗？')) return false
-  draftScores.clear()
+  draftScores.clear(); draftRemarks.clear()
   return true
 }
 
@@ -348,6 +369,7 @@ async function doReopen() {
         return
       }
       applyServerBatch(result.data?.batch)
+      applyServerGrades(result.data?.grades)
     } else {
       batch.value.status = 'draft'
       batch.value.confirmedAt = null
@@ -462,7 +484,7 @@ async function saveDraft() {
       const pad = (n) => String(n).padStart(2, '0')
       batch.value.savedAt = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
     }
-    draftScores.clear()
+    draftScores.clear(); draftRemarks.clear()
     resetGradeView()
     notify(`已阶段性保存 · 批次版本 v${batch.value.version}；空项仍为未录入，学生看不到草稿`, 'ok')
   } finally {
@@ -513,7 +535,7 @@ async function doConfirm() {
       }
       applyServerBatch(res.data?.batch)
       if (res.data?.grades) batch.value.grades = res.data.grades
-      draftScores.clear()
+      draftScores.clear(); draftRemarks.clear()
     }
 
     const sendingVersion = batch.value.version
@@ -530,7 +552,7 @@ async function doConfirm() {
       const pad = (n) => String(n).padStart(2, '0')
       batch.value.confirmedAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
     }
-    draftScores.clear()
+    draftScores.clear(); draftRemarks.clear()
     resetGradeView()
     pushChange({
       target: `${courseCode.value} × ${klass.value}`,
@@ -571,7 +593,7 @@ function applyMerge() {
   applyServerBatch(plan.view)
   batch.value.grades = plan.grades
   resetGradeView()
-  draftScores.clear()
+  draftScores.clear(); draftRemarks.clear()
   plan.retained.forEach((value, no) => draftScores.set(no, value))
   for (const d of plan.decisions) {
     if (!d.reason && d.choice === 'local') draftScores.set(d.no, d.local ?? '')
@@ -1041,7 +1063,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
         <div v-if="!visibleGrades.length" class="empty-block">没有匹配的学生 <button class="link-btn" @click="resetGradeView">清除筛选</button></div>
         <div v-else class="workspace-table-scroll" role="region" aria-label="成绩表" tabindex="0">
         <table class="table grade-table">
-          <thead><tr><th>学号</th><th>姓名</th><th class="center">分数</th><th>判定</th><th>备注</th></tr></thead>
+          <thead><tr><th>学号</th><th>姓名</th><th class="center">分数</th><th>判定</th><th>录入备注</th></tr></thead>
           <tbody>
             <tr v-for="(row, index) in visibleGrades" :key="row.no" :data-no="row.no" :class="{ 'row-hl': kindOf(row.score) === 'invalid', 'edited-score': draftScores.has(row.no) }">
               <td class="num">{{ row.no }}</td>
@@ -1069,7 +1091,18 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
                 >
               </td>
               <td><span :class="judge(kindOf(row.score)).cls">{{ judge(kindOf(row.score)).label }}</span></td>
-              <td class="panel-hint">{{ remark(row, kindOf(row.score)) }}</td>
+              <td>
+                <input
+                  class="remark-input"
+                  :value="row.remark || ''"
+                  :placeholder="remarkPlaceholder(row, kindOf(row.score))"
+                  :title="remarkPlaceholder(row, kindOf(row.score))"
+                  maxlength="200"
+                  :readonly="readonly || pending"
+                  :aria-label="`${row.name} 的成绩备注`"
+                  @input="onRemark(row, $event)"
+                >
+              </td>
             </tr>
           </tbody>
         </table>

@@ -10,6 +10,7 @@ public class Grade {
     private String studentNo;
     private String studentName;
     private Integer score;
+    private String remark;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -21,4 +22,6 @@ public class Grade {
     public void setStudentName(String studentName) { this.studentName = studentName; }
     public Integer getScore() { return score; }
     public void setScore(Integer score) { this.score = score; }
+    public String getRemark() { return remark; }
+    public void setRemark(String remark) { this.remark = remark; }
 }

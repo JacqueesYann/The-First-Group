@@ -72,8 +72,10 @@ CREATE TABLE IF NOT EXISTS t_grade (
   batch_id     BIGINT      NOT NULL,
   student_no   VARCHAR(20) NOT NULL,
   student_name VARCHAR(50) NOT NULL,
-  score        INT
+  score        INT,
+  remark       VARCHAR(200)
 );
+ALTER TABLE t_grade ADD COLUMN IF NOT EXISTS remark VARCHAR(200);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_grade_batch_student ON t_grade (batch_id, student_no);
 
 -- 变更记录：只增不改

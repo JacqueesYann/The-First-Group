@@ -148,14 +148,26 @@ public class BatchService {
                         "value", String.valueOf(raw), "reason", "请输入 0–100 的整数"));
                 continue;
             }
+            String rawRemark = item.getRemark() == null ? "" : item.getRemark().trim();
+            if (rawRemark.length() > 200) {
+                offenders.add(ApiResponse.map("no", no, "name", grade.getStudentName(),
+                        "value", rawRemark, "reason", "备注不能超过 200 个字"));
+                continue;
+            }
             Integer next = raw == null ? null : raw.intValue();
             Integer old = grade.getScore();
-            boolean changed = (old == null && next != null) || (old != null && !old.equals(next));
-            if (changed) {
+            String oldRemark = grade.getRemark() == null ? "" : grade.getRemark();
+            boolean scoreChanged = (old == null && next != null) || (old != null && !old.equals(next));
+            boolean remarkChanged = !rawRemark.equals(oldRemark);
+            if (scoreChanged || remarkChanged) {
                 applied.add(ApiResponse.map("no", no, "name", grade.getStudentName(),
-                        "from", old, "to", next, "gradeId", grade.getId()));
-                grade.setScore(next);
+                        "from", old, "to", next,
+                        "remarkFrom", oldRemark, "remarkTo", rawRemark,
+                        "scoreChanged", scoreChanged, "remarkChanged", remarkChanged,
+                        "gradeId", grade.getId()));
             }
+            if (scoreChanged) grade.setScore(next);
+            if (remarkChanged) grade.setRemark(rawRemark);
         }
         if (!offenders.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SCORE",
@@ -164,13 +176,24 @@ public class BatchService {
 
         for (Map<String, Object> item : applied) {
             // score 可能被清空（清空即未录入），updateById 会忽略 null，因此用 UpdateWrapper.set(...)
-            gradeMapper.update(null, new UpdateWrapper<Grade>()
-                    .eq("id", item.get("gradeId")).set("score", item.get("to")));
-
-            changeService.log(code, item.get("no") + " " + item.get("name"),
-                    "成绩 " + text(item.get("from")) + " → " + text(item.get("to")),
-                    text(item.get("from")), text(item.get("to")),
-                    reason, "rose", "score");
+            UpdateWrapper<Grade> uw = new UpdateWrapper<Grade>().eq("id", item.get("gradeId"));
+            boolean scoreChanged = Boolean.TRUE.equals(item.get("scoreChanged"));
+            boolean remarkChanged = Boolean.TRUE.equals(item.get("remarkChanged"));
+            if (scoreChanged) {
+                uw.set("score", item.get("to"));
+                changeService.log(code, item.get("no") + " " + item.get("name"),
+                        "成绩 " + text(item.get("from")) + " → " + text(item.get("to")),
+                        text(item.get("from")), text(item.get("to")),
+                        reason, "rose", "score");
+            }
+            if (remarkChanged) {
+                uw.set("remark", item.get("remarkTo"));
+                changeService.log(code, item.get("no") + " " + item.get("name"),
+                        "录入备注：" + text(item.get("remarkTo")),
+                        text(item.get("remarkFrom")), text(item.get("remarkTo")),
+                        "阶段性保存时补充", "sky", "score");
+            }
+            gradeMapper.update(null, uw);
         }
 
         batch.setSavedAt(ScoreUtil.nowShort());

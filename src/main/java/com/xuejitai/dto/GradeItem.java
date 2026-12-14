@@ -11,9 +11,13 @@ public class GradeItem {
     @NotBlank @Size(max = 20)
     private String no;
     private Double score;
+    @Size(max = 200)
+    private String remark;
 
     public String getNo() { return no; }
     public void setNo(String no) { this.no = no; }
     public Double getScore() { return score; }
     public void setScore(Double score) { this.score = score; }
+    public String getRemark() { return remark; }
+    public void setRemark(String remark) { this.remark = remark; }
 }

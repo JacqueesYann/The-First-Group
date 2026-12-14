@@ -225,6 +225,18 @@
 .score-input.is-fail { color: var(--rose); }
 .score-input.is-invalid { border-color: var(--rose); background: var(--rose-50); color: var(--rose); }
 
+.remark-input {
+  width: 100%; min-width: 180px; height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12px;
+}
+.remark-input::placeholder { color: var(--faint); }
+.remark-input:focus { outline: 0; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-50); }
+.remark-input[readonly] { border-style: dashed; background: #f6f7f9; color: var(--ink-2); cursor: default; }
+
 .dirty { display: inline-flex; align-items: center; gap: 6px; color: var(--amber); font-size: var(--fs-xs); }
 .dirty[hidden] { display: none; }
 

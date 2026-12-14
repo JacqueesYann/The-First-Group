@@ -244,6 +244,7 @@ export const saveGrades = (code, klass, version, grades) =>
       no: g.no,
       // 空字符串必须变 null：后端靠 null 表示「未录入」，不能当 0 分
       score: g.score === '' || g.score === null || g.score === undefined ? null : Number(g.score),
+      remark: g.remark == null ? '' : String(g.remark).slice(0, 200),
     })),
   })
 
