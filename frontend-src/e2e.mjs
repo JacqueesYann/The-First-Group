@@ -90,7 +90,7 @@ try {
   console.log('PASS: download, reject wrong semester, preview, import and retain remark')
   const mobile = await login('20230101',390)
   const semester = mobile.getByLabel('成绩学期')
-  const course = mobile.locator('tbody tr').filter({hasText:'CS101'}).first()
+  const course = mobile.locator('.course-list details').filter({hasText:'CS101'}).first()
   assert.match(await course.innerText(),/未公布|待公布/)
   assert.ok(!(await mobile.locator('body').innerText()).includes('复核通过'))
   async function checkSummary() {
@@ -103,7 +103,7 @@ try {
   await semester.selectOption('2025-2')
   await checkSummary()
   assert.equal(await semester.inputValue(),'2025-2')
-  assert.ok(await mobile.locator('tbody tr').count() > 0)
+  assert.ok(await mobile.locator('.course-list details').count() > 0)
   assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   const [, transcript] = await Promise.all([
     mobile.waitForResponse(r => r.url().endsWith('/api/student/transcript.csv'))

@@ -1,4 +1,5 @@
 <script setup>
+import { vFocusLoop } from './modal.js'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { classes, courses } from '../services/store.js'
 import Icon from './Icon.vue'
@@ -59,7 +60,7 @@ onUnmounted(() => window.removeEventListener('keydown', shortcut))
   <button class="quick-open" type="button" aria-label="搜索课程、班级或学生" @click="show">
     <Icon name="search" :size="17" /><span>搜索课程、班级或学生</span><kbd>Ctrl K</kbd>
   </button>
-  <dialog ref="modal" class="quick-find" aria-label="快速查找" @click.self="modal.close()">
+  <dialog v-focus-loop ref="modal" class="quick-find" aria-label="快速查找" @click.self="modal.close()">
     <div class="find-field">
       <Icon name="search" :size="20" />
       <input v-model="query" type="search" aria-label="快速查找" placeholder="课程代码、班级、姓名或学号"

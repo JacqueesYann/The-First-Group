@@ -1,4 +1,5 @@
 <script setup>
+import { vModal, vFocusLoop } from '../components/modal.js'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
@@ -37,10 +38,44 @@ const unassigned = computed(() => store.data.unassigned || [])
 const totalStudents = computed(() => classes().reduce((sum, c) => sum + c.students.length, 0) + unassigned.value.length)
 const newCount = computed(() => roster.value.filter((s) => s.isNew).length)
 
+const directoryQuery = ref('')
+const enrollmentFilter = ref('')
+const accountFilter = ref('')
+const profileDrawer = ref(null)
+const hasFilters = computed(() => Boolean(query.value.trim() || enrollmentFilter.value || accountFilter.value))
+const enrolledCount = computed(() => roster.value.filter(s => (s.status || 'enrolled') === 'enrolled').length)
+const directoryGroups = computed(() => {
+  const q = directoryQuery.value.trim().toLowerCase()
+  const matches = classes().filter(c => c.name.toLowerCase().includes(q))
+  return [
+    { label: '有学生', items: matches.filter(c => c.students.length) },
+    { label: '空班级', items: matches.filter(c => !c.students.length) },
+  ].filter(group => group.items.length)
+})
+const personalChanges = computed(() => {
+  const no = dialog.student?.no
+  return no == null ? [] : statusChanges().filter(row => String(row.no) === String(no))
+})
+
+function clearFilters() {
+  query.value = ''
+  enrollmentFilter.value = ''
+  accountFilter.value = ''
+}
+
+watch(selected, () => {
+  enrollmentFilter.value = ''
+  accountFilter.value = ''
+})
+watch(() => route.key, () => { directoryQuery.value = '' })
+
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
-  if (!q) return roster.value
-  return roster.value.filter((s) => `${s.no} ${s.name}`.toLowerCase().includes(q))
+  return roster.value.filter(s =>
+    (!q || `${s.no} ${s.name}`.toLowerCase().includes(q)) &&
+    (!enrollmentFilter.value || (s.status || 'enrolled') === enrollmentFilter.value) &&
+    (!accountFilter.value || accountPill(s.no).label === accountFilter.value)
+  )
 })
 
 const accountOf = (no) => store.data.accounts.find((a) => a.username === no)
@@ -77,6 +112,7 @@ function nowText() {
 watch(() => props.state, () => apply(), { immediate: true })
 watch(() => route.key, () => {
   if (props.state) return
+  clearFilters()
   selected.value = findClass(route.query.klass)?.name || classes()[0]?.name || ''
   query.value = route.query.no || ''
   if (route.query.klass) nextTick(() => document.querySelector('.master-detail > :last-child')?.scrollIntoView({ block: 'start' }))
@@ -88,7 +124,7 @@ function apply() {
   loading.value = false
   banner.value = null
   selected.value = '计算机2101'
-  query.value = ''
+  clearFilters()
 
   if (v === 'addsuccess') {
     // 与真实「添加学生」走同一条路径，产物即状态：新行 + 计数更新 + 成功反馈
@@ -117,7 +153,13 @@ function apply() {
     selected.value = ''
     return
   }
-  if (v === 'emptyroster') { selected.value = '数据科学2202'; return }
+  if (v === 'emptyroster' && store.mode === 'mock') {
+    // 仅在空名单预设中补充一个空班，不清空已有班级的学生。
+    const empty = classes().find(klass => klass.students.length === 0)
+    if (!empty) store.data.classes.push({ id: 'demo-empty', name: '数据科学2203', tone: 'sky', students: [] })
+    selected.value = empty?.name || '数据科学2203'
+    return
+  }
   if (v === 'rename') { openRename(currentClass.value); return }
   if (v === 'delete') { openDelete(currentClass.value); return }
   if (v === 'searchnone') { query.value = '赵老师'; return }
@@ -141,8 +183,14 @@ function retry() {
 
 function selectClass(name) {
   selected.value = name
-  query.value = ''
+  clearFilters()
+  directoryQuery.value = ''
   banner.value = null
+  nextTick(() => {
+    const panel = document.querySelector('.roster-panel')
+    const top = document.querySelector('.topbar')?.getBoundingClientRect().bottom || 0
+    if (panel && panel.getBoundingClientRect().top < top) panel.scrollIntoView({ block: 'start' })
+  })
 }
 
 function openAdd() {
@@ -181,7 +229,23 @@ function openEnrollment(student) {
     major: student.major || '', status: student.status || 'enrolled', reason: '',
   })
 }
-function closeDialog() { dialog.open = false }
+function closeDialog() {
+  profileDrawer.value?.close()
+  dialog.open = false
+}
+
+watch(() => dialog.open, async open => {
+  if (open && dialog.kind === 'enrollment') {
+    await nextTick()
+    profileDrawer.value?.showModal()
+  }
+})
+
+function showHistory() {
+  const log = document.getElementById('enrollment-log')
+  log?.focus({ preventScroll: true })
+  log?.scrollIntoView({ block: 'start' })
+}
 
 async function saveAdd() {
   dialog.error = ''
@@ -385,11 +449,12 @@ async function submitDialog() {
   submitting.value = true
   try {
     await map[dialog.kind]?.()
+    if (!dialog.open && ['add', 'newClass'].includes(dialog.kind)) clearFilters()
+    if (!dialog.open && ['rename', 'newClass', 'delete'].includes(dialog.kind)) directoryQuery.value = ''
     if (!dialog.open && store.mode === 'api') {
       // bootstrap 使用字符串返回长整型班级 ID，开设批次时不能用本地临时 ID。
       const res = await loadTeacher()
       if (res.status !== 200) notify('名单刷新失败，请重新加载页面', 'error')
-      if (dialog.kind === 'newClass' || dialog.kind === 'add') query.value = ''
     }
   } finally { submitting.value = false }
 }
@@ -408,15 +473,15 @@ const classOptions = computed(() => classes().map((c) => c.name))
     <div class="page-head">
       <div>
         <h1 class="page-title">班级与学生</h1>
-        <p class="page-sub">{{ canManage ? '学籍管理' : '仅显示任课班级，学籍由管理员维护' }} · 学生转班只改当前归属，不改写历史课程与成绩</p>
+        <p v-if="!loading && !error" class="page-sub">{{ canManage ? '学籍管理' : '仅显示任课班级，学籍由管理员维护' }}　·　{{ classes().length }} 个班级　·　学生总数 {{ totalStudents }} 人</p>
       </div>
+      <button v-if="canManage && !loading && !error" class="btn btn-ghost" type="button" @click="showHistory">
+        <Icon name="history" :size="16" />学籍异动记录
+      </button>
     </div>
 
     <!-- 加载中 / 失败 -->
     <template v-if="loading && !error">
-      <div class="kpi-row cols-3">
-        <div v-for="i in 3" :key="i" class="card sk-kpi"><span class="sk sk-circle" /><div class="sk-stack" style="flex:1"><span class="sk sk-line w40" /><span class="sk sk-line lg" style="width:50%" /></div></div>
-      </div>
       <div class="master-detail">
         <section class="card panel">
           <div class="panel-head"><span class="sk sk-line lg" style="width:100px" /></div>
@@ -437,145 +502,138 @@ const classOptions = computed(() => classes().map((c) => c.name))
     </section>
 
     <template v-else>
-      <div class="kpi-row cols-3">
-        <div class="card kpi">
-          <span class="kpi-icon tone-lavender"><Icon name="layers" :size="20" /></span>
-          <div><div class="kpi-label">班级数</div><div class="kpi-value">{{ classes().length }}</div></div>
-        </div>
-        <div class="card kpi">
-          <span class="kpi-icon tone-primary"><Icon name="users" :size="20" /></span>
-          <div><div class="kpi-label">学生总数</div><div class="kpi-value">{{ totalStudents }}</div></div>
-        </div>
-        <div class="card kpi">
-          <span class="kpi-icon tone-mint"><Icon name="userPlus" :size="20" /></span>
-          <div>
-            <div class="kpi-label">{{ selected ? selected + ' 人数' : '当前班级人数' }}</div>
-            <div class="kpi-value">
-              {{ selected ? roster.length : '—' }}
-              <small v-if="newCount">本次新增 {{ newCount }} 人</small>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <div v-if="banner" class="notice block" :class="banner.tone">
         <Icon :name="banner.tone === 'warn' ? 'alert' : banner.tone === 'ok' ? 'checkCircle' : 'info'" :size="16" />
         <span class="notice-body">{{ plainText(banner.text) }}</span>
       </div>
 
-      <div class="master-detail" style="margin-top: 20px">
-        <!-- 左：班级目录 -->
-        <section class="card panel">
-          <div class="panel-head">
-            <h2 class="panel-title bar-lavender">班级目录</h2>
-            <span class="spacer" />
-            <button v-if="canManage" class="icon-btn" type="button" aria-label="新建班级" @click="openNewClass"><Icon name="plus" :size="16" /></button>
+      <div class="master-detail register card">
+        <section class="directory" aria-label="班级目录">
+          <div class="directory-head">
+            <h2>班级目录</h2>
+            <button v-if="canManage" class="icon-btn" type="button" aria-label="新建班级" title="新建班级" @click="openNewClass"><Icon name="plus" :size="16" /></button>
           </div>
-
           <div v-if="!classes().length" class="empty-block tight">
-            <span class="kpi-icon tone-lavender"><Icon name="layers" :size="22" /></span>
             <b>还没有班级</b>
-            <p>先创建第一个班级，才能添加学生与建立课程批次。</p>
-            <button v-if="canManage" class="btn btn-primary btn-sm" type="button" @click="openNewClass"><Icon name="plus" :size="14" />创建首个班级</button>
+            <button v-if="canManage" class="btn btn-primary btn-sm" type="button" @click="openNewClass">创建首个班级</button>
           </div>
-
-          <div v-else class="klass-list">
-            <div
-              v-for="klass in classes()"
-              :key="klass.name"
-              class="klass-item"
-              :class="{ active: selected === klass.name }"
-            >
-              <button type="button" class="klass-select" :aria-pressed="selected === klass.name" @click="selectClass(klass.name)">
-              <span class="klass-mark" :class="`tone-${klass.tone}`">{{ klass.name.slice(0, 1) }}</span>
-              <span class="klass-text"><b>{{ klass.name }}</b><span>{{ klass.students.length }} 人</span></span>
-              </button>
-              <span v-if="canManage" class="klass-more" title="重命名 / 删除" @click.stop>
-                <button type="button" aria-label="重命名班级" @click.stop="openRename(klass)"><Icon name="edit" :size="15" /></button>
-                <button type="button" aria-label="删除班级" @click.stop="openDelete(klass)"><Icon name="trash" :size="15" /></button>
-              </span>
+          <template v-else>
+            <label class="input directory-search">
+              <Icon name="search" :size="16" />
+              <input v-model="directoryQuery" type="search" placeholder="搜索班级" aria-label="搜索班级">
+            </label>
+            <div class="groups">
+              <div v-for="group in directoryGroups" :key="group.label" class="group">
+                <h3>{{ group.label }} · {{ group.items.length }}</h3>
+                <button v-for="klass in group.items" :key="klass.name" type="button" class="class-option"
+                  :aria-pressed="selected === klass.name" @click="selectClass(klass.name)">
+                  <span>{{ klass.name }}</span><small>{{ klass.students.length }} 人</small>
+                </button>
+              </div>
+              <div v-if="!directoryGroups.length" class="empty-block tight">
+                <b>未找到班级</b>
+                <button type="button" class="link-btn" @click="directoryQuery = ''">显示全部班级</button>
+              </div>
             </div>
-          </div>
-
-          <div v-if="unassigned.length" class="notice inline">
-            <Icon name="info" :size="16" />
-            <span class="notice-body"><b>无班级归属 {{ unassigned.length }} 人：</b>{{ unassigned.map((s) => s.name).join('、') }}。这些学生保留成绩，但不计入任何班级批次。</span>
-          </div>
+          </template>
+          <details v-if="canManage && unassigned.length" class="unassigned">
+            <summary>无班级归属 · {{ unassigned.length }} 人</summary>
+            <p>{{ unassigned.map(s => s.name).join('、') }}</p>
+            <p>保留成绩，不计入任何班级批次。</p>
+          </details>
         </section>
 
-        <!-- 右：名单 -->
-        <section class="card panel">
+        <section class="roster-panel" aria-label="学生名单">
           <template v-if="!selected">
             <div class="panel-head"><h2 class="panel-title">学生名单</h2></div>
             <div class="empty-block">
               <span class="kpi-icon tone-primary"><Icon name="users" :size="24" /></span>
               <b>{{ classes().length ? '先选择一个班级' : '还没有任何班级' }}</b>
-              <p>{{ classes().length ? '左侧班级目录里的名单才会加载到这里；未选择时不会显示任何学生的学号、姓名或账号状态。' : '班级是学生的当前归属，也是课程批次的基础。创建第一个班级后即可添加学生。' }}</p>
+              <p>{{ classes().length ? '在班级目录中选择班级，查看和管理学生名单。' : '班级是学生的当前归属，也是课程批次的基础。创建第一个班级后即可添加学生。' }}</p>
               <button v-if="classes().length" class="btn btn-primary btn-sm" type="button" @click="selectClass(classes()[0].name)">选择 {{ classes()[0].name }}</button>
               <button v-else-if="canManage" class="btn btn-primary btn-sm" type="button" @click="openNewClass"><Icon name="plus" :size="14" />创建首个班级</button>
             </div>
           </template>
 
           <template v-else>
-            <div class="panel-head">
-              <h2 class="panel-title">{{ selected }} · 学生名单</h2>
-              <span class="spacer" />
-              <label class="input sm search-box">
-                <Icon name="search" :size="16" />
-                <input v-model="query" placeholder="按学号或姓名搜索">
-              </label>
-              <button v-if="canManage" class="btn btn-primary btn-sm" type="button" @click="openAdd"><Icon name="userPlus" :size="14" />添加学生</button>
+            <div class="class-head">
+              <div>
+                <h2>{{ selected }}</h2>
+                <p>学生 {{ roster.length }} 人　·　在读 {{ enrolledCount }} 人
+                  <span v-if="newCount">　·　本次新增 {{ newCount }} 人</span>
+                </p>
+              </div>
+              <div v-if="canManage" class="class-actions">
+                <button class="link-btn" type="button" aria-label="重命名班级" @click="openRename(currentClass)"><Icon name="edit" :size="15" />重命名</button>
+                <button class="link-btn remove-class" type="button" aria-label="删除班级" @click="openDelete(currentClass)"><Icon name="trash" :size="15" />删除班级</button>
+              </div>
             </div>
-
-            <table v-if="filtered.length" class="table roster-table">
-              <thead><tr><th>学号</th><th>姓名</th><th>学籍状态</th><th>当前班级归属</th><th>登录账号</th><th class="right">操作</th></tr></thead>
+            <div class="roster-tools" role="search" aria-label="检索学生">
+              <label class="input">
+                <Icon name="search" :size="16" />
+                <input v-model="query" type="search" aria-label="按学号或姓名搜索" placeholder="按学号或姓名搜索">
+              </label>
+              <select v-model="enrollmentFilter" class="select" aria-label="筛选学籍状态">
+                <option value="">全部学籍</option>
+                <option v-for="option in STATUS_OPTIONS" :key="option.value" :value="option.value">{{ option.label }}</option>
+              </select>
+              <select v-model="accountFilter" class="select" aria-label="筛选登录账号">
+                <option value="">全部账号</option>
+                <option v-for="state in ['已开通','已停用','未开通']" :key="state">{{ state }}</option>
+              </select>
+              <button v-if="canManage" class="btn btn-primary" type="button" @click="openAdd"><Icon name="userPlus" :size="16" />添加学生</button>
+            </div>
+            <div v-if="hasFilters" class="filter-summary" role="status">
+              匹配 {{ filtered.length }} / {{ roster.length }} 人
+              <button class="link-btn" type="button" @click="clearFilters">清空筛选</button>
+            </div>
+            <table v-if="filtered.length" class="table student-list" :aria-label="selected + '学生名单'">
+              <thead><tr>
+                <th scope="col">姓名 / 学号</th><th scope="col">专业 / 入学年份</th>
+                <th scope="col">学籍状态</th><th scope="col">登录账号</th><th v-if="canManage" scope="col" class="right">操作</th>
+              </tr></thead>
               <tbody>
-                <tr v-for="(student, index) in filtered" :key="student.no" :class="{ 'row-new': student.isNew }">
-                  <td class="num">{{ student.no }}</td>
+                <tr v-for="student in filtered" :key="student.no" :class="{ 'row-new': student.isNew }">
                   <td>
-                    <span class="person">
-                      <span class="avatar sm" :class="TONES[index % TONES.length]">{{ student.name.slice(-1) }}</span>{{ student.name }}
-                      <span v-if="student.isNew" class="pill pill-ok no-dot">新增</span>
-                    </span>
+                    <button v-if="canManage" type="button" class="person-link" @click="openEnrollment(student)">
+                      <span><strong>{{ student.name }}</strong> <small v-if="student.isNew" class="pill pill-ok no-dot">新增</small></span>
+                      <span class="student-number">{{ student.no }}</span>
+                    </button>
+                    <span v-else class="person-link"><strong>{{ student.name }}</strong><span class="student-number">{{ student.no }}</span></span>
                   </td>
+                  <td>{{ student.major || '专业未填' }}<small>{{ student.enrollYear ? student.enrollYear + ' 级' : '年份未填' }}</small></td>
                   <td><span class="pill" :class="statusPill(student.status).cls">{{ statusPill(student.status).label }}</span></td>
-                  <td><span class="tag">{{ selected }}</span></td>
-                  <td><span class="pill" :class="accountPill(student.no).cls">{{ accountPill(student.no).label }}</span></td>
-                  <td class="right">
-                    <span class="row-actions">
-                      <button v-if="canManage" type="button" @click="openEnrollment(student)"><Icon name="edit" :size="14" />学籍</button>
-                      <button v-if="canManage" type="button" @click="openEditStudent(student)"><Icon name="edit" :size="14" />编辑</button>
+                  <td><span :class="{ 'disabled-account': accountPill(student.no).cls === 'pill-fail' }">{{ accountPill(student.no).label }}</span></td>
+                  <td v-if="canManage" class="right">
+                    <span class="student-actions">
+                      <button type="button" class="link-btn" @click="openEnrollment(student)"><Icon name="file" :size="15" />学籍档案</button>
+                      <button type="button" class="link-btn" @click="openEditStudent(student)">编辑</button>
                     </span>
                   </td>
                 </tr>
               </tbody>
             </table>
-
             <div v-else class="empty-block">
-              <span class="kpi-icon tone-sky"><Icon name="search" :size="24" /></span>
-              <b>{{ query ? '没有匹配的学生' : '该班暂无学生' }}</b>
-              <p>{{ query ? `按「${query}」没有找到学号或姓名匹配的学生，清空搜索可恢复完整名单。` : '这个班级还没有任何学生。添加学生后，名单、人数与课程批次都会同步更新。' }}</p>
-              <div class="fail-actions">
-                <button v-if="query" class="btn btn-ghost btn-sm" type="button" @click="query = ''">清空搜索</button>
-                <button v-if="canManage" class="btn btn-primary btn-sm" type="button" @click="openAdd"><Icon name="userPlus" :size="14" />添加学生</button>
-              </div>
+              <span class="kpi-icon tone-primary"><Icon :name="hasFilters ? 'search' : 'users'" :size="24" /></span>
+              <b>{{ hasFilters ? '没有匹配的学生' : '该班暂无学生' }}</b>
+              <p>{{ hasFilters ? '请检查学号、姓名或筛选条件。' : !canManage ? '请联系学籍管理员维护班级名单。' : '点击上方「添加学生」，为这个班级建立名单。' }}</p>
+              <button v-if="query" class="btn btn-ghost btn-sm" type="button" @click="query = ''">清空搜索</button>
             </div>
-
-            <div class="table-foot">
-              <span class="panel-hint" id="stu-count">{{ query ? `匹配 ${filtered.length} 人` : `共 ${filtered.length} 人` }}</span>
-              <span class="notice"><Icon name="info" :size="16" /><span>转班只改当前归属；已有课程成员关系与成绩历史保持不变。</span></span>
+            <div class="roster-foot">
+              <span id="stu-count">共 {{ filtered.length }} 人</span>
+              <span>转班仅更新当前归属，历史课程与成绩保留。</span>
             </div>
           </template>
         </section>
       </div>
 
-      <section v-if="canManage" class="card panel" style="margin-top: 20px">
+      <section v-if="canManage" id="enrollment-log" class="card panel enrollment-log" tabindex="-1">
         <div class="panel-head">
           <h2 class="panel-title bar-sky">学籍异动记录</h2>
           <span class="spacer" />
           <label class="input sm search-box">
             <Icon name="search" :size="16" />
-            <input v-model="statusFilter" placeholder="按学号 / 姓名 / 事项搜索">
+            <input v-model="statusFilter" type="search" aria-label="搜索学籍异动记录" placeholder="按学号 / 姓名 / 事项搜索">
           </label>
         </div>
         <table v-if="filteredStatusChanges.length" class="table history-table">
@@ -603,13 +661,13 @@ const classOptions = computed(() => classes().map((c) => c.name))
     </template>
 
     <!-- 弹窗 -->
-    <div v-if="dialog.open" class="dialog-backdrop" @click.self="!submitting && closeDialog()">
-      <section class="dialog-card" role="dialog" aria-modal="true" :inert="submitting"
+    <dialog v-modal @cancel.prevent aria-labelledby="classes-dialog-title" v-if="canManage && dialog.open && dialog.kind !== 'enrollment'" class="dialog-backdrop" @click.self="!submitting && closeDialog()">
+      <section class="dialog-card" :inert="submitting"
         @keydown.enter="!$event.isComposing && $event.target.tagName === 'INPUT' && submitDialog()">
         <button class="dialog-close" type="button" aria-label="关闭" @click="closeDialog"><Icon name="x" :size="16" /></button>
 
         <template v-if="dialog.kind === 'add'">
-          <h2>添加学生</h2>
+          <h2 id="classes-dialog-title">添加学生</h2>
           <p class="dialog-sub">加入 {{ selected || '（未选班级）' }}；学号同时作为登录名，账号在保存后同步创建。</p>
           <div class="dialog-fields">
             <div class="field"><label for="d-no">学号</label>
@@ -624,7 +682,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
         </template>
 
         <template v-else-if="dialog.kind === 'newClass'">
-          <h2>新建班级</h2>
+          <h2 id="classes-dialog-title">新建班级</h2>
           <p class="dialog-sub">班级是学生的当前归属；课程按「课程 × 班级」建立批次。</p>
           <div class="dialog-fields">
             <div class="field"><label for="d-cname">班级名称</label>
@@ -635,7 +693,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
         </template>
 
         <template v-else-if="dialog.kind === 'rename'">
-          <h2>重命名班级</h2>
+          <h2 id="classes-dialog-title">重命名班级</h2>
           <p class="dialog-sub">只修改名称：学生名单、课程成员关系与历史成绩都不变。</p>
           <div class="dialog-fields">
             <div class="field"><label for="d-rname">班级名称</label>
@@ -653,7 +711,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
         </template>
 
         <template v-else-if="dialog.kind === 'delete'">
-          <h2>删除班级 · 需要确认</h2>
+          <h2 id="classes-dialog-title">删除班级 · 需要确认</h2>
           <p class="dialog-sub">你正在删除「{{ dialog.target }}」。这个操作会影响课程批次的班级归属，但不会删除学生与成绩。</p>
           <div class="danger-note">
             <b>⚠️ 危险操作，请确认影响范围：</b><br>
@@ -665,7 +723,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
         </template>
 
         <template v-else-if="dialog.kind === 'editStudent'">
-          <h2>编辑学生</h2>
+          <h2 id="classes-dialog-title">编辑学生</h2>
           <p class="dialog-sub">学号即登录名，不可修改；可改姓名与所属班级。转班只改当前归属，历史成绩不变。</p>
           <div class="dialog-fields">
             <div class="field"><label for="d-eno">学号</label>
@@ -696,44 +754,73 @@ const classOptions = computed(() => classes().map((c) => c.name))
           <div v-if="dialog.error" class="danger-note" role="alert">{{ dialog.error }}</div>
         </template>
 
-        <template v-else-if="dialog.kind === 'enrollment'">
-          <h2>编辑学籍档案</h2>
-          <p class="dialog-sub">{{ dialog.student?.name }}（{{ dialog.student?.no }}）· 修改后自动生成异动记录，原因必填。</p>
-          <div class="dialog-fields">
-            <div class="field"><label for="d-enroll">入学年份</label>
-              <div class="input"><input id="d-enroll" v-model="dialog.enrollYear" placeholder="例如 2023" maxlength="4"></div>
-            </div>
-            <div class="field"><label for="d-major">专业</label>
-              <div class="input"><input id="d-major" v-model="dialog.major" placeholder="例如 计算机科学与技术"></div>
-            </div>
-            <div class="field"><label for="d-status">学籍状态</label>
-              <div class="input">
-                <select id="d-status" v-model="dialog.status" style="border:0;outline:0;background:none;flex:1">
-                  <option v-for="option in STATUS_OPTIONS" :key="option.value" :value="option.value">{{ option.label }}</option>
-                </select>
-              </div>
-            </div>
-            <div class="field"><label for="d-reason">异动原因</label>
-              <div class="input"><input id="d-reason" v-model="dialog.reason" placeholder="例如 个人申请休学，已审批通过"></div>
-            </div>
-          </div>
-          <div class="dialog-list">
-            <b>留痕说明</b>
-            <ul>
-              <li>每一项发生变化的信息都会单独写入异动记录</li>
-              <li>历史成绩与课程成员关系不受学籍状态影响</li>
-              <li>异动记录只增不改，可在下方流水按学号检索</li>
-            </ul>
-          </div>
-          <div v-if="dialog.error" class="danger-note" role="alert">{{ dialog.error }}</div>
-        </template>
-
         <div class="dialog-actions">
           <button class="btn btn-ghost" type="button" @click="closeDialog">取消</button>
           <button v-if="dialog.kind === 'delete'" class="btn btn-danger" type="button" @click="submitDialog">确认删除班级</button>
           <button v-else-if="canManage" class="btn btn-primary" type="button" :disabled="submitting" @click="submitDialog">{{ submitting ? '保存中…' : '确认' }}</button>
         </div>
       </section>
-    </div>
+    </dialog>
+    <dialog v-focus-loop v-if="canManage && dialog.open && dialog.kind === 'enrollment'" ref="profileDrawer"
+      class="dialog-backdrop profile-drawer" aria-labelledby="profile-title"
+      @cancel.prevent="!submitting && closeDialog()" @click.self="!submitting && closeDialog()">
+      <form class="profile-form" @submit.prevent="submitDialog" novalidate>
+        <header>
+          <h2 id="profile-title">学籍档案</h2>
+          <button class="icon-btn" type="button" aria-label="关闭" :disabled="submitting" @click="closeDialog"><Icon name="x" :size="16" /></button>
+        </header>
+        <div class="profile-content">
+          <section>
+            <h3>基本信息</h3>
+            <div class="profile-name">
+              <strong>{{ dialog.student.name }}</strong>
+              <span class="pill" :class="statusPill(dialog.student.status).cls">{{ statusPill(dialog.student.status).label }}</span>
+            </div>
+            <p>{{ dialog.student.no }}　·　{{ selected }}　·　账号{{ accountPill(dialog.student.no).label }}</p>
+          </section>
+          <section>
+            <h3>编辑学籍档案</h3>
+            <div class="dialog-fields" :inert="submitting">
+              <div class="field"><label for="d-enroll">入学年份</label>
+                <div class="input"><input id="d-enroll" v-model="dialog.enrollYear" placeholder="例如 2023" maxlength="4"></div>
+              </div>
+              <div class="field"><label for="d-status">学籍状态</label>
+                <div class="input">
+                  <select id="d-status" v-model="dialog.status" style="border:0;outline:0;background:none;flex:1">
+                    <option v-for="option in STATUS_OPTIONS" :key="option.value" :value="option.value">{{ option.label }}</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field"><label for="d-major">专业</label>
+                <div class="input"><input id="d-major" v-model="dialog.major" placeholder="例如 计算机科学与技术"></div>
+              </div>
+              <div class="field"><label for="d-reason">异动原因（必填）</label>
+                <div class="input"><input id="d-reason" v-model="dialog.reason" required placeholder="例如 个人申请休学，已审批通过"></div>
+              </div>
+            </div>
+            <p>每项变更单独留痕，历史成绩与课程成员关系保持不变。</p>
+          </section>
+          <section class="personal-log">
+            <h3>学籍异动记录 · {{ personalChanges.length }}</h3>
+            <p v-if="!personalChanges.length">该学生暂无学籍异动记录。</p>
+            <article v-for="item in personalChanges" :key="item.id">
+              <strong>{{ item.typeLabel }}</strong>
+              <div>{{ item.from || '—' }} → {{ item.to || '—' }}</div>
+              <p>原因　{{ item.reason || '—' }}</p>
+              <p>{{ item.time }}　·　{{ item.who || '—' }}</p>
+            </article>
+          </section>
+        </div>
+        <footer>
+          <div v-if="dialog.error" role="alert" class="danger-note">{{ dialog.error }}</div>
+          <div class="dialog-actions">
+            <button type="button" class="btn btn-ghost" :disabled="submitting" @click="closeDialog">取消</button>
+            <button type="submit" class="btn btn-primary" :disabled="submitting">{{ submitting ? '保存中…' : '保存学籍' }}</button>
+          </div>
+        </footer>
+      </form>
+    </dialog>
   </AppShell>
 </template>
+
+<style scoped src="../styles/classes.css"></style>

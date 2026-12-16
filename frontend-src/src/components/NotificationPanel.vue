@@ -5,6 +5,7 @@ import { go } from '../services/router.js'
 import { listNotifications, markAllRead, markRead, unreadCount } from '../services/notifications.js'
 import { store } from '../services/store.js'
 
+const trigger = ref(null)
 const open = ref(false)
 const props = defineProps({ beforeNavigate: Function })
 /** 触发重新计算已读状态（localStorage 变更后） */
@@ -56,7 +57,10 @@ function onDocClick(event) {
 }
 
 function onKey(event) {
-  if (event.key === 'Escape') close()
+  if (open.value && event.key === 'Escape') {
+    close()
+    trigger.value?.focus()
+  }
 }
 
 onMounted(() => {
@@ -74,6 +78,8 @@ onUnmounted(() => {
     <button
       class="icon-btn"
       type="button"
+      ref="trigger"
+      aria-haspopup="dialog"
       aria-label="通知"
       :aria-expanded="open ? 'true' : 'false'"
       @click.stop="toggle"

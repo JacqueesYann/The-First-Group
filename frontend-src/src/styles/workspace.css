@@ -1,0 +1,107 @@
+.app .workspace-heading.ledger-head {
+  padding: 0; border: 0; background: transparent; margin-bottom: 16px;
+}
+.ledger-head .page-title small { font-size: 15px; color: var(--muted); font-weight: 500; letter-spacing: normal; vertical-align: middle }
+.ledger-head .page-sub { margin-top: 4px }
+.app .ledger-tabs { margin-bottom: 16px }
+.app .ledger { padding: 0; overflow: visible; font-variant-numeric: tabular-nums }
+.ledger > :is(.sk-stack,.empty-block) { padding: 32px }
+.ledger-bar,.ledger-tools,.ledger-actions,.ledger-heading,.ledger-filters,.ledger-foot {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+}
+.ledger-bar,.ledger-tools,.ledger-foot {
+  padding: 12px 24px; gap: 16px; color: var(--muted); font-size: 12px;
+}
+.ledger-bar {
+  justify-content: space-between; background: var(--surface); border-radius: inherit;
+  position: sticky; top: var(--topbar-h); z-index: 5;
+}
+.ledger-heading h2 { color: var(--ink); font-size: 18px; font-weight: 650 }
+.ledger-heading small { font-size: 12px }
+.ledger-heading p { margin: 0; flex-basis: 100% }
+.ledger-heading .published { display: inline-flex; align-items: center; gap: 4px; color: var(--success-ink) }
+.ready,.unsaved,.save-first,.ledger-grid strong { color: var(--signal-ink); font-weight: 600 }
+.app .retract,.ledger-grid .invalid,.ledger-grid .fail { color: var(--error-ink) }
+.app .withdraw { background: var(--error-ink); color: white }
+.app .withdraw:hover { background: var(--error) }
+.ledger-tools,.ledger-foot { border-top: 1px solid var(--line) }
+.ledger-tools .input { width: clamp(200px,18vw,300px); height: 36px }
+.ledger-tools kbd { padding: 0 6px; border: 1px solid var(--line); border-radius: 4px }
+.ledger-filters { gap: 4px }
+.ledger-filters button {
+  padding: 8px 12px; border: 0; border-radius: var(--radius); background: transparent;
+  font-size: 13px; color: var(--ink-2); cursor: pointer;
+}
+.ledger-filters b { margin-left: 4px; font-weight: 600 }
+.ledger-filters button:hover { background: var(--surface-2) }
+.ledger-filters button[aria-pressed=true] { background: var(--graphite); color: white }
+.key-help,.ledger-foot span:last-child { margin-left: auto }
+.ledger-scroll { overflow: auto; max-height: clamp(320px,55dvh,720px); scroll-padding-block: 42px 8px }
+.ledger-grid {
+  width: 100%; min-width: 592px; table-layout: fixed; border-collapse: separate; border-spacing: 0;
+  font-size: 14px; text-align: left;
+}
+.ledger-grid :is(th,td) {
+  background: var(--row-bg,var(--surface)); padding: 6px 24px; height: 48px; border-top: 1px solid var(--line);
+  overflow-wrap: anywhere; text-align: left;
+}
+.ledger-grid th { position: sticky; left: 0; z-index: 1; font-weight: 600 }
+.ledger-grid thead th {
+  top: 0; left: auto; z-index: 2; height: 38px; font-size: 12px; font-weight: 500;
+  background: var(--surface-2); color: var(--ink-2); border-bottom: 1px solid var(--line);
+}
+.ledger-grid thead th:first-child { width: 31%; left: 0; z-index: 3 }
+.ledger-grid thead th:nth-child(2) { width: 20% }
+.ledger-grid thead th:nth-child(3) { width: 17% }
+.ledger-grid tr > :nth-child(2) { text-align: center }
+.ledger-grid tbody tr:first-child > * { border-top: none }
+.ledger-grid th span,.ledger-grid td:last-child { font-size: 12px; color: var(--muted); font-weight: 400 }
+.ledger-grid tbody th span { margin-left: 12px; display: inline-block }
+.ledger-grid tbody tr:hover { --row-bg: var(--surface-2) }
+.ledger-grid tbody tr:focus-within { --row-bg: var(--peach-50) }
+.ledger-grid .modified th::before { content: ''; position: absolute; left: 0; inset-block: 6px; width: 3px; background: var(--signal) }
+.ledger-grid strong { display: inline-block; margin-right: 12px }
+.ledger-grid .verdict { font-size: 13px; font-weight: 550 }
+.verdict::before { content: ''; display: inline-block; width: 6px; height: 6px; background: currentColor; border-radius: 50%; margin: 0 8px 2px 0 }
+.verdict.pass { color: var(--success-ink) }
+.verdict.missing { color: var(--warning-ink) }
+.app .ledger-grid .score-input {
+  width: 88px; max-width: 100%; height: 34px; min-height: 0; font: inherit; font-size: 16px; font-weight: 600;
+  padding: 0 4px; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius);
+}
+.app .ledger-grid .is-missing { border-style: dashed; border-color: var(--line-strong) }
+.app .ledger-grid .modified input { border-color: var(--signal) }
+.app .ledger-grid .is-invalid { color: var(--error-ink); background: var(--rose-50); border-color: var(--error) }
+.app .ledger-grid input:read-write:hover { border-color: var(--muted) }
+.app .ledger-grid input:read-write:focus { border-color: var(--signal); outline: 2px solid var(--focus); outline-offset: 1px }
+.app .ledger-grid input:read-only { border: none; background: transparent; cursor: text }
+.ledger-foot progress { width: 100px; height: 6px; accent-color: var(--success) }
+@media (max-width: 1200px) {
+  .key-help { display: none }
+  .ledger-grid :is(td,th),.ledger-bar,.ledger-tools,.ledger-foot { padding-inline: 12px }
+  .ledger-grid tbody th span { display: block; margin: 0 }
+}
+@media (max-width: 800px), (max-height: 580px) {
+  .ledger-bar { position: static }
+}
+@media (max-width: 740px) {
+  .ledger-actions { display: grid; grid-template-columns: repeat(2,1fr); width: 100% }
+  .ledger-actions .btn,.ledger-head .btn { padding-inline: 8px; font-size: 13px }
+  .ledger-tools .input { width: 100% }
+  .ledger-tools,.ledger-foot,.ledger-bar { gap: 8px }
+  .ledger-filters button { padding: 8px 4px; font-size: 12px }
+  .ledger-grid,.ledger-grid thead,.ledger-grid tbody { display: block; min-width: 0 }
+  .ledger-grid thead { position: sticky; top: 0; z-index: 3 }
+  .ledger-grid tr { display: grid; grid-template-columns: minmax(0,1fr) 34% 27% }
+  .ledger-grid thead tr th:nth-child(n),.ledger-grid tbody :is(th,td) {
+    padding-inline: 8px; width: auto; height: auto; display: flex; align-items: center;
+  }
+  .ledger-grid tr > :nth-child(2) { justify-content: center }
+  .ledger-grid tbody th { flex-direction: column; justify-content: center; align-items: start }
+  .ledger-grid thead tr th:last-child,.ledger-grid tbody td:last-child:not(.has-note) { display: none }
+  .ledger-grid tbody td.has-note {
+    grid-column: 1 / -1; border: none; padding-top: 0; flex-wrap: wrap;
+  }
+  .ledger-grid .verdict::before { margin-right: 4px }
+  .ledger-foot span:last-child { margin: 0 }
+}

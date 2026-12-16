@@ -1,0 +1,122 @@
+.catalog-tools,.search-result,.batch-summary,.course-heading,.batch-links,.catalog-help,.batch-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.catalog-tools,.search-result,.batch-summary { flex-wrap: wrap; justify-content: space-between }
+.catalog-tools,.search-result { margin-bottom: var(--space-4) }
+.course-search { width: min(100%,320px); height: 38px }
+.course-search input { min-width: 0; width: 100% }
+.catalog-tools .chip-tabs button { display: flex; align-items: center; gap: 8px; border-radius: var(--radius) }
+.chip-tabs button span { font-variant-numeric: tabular-nums; opacity: .85 }
+.catalog-tools .chip-tabs .active span { color: #ffb08a }
+.app .course-grid.catalog {
+  grid-template-columns: repeat(auto-fill,minmax(min(100%,420px),1fr));
+  gap: 16px;
+}
+.catalog .course-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: clamp(16px,1.6vw,24px);
+  container-type: inline-size;
+}
+.catalog .course-card:hover { border-color: var(--faint) }
+.catalog .course-card:focus-within,.catalog .course-card.inspecting { border-color: var(--signal-ink) }
+.course-heading { align-items: flex-start; gap: 8px }
+.course-heading > div { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.course-heading h2 { font-size: 20px; line-height: 1.4; font-weight: 650 }
+.course-name {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.course-name:hover,.course-name:focus-visible { color: var(--signal-ink) }
+.course-name .ic { color: var(--muted); vertical-align: -1px }
+.course-heading .icon-btn { flex: none; width: 30px; height: 30px; border-color: transparent; color: var(--muted) }
+.course-heading .icon-btn:hover { background: var(--primary-50); color: var(--ink) }
+.course-heading .pill { margin-top: 4px }
+.course-meta { margin-top: -8px }
+.course-heading p,.batch-row small { display: block; margin-top: 4px }
+.course-meta,.course-heading p,.search-result,.catalog-help,.batch-row small,.setup-tip { color: var(--muted); font-size: var(--fs-xs) }
+.batch-summary,.detail-meta { color: var(--ink-2); font-size: var(--fs-base) }
+.batch-summary { margin-top: 4px; gap: 4px 12px }
+.batch-summary b { color: var(--ink); font-weight: 600 }
+.catalog .progress { height: 4px }
+.batch-links { flex-wrap: wrap; gap: 6px; margin-block: 2px 4px }
+.batch-links .batch-link {
+  height: auto;
+  min-height: 30px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.batch-links .batch-link:enabled:hover { color: var(--ink); background: var(--surface-2); border-color: var(--line-strong) }
+.app .catalog .cc-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.cc-actions .btn-ghost { border-color: transparent; padding-inline: 8px; gap: 6px }
+.catalog .cc-actions .cc-go { margin-left: auto }
+.catalog-help { margin-top: 16px; gap: 6px }
+@container (max-width: 375px) {
+  .cc-actions .btn-ghost .ic { display: none }
+  .cc-actions .btn-ghost { padding-inline: 6px }
+  .course-heading h2 { font-size: var(--fs-section) }
+}
+@container (max-width: 284px) {
+  .catalog .cc-actions .cc-go { width: 100% }
+  .cc-actions .btn-ghost { flex: 1 }
+}
+@media (max-width: 740px) {
+  .catalog-head .page-sub span { display: none }
+  .app .catalog-head { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center }
+  .catalog-head .page-sub { font-size: var(--fs-xs) }
+  .catalog-head .btn { padding-inline: 8px }
+  .course-search { width: 100% }
+  .catalog-tools .chip-tabs button { gap: 4px }
+}
+.app dialog.course-detail {
+  display: block;
+  position: fixed;
+  width: min(540px,calc(100vw - 24px));
+  height: fit-content;
+  max-height: 90dvh;
+  overflow-y: auto;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  animation: dialog-in var(--motion-panel) var(--ease);
+}
+.app dialog.course-detail:not([open]) { display: none }
+.course-detail::backdrop { background: rgb(36 38 33 / 32%) }
+.detail-body { width: 100%; min-width: 0; padding: var(--card-pad-x); overflow-wrap: anywhere }
+.detail-meta { margin-top: 16px }
+.detail-body h3 { margin: 24px 0 8px; font-size: var(--fs-card) }
+.batch-row {
+  width: 100%;
+  padding: 12px 4px;
+  border: none;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.batch-row > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.batch-row:hover { background: var(--surface-2) }

@@ -2,179 +2,130 @@
 .app { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) }
 .app.no-side { grid-template-columns: minmax(0, 1fr) }
 .app :is(.card,.panel,.main-inner,.panel-head,.input,.top-actions,.course-card,.kpi,.cc-title) { min-width: 0 }
-.app :is(.panel-head,.head-actions,.page-head,.toolbar,.cc-actions,.pg-course,.fail-actions,.dialog-actions,.workspace-grade-bar) { flex-wrap: wrap }
+.app :is(.panel-head,.head-actions,.page-head,.toolbar,.cc-actions,.pg-course,.fail-actions,.dialog-actions) { flex-wrap: wrap }
 .app :is(.page-title,.panel-title,.pg-course b,.record-body,.cc-title,.kpi-label) { overflow-wrap: anywhere }
 .app :is(.seg,.input) { max-width: 100% }
 .app .seg { flex-wrap: wrap; height: auto }
-.topbar { box-shadow: 0 2px 6px #132c5505 }
 .sidebar { overflow-y: auto }
 .sidebar > * { flex-shrink: 0 }
-.nav-item.active,.nav-course.active { background: #eaf0ff; color: #244fae; font-weight: 650 }
-.nav-item.active { box-shadow: inset 3px 0 var(--primary) }
-.nav-item,.nav-course,.btn,.icon-btn,.seg button,.link-btn { transition: background-color .15s, color .15s, box-shadow .15s }
-.app :is(button,a,input,select):focus-visible { outline: 2px solid #305dcc; outline-offset: 2px }
-.app button:disabled { cursor: not-allowed; opacity: .55 }
-.app .btn:not(:disabled):active { transform: translateY(1px) }
 .app .btn-sm { min-height: 34px }
 .app .pg-klass { text-align: left; justify-content: flex-start; white-space: normal; overflow-wrap: anywhere }
-.app .pg-row:hover { background: #f6f9ff }
-.legend select { border: 1px solid var(--line-strong); border-radius: 7px; padding: 6px; max-width: 220px; background: white }
+.legend select { border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: var(--space-2); max-width: 220px; background: var(--surface) }
 .app :is(section[id],.master-detail > section) { scroll-margin-top: calc(var(--topbar-h) + 16px) }
-.quick-open,.find-field,.find-item { display: flex; align-items: center; gap: 10px }
-.quick-open { width: min(26vw,340px); border: 1px solid var(--line-strong); color: var(--muted); background: var(--surface-2); padding: 0 12px; height: 38px; border-radius: 10px; cursor: pointer; font-size: 13px }
+.quick-open,.find-field,.find-item { display: flex; align-items: center; gap: var(--space-3) }
+.quick-open { width: min(26vw,340px); border: 1px solid var(--line-strong); color: var(--muted); background: var(--surface-2); padding: 0 var(--space-3); height: 38px; border-radius: var(--radius); cursor: pointer; font-size: var(--fs-base) }
 .quick-open:hover { background: var(--primary-50); color: var(--primary) }
-.quick-open kbd { margin-left: auto; background: white; padding: 2px 5px; border-radius: 5px; border: 1px solid var(--line-strong); font: 12px var(--font) }
-.quick-find { margin: 12vh auto auto; padding: 0; width: min(94vw,560px); border: none; border-radius: 16px; color: var(--ink); box-shadow: var(--shadow-pop) }
-.quick-find::backdrop { background: #11233f61 }
-.find-field { padding: 14px 18px; color: var(--muted); border-bottom: 1px solid var(--line) }
-.find-field input { flex: 1; min-width: 0; font-size: 16px; border: 0; padding: 6px }
-.find-results { max-height: 55dvh; overflow: auto; padding: 10px }
-.find-results p { color: var(--muted); margin: 6px 12px; font-size: 13px }
-.find-item { width: 100%; padding: 11px; border-radius: 9px; text-align: left; background: white; border: none; cursor: pointer; overflow-wrap: anywhere }
+.quick-open kbd { margin-left: auto; background: var(--surface); padding: var(--space-1); border-radius: var(--radius-sm); border: 1px solid var(--line-strong); font: 12px var(--font) }
+.quick-find { margin: 12vh auto auto; padding: 0; width: min(94vw,560px); border: none; border-radius: var(--radius-xl); color: var(--ink); box-shadow: var(--shadow-pop) }
+.quick-find::backdrop { background: #22231f61 }
+.find-field { padding: var(--space-4); color: var(--muted); border-bottom: 1px solid var(--line) }
+.find-field input { flex: 1; min-width: 0; font-size: 16px; border: 0; padding: var(--space-2) }
+.find-results { max-height: 55dvh; overflow: auto; padding: var(--space-3) }
+.find-results p { color: var(--muted); margin: var(--space-2) var(--space-3); font-size: var(--fs-base) }
+.find-item { width: 100%; padding: var(--space-3); border-radius: var(--radius); text-align: left; background: var(--surface); border: none; cursor: pointer; overflow-wrap: anywhere }
 .find-item small { flex: none; color: var(--muted) }
 .find-item .ic { margin-left: auto }
 .find-item.current,.find-item:hover { background: var(--primary-50); color: var(--primary) }
-.grade-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0 }
-.grade-tools .input { width: 200px }
-.grade-tools .seg { background: var(--surface-2); box-shadow: none }
-.grade-tools .seg button { padding: 0 12px }
-.grade-tools .shortcuts { margin-left: auto }
-.app .grade-table tr:focus-within td { background: #f2f6ff }
-.edited-score td:first-child { box-shadow: inset 3px 0 var(--primary) }
 .app .score-input { scroll-margin-top: 190px }
 .app .dialog-card { max-width: calc(100vw - 24px); max-height: 90dvh; overflow: auto }
 body:has(.dialog-backdrop,dialog[open]) { overflow: hidden }
 .app .klass-item:focus-within .klass-more { opacity: 1 }
-.mobile-sort { display: none }
-#app > .notice { display: grid; max-width: min(440px,92vw); gap: 16px; margin: 12vh auto; background: white; color: var(--ink); border-radius: 18px; box-shadow: var(--shadow); padding: 28px }
-#app > .notice input { display: block; width: 100%; padding: 10px; border: 1px solid var(--line-strong); border-radius: 8px }
+#app > .notice { display: grid; max-width: min(440px,92vw); gap: var(--space-4); margin: 12vh auto; background: var(--surface); color: var(--ink); border-radius: var(--radius-xl); padding: var(--space-6) }
+#app > .notice input { display: block; width: 100%; padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius) }
 @media (max-width: 1380px) {
   .app .master-detail { grid-template-columns: 220px minmax(0,1fr) }
   .master-detail > section,.main-inner > section:has(> .table) { overflow-x: auto }
   .main-inner > section > .table { min-width: 720px }
-  .master-detail .roster-table :is(th,td) { padding-inline: 7px }
+  .master-detail .roster-table :is(th,td) { padding-inline: var(--space-2) }
   .master-detail .roster-table :is(th,td):nth-child(4) { display: none }
 }
 @media (max-width: 1200px) {
-  :root { --sidebar-w: 196px; --page-pad-x: 20px; --card-pad-x: 18px; --gap: 16px; --cell-pad-x: 10px }
+  :root { --sidebar-w: 196px; --page-pad-x: var(--space-5); --card-pad-x: var(--space-4); --gap: var(--space-4); --cell-pad-x: var(--space-3) }
   .app .course-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,400px),1fr)) }
   .app .record-grid { grid-template-columns: repeat(2,minmax(0,1fr)) }
-  .app .pg-header,.app .pg-row { grid-template-columns: 120px 52px minmax(0,1fr) 56px 56px 78px; gap: 8px }
-  .app .kpi { padding: 14px; gap: 10px }
+  .app .pg-header,.app .pg-row { grid-template-columns: 120px 52px minmax(0,1fr) 56px 56px 78px; gap: var(--space-2) }
+  .app .kpi { padding: var(--space-4); gap: var(--space-3) }
   .app .master-detail { grid-template-columns: minmax(0,1fr) }
-  .app .klass-list { grid-template-columns: repeat(auto-fit,minmax(min(220px,100%),1fr)); max-height: 245px; overflow: auto }
+  .app .klass-list { grid-template-columns: repeat(auto-fit,minmax(min(220px,100%),1fr)); max-height: 288px; overflow: auto }
   .app .klass-more { opacity: 1 }
-  .grade-tools .shortcuts { display: none }
 }
 @media (max-width: 1020px) {
   .app .split { grid-template-columns: minmax(0,1fr) }
   .app .kpi-row.cols-4 { grid-template-columns: repeat(2,minmax(0,1fr)) }
   .app .top-user .meta,.app .top-divider,.quick-open kbd { display: none }
-  .app .topbar { gap: 10px; padding-inline: 16px }
+  .app .topbar { gap: var(--space-3); padding-inline: var(--space-4) }
   .app .brand { width: auto; flex: none }
   .app .semester-select { max-width: 210px }
-  .app .workspace-grade-bar { position: static }
   .app .score-input { scroll-margin-top: 90px }
   .app .notif-panel { position: fixed; top: 60px; right: 12px; max-height: 75dvh; overflow: auto }
 }
 @media (max-width: 900px) {
   .app:not(.no-side) { grid-template-columns: minmax(0,1fr); grid-template-rows: var(--topbar-h) auto 1fr }
-  .app .sidebar { display: flex; flex-direction: row; position: static; gap: 6px; height: auto; padding: 8px 12px; overflow-x: auto; border-bottom: 1px solid var(--line) }
+  .app .sidebar { display: flex; flex-direction: row; position: static; gap: var(--space-2); height: auto; padding: var(--space-2) var(--space-3); overflow-x: auto; border-bottom: 1px solid var(--line) }
   .app .sidebar :is(.nav-label,.nav-course,.sidebar-foot,.count) { display: none }
-  .app .sidebar :is(.nav-item,.nav-logout) { flex: none; margin: 0; padding: 0 10px; gap: 6px; white-space: nowrap; height: 38px }
+  .app .sidebar :is(.nav-item,.nav-logout) { flex: none; margin: 0; padding: 0 var(--space-3); gap: var(--space-2); white-space: nowrap; height: 38px }
   .app .sidebar .nav-logout { margin-left: auto }
-  .app .nav-item.active { box-shadow: none }
 }
 @media (max-width: 740px) {
-  :root { --topbar-h: 56px; --page-pad-y: 16px; --page-pad-x: 12px; --card-pad-x: 14px; --card-pad-y: 16px; --gap: 12px; --radius-lg: 13px }
-  .app .topbar { padding: 0 12px; gap: 6px }
-  .app .brand { font-size: 16px; gap: 6px }
+  :root { --topbar-h: 56px; --page-pad-y: var(--space-4); --page-pad-x: var(--space-3); --card-pad-x: var(--space-4); --card-pad-y: var(--space-4); --gap: var(--space-3)}
+  .app .topbar { padding: 0 var(--space-3); gap: var(--space-2) }
+  .app .brand { font-size: 16px; gap: var(--space-2) }
   .app .brand-mark { width: 28px; height: 28px }
-  .app .top-actions { gap: 6px }
+  .app .top-actions { gap: var(--space-2) }
   .app .top-user,.quick-open span,.app .sidebar .ic,.app .date-tag { display: none }
   .quick-open { width: 36px; height: 36px; justify-content: center; padding: 0; margin-left: auto }
-  .app .semester-select { width: 39vw; padding-inline: 5px; font-size: 12px }
-  .app .sidebar :is(.nav-item,.nav-logout) { font-size: 13px; padding: 0 7px }
-  .app .main { padding: 16px 12px 48px }
-  .app .page-head { align-items: flex-start; gap: 12px; margin-bottom: 16px }
-  .app .page-title { font-size: 23px }
-  .app .head-actions { gap: 8px }
-  .app .panel-head { gap: 8px }
+  .app .semester-select { width: 39vw; padding-inline: var(--space-1); font-size: var(--fs-xs) }
+  .app .sidebar :is(.nav-item,.nav-logout) { font-size: var(--fs-base); padding: 0 var(--space-2) }
+  .app .main { padding: var(--space-4) var(--space-3) var(--space-7) }
+  .app .page-head { align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-4) }
+  .app .head-actions { gap: var(--space-2) }
+  .app .panel-head { gap: var(--space-2) }
   .app .kpi-row.cols-3 { grid-template-columns: repeat(3,minmax(0,1fr)) }
-  .app .kpi-row { gap: 8px }
-  .app .kpi { padding: 12px; gap: 8px; align-items: flex-start }
+  .app .kpi-row { gap: var(--space-2) }
+  .app .kpi { padding: var(--space-3); gap: var(--space-2); align-items: flex-start }
   .app .kpi .kpi-icon { width: 30px; height: 30px }
   .app .cols-3 .kpi-icon { display: none }
-  .app .kpi-value { font-size: 23px }
-  .app .kpi-value small { display: block; margin: 0; font-size: 11px }
+  .app .kpi-value small { display: block; margin: 0; font-size: var(--fs-xs) }
   .app .pg-header,.pg-course .panel-hint { display: none }
-  .app .pg-course { gap: 7px; padding: 8px 0 }
-  .app .pg-row { grid-template-columns: 1fr auto auto; padding: 12px 2px; border-top: 1px solid var(--line); border-radius: 0 }
+  .app .pg-course { gap: var(--space-2); padding: var(--space-2) 0 }
+  .app .pg-row { grid-template-columns: 1fr auto auto; padding: var(--space-3) var(--space-1); border-top: 1px solid var(--line); border-radius: 0 }
   .pg-status { grid-column: 3; grid-row: 1 }
   .pg-bar { grid-column: 1 / -1; grid-row: 2 }
-  .app .pg-num { text-align: left; font-size: 12px }
+  .app .pg-num { text-align: left; font-size: var(--fs-xs) }
   .pg-num:nth-child(4)::before { content: '未录入 '; color: var(--muted) }
   .pg-num:nth-child(5)::before { content: '不及格 '; color: var(--muted) }
   .app .record-grid { grid-template-columns: minmax(0,1fr) }
-  .app .seg button { padding-inline: 9px; font-size: 13px }
   .app .cc-actions { display: grid; grid-template-columns: repeat(3,1fr) }
   .app .cc-go { grid-column: 1 / -1; margin: 0 }
-  .app .grade-tools { gap: 8px }
-  .grade-tools .input { width: 100% }
-  .app .workspace-grade-actions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); width: 100% }
-  .app .workspace-grade-actions .btn:only-child { grid-column: 1/-1 }
-  .app .workspace-grade-actions .btn,.app .cc-actions .btn { min-height: 40px }
-  .app .grade-legend > span { display: block }
-  .app .dialog-card { padding: 18px }
+  .app .cc-actions .btn { min-height: 40px }
   .toast-host .toast { min-width: 0; width: min(92vw,440px) }
-  .app .grade-table,.app.student-shell .grades-table { min-width: 0 }
-  .app :is(.grade-table,.grades-table) :is(thead,.avatar) { display: none }
-  .app :is(.grade-table,.grades-table) tbody { display: block }
-  .app :is(.grade-table,.grades-table) tr { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 4px 8px; border-bottom: 1px solid var(--line); padding: 10px 0 }
-  .app :is(.grade-table,.grades-table) td { padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere }
-  .app .grade-table td:first-child { grid-row: 2; grid-column: 1; color: var(--muted); font-size: 12px }
-  .grade-table td:nth-child(2) { grid-row: 1; grid-column: 1 }
-  .grade-table td:nth-child(3) { grid-row: 1/3; grid-column: 3 }
-  .grade-table td:nth-child(4) { grid-row: 1/3; grid-column: 2 }
-  .grade-table td:last-child { grid-column: 1/-1 }
-  .grade-table td:last-child:empty { display: none }
-  .app .edited-score td:first-child { padding-left: 6px }
   .app .score-input { width: 72px; height: 42px; font-size: 16px }
-  .mobile-sort { display: flex; justify-content: space-between; padding: 12px 0 }
-  .app .grades-table tr { grid-template-columns: 1fr 1fr auto }
-  .grades-table td:first-child { grid-column: 1/3; font-weight: 650 }
-  .grades-table td:nth-child(8) { grid-column: 3; grid-row: 1/3 }
-  .grades-table td:nth-child(3)::before { content: '学分 ' }
-  .grades-table td:nth-child(4)::before { content: '绩点 ' }
-  .grades-table td:nth-child(6) { grid-row: 2; grid-column: 2 }
 }
 @media (max-width: 370px) {
-  .app .sidebar :is(.nav-item,.nav-logout) { padding-inline: 4px; font-size: 12px }
+  .app .sidebar :is(.nav-item,.nav-logout) { padding-inline: var(--space-1); font-size: var(--fs-xs) }
   .app .kpi .kpi-icon { display: none }
 }
 .toast-host { top: auto; bottom: max(18px,env(safe-area-inset-bottom)); pointer-events: none }
 .toast .close { pointer-events: auto }
 .app .klass-list { grid-auto-columns: minmax(0,1fr) }
-.app .klass-item { padding: 4px 6px; gap: 2px; min-width: 0 }
-.klass-select { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 7px 2px; border: 0; background: none; text-align: left; cursor: pointer }
+.app .klass-item { padding: var(--space-1) var(--space-2); gap: var(--space-1); min-width: 0 }
+.klass-select { display: flex; align-items: center; gap: var(--space-2); flex: 1; min-width: 0; padding: var(--space-2) var(--space-1); border: 0; background: none; text-align: left; cursor: pointer }
 .klass-text { min-width: 0; overflow-wrap: anywhere }
 .app .klass-more button { width: 30px; height: 34px }
 .app .row-actions button { min-height: 34px }
-.app .table-foot { gap: 10px; flex-wrap: wrap }
+.app .table-foot { gap: var(--space-3); flex-wrap: wrap }
 .app .table-foot .notice { flex: 1 1 250px }
-.app .grade-tools .seg button:first-child:not(.active) { background: transparent; color: var(--ink-2) }
-.app .grades-table .row-pending { border: none; opacity: 1; color: var(--muted) }
 @media (min-width:1201px) and (max-width:1380px) {
-  .app .master-detail { grid-template-columns: 250px minmax(0,1fr) }
+  .app .master-detail { grid-template-columns: 280px minmax(0,1fr) }
 }
 @media (max-width:900px) {
-  .app:not(.no-side) .sidebar { position: sticky; top: var(--topbar-h); z-index: 10; padding-block: 5px }
+  .app:not(.no-side) .sidebar { position: sticky; top: var(--topbar-h); z-index: 10; padding-block: var(--space-1) }
   .app:not(.no-side) :is(section[id],.master-detail > section,.score-input) { scroll-margin-top: calc(var(--topbar-h) + 60px) }
   .app .master-detail .roster-table,.main-inner > section > .history-table { min-width: 0 }
   .app :is(.roster-table,.history-table,#stats table,#members table) thead { display: none }
   .app :is(.roster-table,.history-table,#stats table,#members table) tbody { display: block }
   .app :is(.roster-table,.history-table,#stats table,#members table) tr {
-    display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7px; padding: 14px 0; border-bottom: 1px solid var(--line)
+    display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: var(--space-2); padding: var(--space-4) 0; border-bottom: 1px solid var(--line)
   }
   .app :is(.roster-table,.history-table,#stats table,#members table) td {
     border: none; padding: 0; white-space: normal; overflow-wrap: anywhere; min-width: 0
@@ -201,6 +152,57 @@ body:has(.dialog-backdrop,dialog[open]) { overflow: hidden }
 @media (max-width:370px) {
   .app .semester-select { width: 35vw }
 }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important }
+
+.legend-group { display: inline-flex; align-items: center; gap: var(--space-2) }
+.icon-btn { user-select: none }
+.num, .kpi-value, .score-badge, .cc-stats b { font-variant-numeric: tabular-nums }
+.kpi-value small { font-size: var(--fs-xs); white-space: nowrap }
+.kpi-row .kpi-icon { margin-left: auto; order: 1; align-self: flex-start; width: 36px; height: 36px }
+.kpi-row .kpi { align-items: flex-start }
+.kpi-row .kpi > div { min-width: 0 }
+.pg-header > :nth-child(n+4), .pg-status { text-align: center }
+.pg-row .pg-klass { color: var(--ink); font-weight: 550 }
+.pg-row .pg-klass:hover { color: var(--primary) }
+.pg-bar .num { min-width: 84px; text-align: right }
+.table th, .pg-header { font-weight: 550; color: var(--ink-2) }
+.app .sidebar .nav-course { height: auto; min-height: 36px; overflow-wrap: anywhere }
+.nav-course .swatch { flex-shrink: 0 }
+.nav-logout { flex-shrink: 0 }
+.app .nav-item:active,.app .nav-course:active { background: var(--primary-100) }
+.app .semester-select, .quick-open, .topbar .icon-btn { height: var(--control-small) }
+.app .quick-open { margin-left: 0 }
+.app .workspace-heading { background: transparent; border: 0; padding: 0 }
+.app .quick-open kbd { flex: none }
+.app .topbar .quick-open span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.app .chip-tabs { flex-wrap: wrap }
+.app .chip-tabs button { font-size: var(--fs-xs); min-height: 32px }
+.app .dialog-card, .quick-find { border-radius: var(--radius-xl) }
+.app .dialog-card h2 { padding-right: var(--space-6) }
+.app .dialog-backdrop { padding: var(--space-3) }
+@media (max-width: 1100px) {
+  .kpi-row .kpi-icon { width: 32px; height: 32px }
+  .app .cols-3 .kpi-value small { display: block; margin-left: 0 }
+}
+@media (max-width: 740px) {
+  :root { --fs-stat: 30px }
+  .app .kpi-row .kpi-icon { width: 28px; height: 28px }
+  .app .kpi-label { font-size: var(--fs-xs) }
+  .app .kpi-row .kpi { padding: var(--space-3); gap: var(--space-1) }
+  .app .dialog-card { padding: var(--space-4) }
+  .app .seg button { min-height: 36px; padding-inline: var(--space-2); font-size: var(--fs-xs) }
+  .app .quick-open { margin-left: auto }
+  .app .pg-status { text-align: right }
+  .app .sidebar .nav-logout { margin-left: auto }
+  .app .head-actions { max-width: 100% }
+  .proto-panel { max-width: calc(100vw - 32px) }
+}
+.app .kpi-value.batch-status-text { font-size: var(--fs-section); line-height: 1.7 }
+.app .master-detail .klass-text { grid-template-columns: minmax(0,1fr) }
+@media (min-width: 1201px) {
+  .master-detail > section:first-child { padding-inline: var(--space-4) }
+}
+@media (max-width: 740px) {
+  .app .sidebar .nav-item { flex-shrink: 0 }
+  .app .chip-tabs { gap: var(--space-1) }
+  .app .chip-tabs button { padding-inline: var(--space-2) }
 }

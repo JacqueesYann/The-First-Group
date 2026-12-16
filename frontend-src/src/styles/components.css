@@ -1,0 +1,147 @@
+/* Shared states. Native controls keep their semantics and keyboard behavior. */
+:where(button, a, select, input, .input, .card, .table td, .pill, .tag, .dropdown [role="menuitem"]) {
+  transition: background-color var(--motion-control) var(--ease),
+              border-color var(--motion-control) var(--ease),
+              color var(--motion-control) var(--ease);
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.input:focus-within, .score-input:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.app .input :is(input,select):focus-visible, .input input:focus-visible,
+.input select:focus-visible { outline: none }
+:is(.input, .score-input, .semester-select, .select, .quick-open):hover:where(:not(:has(:disabled), :disabled, .error, .is-invalid, :focus-within)) {
+  border-color: var(--faint);
+}
+:is(.input,.select,.score-input,.semester-select):active { border-color: var(--primary) }
+.select {
+  min-height: var(--control-height);
+  max-width: 100%;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+select:not(:disabled) { cursor: pointer }
+input:is([type="radio"],[type="checkbox"]) {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+input:is([type="radio"],[type="checkbox"]):enabled:hover { outline: 2px solid var(--primary-100); outline-offset: 2px }
+input:is([type="radio"],[type="checkbox"]):enabled:active { accent-color: var(--primary-700) }
+:is(button, input, select):disabled, [aria-disabled="true"], .input:has(:disabled), .is-disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+.input :disabled { opacity: 1 }
+.btn-primary:enabled:active { background: var(--primary-700) }
+:is(.btn-soft,.btn-ghost,.icon-btn,.link-btn,.row-actions button,.quick-open):enabled:active {
+  background: var(--primary-100);
+  color: var(--primary-700);
+}
+.btn-danger:enabled:active { background: #942525 }
+:is(.input.error,.input:has([aria-invalid="true"]),.score-input.is-invalid,[aria-invalid="true"],.is-error) {
+  border-color: var(--error);
+  outline-color: var(--error);
+}
+:is(button,select,input,.input,.card,.table,.dialog-card,.drawer,.popover,.dropdown,.toast,.pill,.tag,.seg).is-error,
+input:is([type="radio"],[type="checkbox"])[aria-invalid="true"] {
+  outline: 2px solid var(--error);
+  outline-offset: 2px;
+}
+.card.is-interactive:hover, .course-card:hover, .page-card:hover { border-color: var(--line-strong) }
+.card.is-interactive:active, .card[aria-selected="true"], .table tr[aria-selected="true"] td,
+.table tr.is-interactive:active td { background: var(--primary-50) }
+.table tr.is-error td { background: var(--rose-50); color: var(--error-ink) }
+.table tr:focus-visible { outline-offset: -2px }
+:is(.pill,.tag,.badge) { font-size: var(--fs-xs); font-weight: 550; border-radius: var(--radius-sm) }
+.badge { display: inline-flex; padding: var(--space-1) var(--space-2); background: var(--surface-2); color: var(--ink-2) }
+button:is(.pill,.tag,.badge):enabled:hover, :is(.seg,.chip-tabs) button:not(.active):enabled:hover {
+  background: var(--primary-50);
+  color: var(--primary-600);
+}
+button:is(.pill,.tag,.badge):enabled:active, :is(.seg,.chip-tabs) button:enabled:active { background: var(--primary-100); color: var(--primary-700) }
+:is(.seg,.chip-tabs) button[aria-selected="true"] { background: var(--primary-50); color: var(--primary-600) }
+
+/* Surface primitives for panels and menus */
+.drawer,.popover,.dropdown {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-pop);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 50;
+  width: min(440px,100vw);
+  padding: var(--space-5);
+  border-radius: var(--radius-xl) 0 0 var(--radius-xl);
+  animation: drawer-in var(--motion-panel) var(--ease);
+}
+.popover,.dropdown {
+  position: absolute;
+  z-index: 40;
+  max-width: calc(100vw - 24px);
+  max-height: 70dvh;
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
+}
+.dropdown :is(button,[role="menuitem"]) {
+  display: flex;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+.dropdown :is(button,[role="menuitem"]):hover:not(:disabled,[aria-disabled="true"]) { background: var(--surface-2) }
+.dropdown :is(button,[role="menuitem"]):active:not(:disabled,[aria-disabled="true"]),
+.dropdown [aria-current="true"] { background: var(--primary-50); color: var(--primary-600) }
+:is(.drawer,.popover,.dropdown,.dialog-card,.toast,.notif-panel,.quick-find) :is(.close,.dialog-close):hover { background: var(--surface-2) }
+:is(.drawer,.popover,.dropdown,.dialog-card,.toast,.notif-panel,.quick-find) :is(.close,.dialog-close):active { background: var(--line) }
+:is(.dialog-card,.drawer,.popover,.dropdown,.toast)[aria-busy="true"] { cursor: progress }
+.quick-find[open],.notif-panel,.popover,.dropdown,.proto-panel:not([hidden]) { animation: dialog-in var(--motion-panel) var(--ease) }
+.main-inner,.login-card,.denied-card { animation: page-in var(--motion-page) var(--ease) }
+@keyframes drawer-in { from { opacity: 0; transform: translateX(12px) } }
+@keyframes page-in { from { opacity: 0 } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Full-screen modal surface. Drawers and course details own their geometry. */
+.app dialog.dialog-backdrop:has(> .dialog-card) {
+  margin: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  grid-template-columns: minmax(0, 1fr);
+  border: 0;
+  color: var(--ink);
+}
+dialog.dialog-backdrop:has(> .dialog-card)::backdrop { background: transparent }
+.app dialog.dialog-backdrop > .dialog-card {
+  min-width: 0;
+  max-width: 100%;
+  max-height: calc(100dvh - 24px);
+  overflow-wrap: anywhere;
+}
+.dialog-card .input select { min-width: 0 }
+kbd { font-family: var(--font); font-size: var(--fs-xs) }

@@ -48,7 +48,7 @@ export const STATES = [
   S('S04-空-无班级', 'classes', '左栏空 · 无班级', { variant: 'noclass' }, '空态 + 创建首个班级'),
   S('S05-添加学生-操作成功', 'classes', '操作成功 · 添加学生', { variant: 'addsuccess' }, '新成员进名单、计数更新、成功反馈'),
   S('S05-添加学生-被拒-学号已存在', 'classes', '操作被拒 · 学号已存在', { variant: 'dupno' }, '弹窗指出重复学号，不新增记录'),
-  S('S05-空-该班无学生', 'classes', '右栏空 · 该班无学生', { variant: 'emptyroster' }, '选中数据科学2202：名单空态'),
+  S('S05-空-该班无学生', 'classes', '右栏空 · 该班无学生', { variant: 'emptyroster' }, '选中空班级，显示添加学生入口'),
   S('S06-重命名班级-只改名不动名单', 'classes', '重命名班级', { variant: 'rename' }, '改名后名单与历史关系数量不变'),
   S('S07-删除班级-不级联删学生与成绩', 'classes', '删除班级 · 危险确认', { variant: 'delete' }, '危险确认写明不级联删除'),
   S('S08-搜索学生-无匹配', 'classes', '搜索无匹配', { variant: 'searchnone' }, '计数 0 与空结果提示'),

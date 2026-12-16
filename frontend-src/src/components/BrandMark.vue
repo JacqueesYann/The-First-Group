@@ -1,5 +1,5 @@
 <script setup>
-import mark from '../assets/xuejitai-mark.png'
+import mark from '../assets/xuejitai-mark.svg'
 </script>
 
 <template>
