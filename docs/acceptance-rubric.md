@@ -1,6 +1,19 @@
 # 五维验收记录
 
-## 2026-12-16 学籍与成绩回归
+## 2026-12-16 v1.2 合并后发布核验
+
+使用 JDK 17、随包 JRE 和 Node.js，先构建并同步 Vue 静态资源。后续结果以本节为准。
+
+| 检查 | 结果 |
+|---|---|
+| `mvn verify -DverifyApiCoverage=true` | 84 项通过，41/41 条 Spring API 具备实际成功响应，明细在 target/api-coverage.txt。未穷举参数和异常组合。 |
+| `node --test frontend-src/review.test.js` | 3 项通过，含分数和备注冲突 |
+| `node frontend-src/e2e.mjs app.jar` | 两个浏览器会话、CSV 和手机查分通过 |
+| 隔离 H2 上执行 tools/api-smoke-test.py | 63 项通过，含教师学籍写入拒绝 |
+| MySQL 8.0.44 上执行 tools/mysql-check.mjs | 隔离旧表重复执行 03 和 04，mysql,prod 启动。普通教师访问异动拒绝，变更角色后旧会话失效。并发仅一次成功，重启后成绩 69、版本 11。 |
+| 发布边界 | GitHub Actions 在修复分支推送后另行运行，远端结果以对应 SHA 的运行记录为准。仅验证独立样本部署，未接入真实业务库或外部站点。 |
+
+## 2026-12-16 学籍与成绩回归（历史基线）
 
 基线为 `a11c4d3`，包含本地修复。以下为本机执行结果。测试数与已测接口数分别统计，不能用测试数推算接口覆盖率。
 

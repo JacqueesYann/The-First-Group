@@ -2,7 +2,7 @@ name: Build and verify
 
 'on':
   push:
-    branches: [main]
+    branches: [main, 'codex/grade-release-checks']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -15,9 +15,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
