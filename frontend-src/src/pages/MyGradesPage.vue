@@ -7,6 +7,7 @@ import { go, route } from '../services/router.js'
 import { logoutSession, notify, semesters, store } from '../services/store.js'
 import { PASS_LINE, student } from '../data/mock.js'
 import { plainText } from '../services/text.js'
+import { downloadTranscript } from '../services/remote.js'
 
 const props = defineProps({ state: { type: Object, default: null } })
 
@@ -179,6 +180,19 @@ function clearFilters() {
   query.value = ''
 }
 
+async function exportTranscript() {
+  if (store.mode !== 'api') {
+    notify('成绩单导出需要连接真实服务', 'error')
+    return
+  }
+  try {
+    await downloadTranscript()
+    notify('成绩单已导出', 'ok')
+  } catch (error) {
+    notify(error?.message || '成绩单导出失败', 'error')
+  }
+}
+
 function viewRetake() {
   setFilter('fail')
   notify('已筛选不及格课程', 'info')
@@ -209,6 +223,9 @@ async function logout() {
         </div>
       </div>
       <div class="head-actions">
+        <button class="btn btn-ghost btn-sm" type="button" :disabled="store.mode !== 'api'" title="导出本人全学期成绩单 CSV" @click="exportTranscript">
+          <Icon name="download" :size="14" />导出成绩单
+        </button>
         <label class="input sem-select" title="选择学期">
           <Icon name="calendar" :size="15" />
           <select v-model="semesterId" aria-label="成绩学期" @change="clearFilters">

@@ -1,6 +1,6 @@
 
 import { store, notify } from './store.js'
-import { del, get, patch, post, put, request, seg } from './http.js'
+import { del, get, getToken, patch, post, put, request, seg } from './http.js'
 
 const TONES = ['primary', 'lavender', 'peach', 'mint', 'sky']
 
@@ -265,6 +265,27 @@ export const addMembers = (code, klass, nos) =>
 
 export const removeMember = (code, klass, no) =>
   del(`/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/members/${seg(no)}`)
+
+/** 学生本人全学期成绩单：带 BOM 的 UTF-8 CSV，Excel 可直接打开。 */
+export async function downloadTranscript() {
+  const token = getToken()
+  const response = await fetch('/api/student/transcript.csv', {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  if (!response.ok) {
+    const payload = await response.clone().json().catch(() => ({}))
+    throw new Error(payload?.message || `成绩单导出失败（HTTP ${response.status}）`)
+  }
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `学绩台_成绩单_${store.session?.username || 'student'}.csv`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
 
 export const downloadGradesCsv = (code, klass) =>
   request('GET', `/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/grades.csv`,
