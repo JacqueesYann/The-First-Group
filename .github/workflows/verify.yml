@@ -43,7 +43,7 @@ jobs:
           cp frontend-src/dist/assets/* src/main/resources/static/assets/
 
       - name: Run Maven tests and build JAR
-        run: mvn --batch-mode --no-transfer-progress clean verify -DverifyApiCoverage=true
+        run: mvn --batch-mode --no-transfer-progress clean verify -Dmaven.compiler.release=8 -DverifyApiCoverage=true
 
       - name: Browser regression on isolated H2
         working-directory: frontend-src

@@ -105,6 +105,17 @@ try {
   assert.equal(await semester.inputValue(),'2025-2')
   assert.ok(await mobile.locator('tbody tr').count() > 0)
   assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  const [, transcript] = await Promise.all([
+    mobile.waitForResponse(r => r.url().endsWith('/api/student/transcript.csv'))
+      .then(r => assert.equal(r.status(), 200)),
+    mobile.waitForEvent('download'), button(mobile, '导出成绩单').click()
+  ])
+  assert.equal(transcript.suggestedFilename(), '学绩台_成绩单_20230101.csv')
+  const records = (await readFile(await transcript.path(), 'utf8')).trimEnd().split(/\r?\n/).slice(1)
+  assert.ok(records.every(line => line.startsWith('20230101,李明,')))
+  assert.ok(records.some(line => line.includes(',SE301,') && line.endsWith(',86,3,良,已公布')))
+  assert.ok(records.some(line => line.includes(',CS101,') && line.endsWith(',,,未公布,未公布')))
+  console.log('PASS: downloaded transcript contains historical grade and hides current draft')
   assert.deepEqual(errors,[])
   console.log('PASS: hidden draft, narrow student view and semester change')
 } finally {
