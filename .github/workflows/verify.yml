@@ -43,7 +43,7 @@ jobs:
           cp frontend-src/dist/assets/* src/main/resources/static/assets/
 
       - name: Run Maven tests and build JAR
-        run: mvn --batch-mode --no-transfer-progress clean verify
+        run: mvn --batch-mode --no-transfer-progress clean verify -DverifyApiCoverage=true
 
       - name: Smoke test the packaged application
         env:
@@ -72,5 +72,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: xuejitai-jar
-          path: target/xuejitai-backend-1.0.0.jar
+          path: |
+            target/xuejitai-backend-1.0.0.jar
+            target/api-coverage.txt
           if-no-files-found: error

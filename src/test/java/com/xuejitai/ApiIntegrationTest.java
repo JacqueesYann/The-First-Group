@@ -126,6 +126,11 @@ class ApiIntegrationTest {
     @TestConfiguration
     static class CounterConfig {
         @Bean
+        org.springframework.boot.test.autoconfigure.web.servlet.MockMvcBuilderCustomizer recordApiCalls() {
+            return builder -> builder.alwaysDo(ApiCoverage::record);
+        }
+
+        @Bean
         QueryCounter queryCounter() {
             return new QueryCounter();
         }
@@ -157,6 +162,47 @@ class ApiIntegrationTest {
         assertEquals(0, data.path("unassigned").size());
         assertEquals(0, data.path("statusChanges").size());
         assertTrue(data.path("classes").size() > 0);
+    }
+
+    @org.junit.jupiter.api.AfterAll
+    static void reportCoverage(@Autowired org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping mappings) throws Exception {
+        ApiCoverage.report(mappings);
+    }
+
+    @Test
+    void adminCanCreateRenameAndListClasses() throws Exception {
+        String t = loginAdmin();
+        call(json(post("/api/classes"), t, obj("name", "测试一班")), 201);
+        call(json(post("/api/classes"), t, obj("name", "测试一班")), 409);
+        JsonNode renamed = call(json(patch("/api/classes/{name}", "测试一班"), t, obj("name", "测试二班")), 200);
+        assertEquals("测试二班", renamed.path("data").path("name").asText());
+        JsonNode classes = call(auth(get("/api/classes"), t), 200).path("data");
+        assertTrue(classes.path("classes").toString().contains("测试二班"));
+        assertEquals(classes.path("unassigned"), call(auth(get("/api/students/unassigned"), t), 200).path("data"));
+    }
+
+    @Test
+    void teacherOverviewAndStudentSemestersArePopulated() throws Exception {
+        String t = login("T0012");
+        assertTrue(call(auth(get("/api/teacher/overview"), t), 200).path("data").path("courses").size() > 0);
+        String s = login("20230101");
+        assertTrue(call(auth(get("/api/semesters"), s), 200).path("data").size() > 1);
+        call(auth(get("/api/teacher/overview"), s), 403);
+    }
+
+    @Test
+    void removeDraftMemberUpdatesRosterAndVersion() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        String no = b.path("grades").get(0).path("no").asText();
+        call(auth(delete(BATCH + "/members/{no}", KLASS, no), t), 200);
+        assertEquals(b.path("grades").size() - 1, batch(t).path("grades").size());
+        assertEquals(version(b) + 1, dbVersion());
+    }
+
+    @Test
+    void healthIsReady() throws Exception {
+        assertEquals("UP", call(get("/api/health"), 200).path("data").path("status").asText());
     }
 
     @Test
