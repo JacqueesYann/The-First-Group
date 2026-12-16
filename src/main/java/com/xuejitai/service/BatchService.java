@@ -148,7 +148,9 @@ public class BatchService {
                         "value", String.valueOf(raw), "reason", "请输入 0–100 的整数"));
                 continue;
             }
-            String rawRemark = item.getRemark() == null ? "" : item.getRemark().trim();
+            // 三列 CSV 和旧客户端不传备注，只有显式传空字符串才清空。
+            String oldRemark = grade.getRemark() == null ? "" : grade.getRemark();
+            String rawRemark = item.getRemark() == null ? oldRemark : item.getRemark().trim();
             if (rawRemark.length() > 200) {
                 offenders.add(ApiResponse.map("no", no, "name", grade.getStudentName(),
                         "value", rawRemark, "reason", "备注不能超过 200 个字"));
@@ -156,7 +158,6 @@ public class BatchService {
             }
             Integer next = raw == null ? null : raw.intValue();
             Integer old = grade.getScore();
-            String oldRemark = grade.getRemark() == null ? "" : grade.getRemark();
             boolean scoreChanged = (old == null && next != null) || (old != null && !old.equals(next));
             boolean remarkChanged = !rawRemark.equals(oldRemark);
             if (scoreChanged || remarkChanged) {

@@ -2,6 +2,10 @@
 
 教师在「课程工作台」可先导出 CSV，再用「导入 CSV → 预览并核对」检查覆盖分数、跨及格线变化和漏报。**有成绩的行必须保留正确的学号和姓名**。保存草稿遇到版本冲突时，点击「对比并合并」，选择需要保留的分数，再保存。详见[复测步骤及结果](docs/grade-review.md)。
 
+## 2026-12-16 发布前复测
+
+基于 `a11c4d3` 加本地修复。[五维验收记录](docs/acceptance-rubric.md)列出学籍接口的独立用例、MySQL 回查结果与交付边界。三列 CSV 只更新成绩，保留教师备注。
+
 ## 真实 MySQL 隔离验证
 
 Windows 下使用 Node.js 20 以上、MySQL Server 8.4 和随包 JRE。在项目根目录运行 `node tools/mysql-check.mjs`。默认使用 `C:/Program Files/MySQL/MySQL Server 8.4/bin`，其他安装位置可设置环境变量 `MYSQL_BIN` 指向含 mysqld.exe 和 mysql.exe 的目录。
@@ -321,3 +325,4 @@ Copy-Item -Force target\xuejitai-backend-1.0.0.jar app.jar
 | 21 | 2026-12-07 16:36 | 课程统计只有计数，没有平均分和分数段（原第 20 项） | `/api/courses/{code}/stats` 与批次详情的 `batch` 对象新增 `avg`（保留一位小数）、`max`、`min` 和 `bands`（不及格 / 60-69 / 70-79 / 80-89 / 90-100，100 分归入最后一段）。只统计合法成绩，未录入和非法值不计入，全部未录入时三项为 `null`；原有字段含义不变，前端不改也能继续工作。新增 5 个测试：边界分数（0、59、60、69、100）的分段、未录入与非法值排除、平均分四舍五入、空列表安全，以及接口端到端（含学生访问 403）。共 66 个测试全部通过。 |
 | 22 | 2026-12-08 09:55 | README 接口一览与代码不同步 | 补齐第 2、16、17、18、19 项优化新增的 7 个接口；修正 `/auth/logout` 已不是"token 无状态"的旧说明。 |
 | 23 | 2026-12-10 11:30 | 缺少学籍档案与异动追溯 | `t_student` 新增 `enroll_year` / `major` / `status` / `status_updated_at`（H2 用 `ALTER ... IF NOT EXISTS` 兼容老库），新增只增表 `t_status_change`。新增 `PATCH /api/students/{no}/enrollment`（入学年份/专业/学籍状态，原因必填、逐项留痕，非法状态 400 `INVALID_STATUS`）与 `GET /api/status-changes`（按学号或全部）。新生入学、转班、删除班级自动写入异动。教师端「班级与学生」页新增学籍状态列、学籍编辑弹窗与异动流水面板，MOCK/API 双模式同步。契约升至 v1.1。 |
+| 24 | 2026-12-16 10:22 | 补齐学籍验证与 CSV 备注保留并同步交付包 | 补录上一轮本地修改。76 项 Java、2 项前端、62 项 H2 冒烟通过，MySQL 8.0.44 样本库核验学籍与并发。 |

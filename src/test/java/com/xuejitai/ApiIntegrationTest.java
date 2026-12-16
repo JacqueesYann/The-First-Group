@@ -820,6 +820,60 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void enrollmentUpdateRecordsEachChangedField() throws Exception {
+        String t = login("T0012");
+        JsonNode data = call(json(patch("/api/students/20230101/enrollment"), t,
+                obj("major", "数据科学", "status", "suspended", "reason", "学籍核验")), 200).path("data");
+        assertEquals(2, data.path("changed").asInt());
+        assertEquals("suspended", jdbc.queryForObject(
+                "SELECT status FROM t_student WHERE student_no='20230101'", String.class));
+        JsonNode rows = call(auth(get("/api/status-changes").param("student", "20230101")
+                .param("limit", "2"), t), 200).path("data");
+        assertEquals(2, rows.size());
+        assertEquals("status", rows.get(0).path("type").asText());
+        assertEquals("major", rows.get(1).path("type").asText());
+        assertEquals("数据科学", rows.get(1).path("to").asText());
+        for (JsonNode row : rows) {
+            assertEquals("20230101", row.path("no").asText());
+            assertEquals("学籍核验", row.path("reason").asText());
+        }
+    }
+
+    @Test
+    void enrollmentRejectsInvalidChangesWithoutHistory() throws Exception {
+        String t = login("T0012");
+        String path = "/api/students/20230101/enrollment";
+        int before = jdbc.queryForObject("SELECT COUNT(*) FROM t_status_change", Integer.class);
+        assertEquals("INVALID_STATUS", call(json(patch(path), t,
+                obj("status", "unknown", "reason", "测试")), 400).path("code").asText());
+        call(json(patch(path), t, obj("major", "数据科学", "reason", "  ")), 400);
+        assertEquals(before, (int) jdbc.queryForObject("SELECT COUNT(*) FROM t_status_change", Integer.class));
+    }
+
+    @Test
+    void studentsCannotEditEnrollmentOrReadStatusChanges() throws Exception {
+        String s = login("20230101");
+        call(json(patch("/api/students/20230101/enrollment"), s,
+                obj("status", "suspended", "reason", "测试")), 403);
+        call(auth(get("/api/status-changes"), s), 403);
+    }
+
+    @Test
+    void csvPreservesRemarkUntilExplicitlyCleared() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        JsonNode row = b.path("grades").get(0);
+        String no = row.path("no").asText();
+        saveGrades(t, version(b), 200, gradeItem(no, 80.0).put("remark", "复核通过"));
+        String csv = no + "," + row.path("name").asText() + ",86\n";
+        importCsv(t, dbVersion(), csv.getBytes(StandardCharsets.UTF_8), 200);
+        assertEquals(Integer.valueOf(86), dbScore(no));
+        assertEquals("复核通过", batch(t).path("grades").get(0).path("remark").asText());
+        saveGrades(t, dbVersion(), 200, gradeItem(no, 86.0).put("remark", ""));
+        assertEquals("", batch(t).path("grades").get(0).path("remark").asText());
+    }
+
+    @Test
     void transferKeepsGradesInTheOldBatches() throws Exception {
         String t = login("T0012");
         JsonNode b = batch(t);

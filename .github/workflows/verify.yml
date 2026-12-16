@@ -33,6 +33,7 @@ jobs:
         working-directory: frontend-src
         run: |
           npm ci
+          node --test review.test.js
           npm run build
 
       - name: Bundle frontend for Spring Boot

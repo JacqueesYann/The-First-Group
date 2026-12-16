@@ -1,4 +1,4 @@
-// Windows, Node 20+, MySQL 8.4. Only starts a private server in a new directory.
+// Windows, Node 20+, MySQL 8.0 / 8.4. Only starts a private server in a new directory.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -40,9 +40,10 @@ function run(exe, args, extra={}) {
   return r.stdout.trim()
 }
 function sql(input) {
-  return run(mysql, ['--no-defaults','--no-login-paths','--protocol=TCP','-h',host,'-P',String(dbPort),
+  // MySQL 8.0 lacks --no-login-paths. Isolate the login file in the fresh directory.
+  return run(mysql, ['--no-defaults','--protocol=TCP','-h',host,'-P',String(dbPort),
     '-uroot','--ssl-mode=REQUIRED','--default-character-set=utf8mb4','-BN','--connect-timeout=2'],
-    {input,env:{...process.env,MYSQL_PWD:admin}})
+    {input,env:{...process.env,MYSQL_TEST_LOGIN_FILE:join(dir,'unused.mylogin.cnf'),MYSQL_PWD:admin}})
 }
 function start(exe,args,name,env={}) {
   const fd = openSync(join(dir,name+'.log'),'a')
@@ -109,6 +110,17 @@ try {
   writeFileSync(init,"ALTER USER 'root'@'localhost' IDENTIFIED BY '"+admin+"';\n")
   await boot(true)
   const t=await login('T0012'), s=await login('20230101')
+  const enrollment='/students/20230101/enrollment'
+  const history='/status-changes?student=20230101&limit=1'
+  const change={major:'数据科学',reason:'学籍核验'}
+  await api(enrollment,s,change,'PATCH',403)
+  await api(history,s,undefined,'GET',403)
+  await api(enrollment,t,{...change,reason:''},'PATCH',400)
+  assert.equal((await api(enrollment,t,change,'PATCH')).changed,1)
+  const [record]=await api(history,t)
+  assert.deepEqual([record.no,record.type,record.to,record.reason],['20230101','major',change.major,change.reason])
+  assert.equal(sql("SELECT major FROM xuejitai.t_student WHERE student_no='20230101'"),change.major)
+  console.log('PASS: PATCH enrollment, GET status-changes, required reason, student restrictions and SQL readback')
   const initial=await api(batch,t)
   assert.equal(initial.batch.version,7)
   const csv='学号,姓名,成绩\n20230101,李明,0\n20230102,王芳,\n'

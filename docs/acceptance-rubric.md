@@ -1,5 +1,22 @@
 # 五维验收记录
 
+## 2026-12-16 学籍与成绩回归
+
+基线为 `a11c4d3`，包含本地修复。以下为本机执行结果。测试数与已测接口数分别统计，不能用测试数推算接口覆盖率。
+
+| 核查对象 | 可复跑的证据 | 本次结果 |
+|---|---|---|
+| PATCH /api/students/{no}/enrollment | ApiIntegrationTest.enrollmentUpdateRecordsEachChangedField、enrollmentRejectsInvalidChangesWithoutHistory | 修改专业与状态产生两条流水，非法状态及空白原因返回 400，拒绝操作不新增流水 |
+| GET /api/status-changes | enrollmentUpdateRecordsEachChangedField、studentsCannotEditEnrollmentOrReadStatusChanges | 按学号取最近两条，核对顺序、原因和专业。学生查询及修改均为 403 |
+| 成绩备注 | csvPreservesRemarkUntilExplicitlyCleared | 修复前导入后备注为空。修复后分数从 80 改到 86 时保留备注，显式提交空字符串可清空 |
+| 打包 | `node --test frontend-src/review.test.js`、`npm.cmd --prefix frontend-src run build`、同步静态资源后 `mvn -o verify`（需已缓存依赖） | 前端 2 项通过，构建成功，Java 76 项通过，0 跳过 |
+| 随包 JRE 与 H2 内存样本库 | 启动新包后执行 `python tools/api-smoke-test.py <隔离实例地址>` | 62 项通过，首页引用本次构建的 JS。已同步根目录 app.jar |
+| MySQL 8.0.44 独立样本库 | 设置 MYSQL_BIN 后执行 `node tools/mysql-check.mjs` | 学生读写拒绝、原因必填、教师修改专业和异动回查通过，SQL 核对专业。并发返回 200 和 409，仅新增一条成绩审计。重启数据库和应用后 SQL 与学生端均读到 65 分，版本 11 |
+
+MySQL 复测使用新库。已有 MySQL 库升级前需检查 `t_grade.remark`，缺列时备份并在测试副本验证 `ALTER TABLE t_grade ADD COLUMN remark VARCHAR(200) NULL`。本轮未执行旧库迁移。学生真实数据、教师试用耗时和远端 CI 结果均未纳入本机验证。
+
+## CSV 与窄屏查分验收
+
 适用范围为学绩台本机试用版。本轮补齐教师成绩 CSV 入口和学生窄屏查分。评分以可复测证据为准。
 
 | 维度 | 权重 | 本轮交付与验收 | 仍需证据 |
