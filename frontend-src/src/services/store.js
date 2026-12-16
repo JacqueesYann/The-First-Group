@@ -29,7 +29,6 @@ export const store = reactive({
   teacherCourses: [],
   teacherSemesters: [],
   /** 学生成绩汇总（来自 /api/student/grades 的 summary） */
-  studentSummary: null,
   /** 可变的 MOCK 数据（唯一事实源；页面不各自持有一份） */
   data: { courses: [], classes: [], semesters: [], changes: [], unassigned: [], accounts: [] },
   /** 顶栏消息 / 操作反馈 */

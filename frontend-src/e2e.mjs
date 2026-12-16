@@ -21,10 +21,17 @@ try {
   assert.ok(port, logs.slice(-1200))
   const url = 'http://127.0.0.1:' + port
   browser = await chromium.launch({ channel: process.env.XJT_BROWSER || undefined })
+  const summaries = new Map()
   async function login(user, width = 1366) {
     const page = await browser.newPage({ viewport:{width,height:850} })
     page.setDefaultTimeout(9000)
     page.on('pageerror', err => errors.push(err.message))
+    page.on('response', async response => {
+      const resource = new URL(response.url())
+      if (resource.pathname === '/api/student/grades' && response.ok()) {
+        summaries.set(resource.searchParams.get('semester'), (await response.json()).data.summary)
+      }
+    })
     await page.goto(url)
     await page.getByPlaceholder('请输入登录名').fill(user)
     await page.getByPlaceholder('请输入口令').fill('123456')
@@ -86,7 +93,15 @@ try {
   const course = mobile.locator('tbody tr').filter({hasText:'CS101'}).first()
   assert.match(await course.innerText(),/未公布|待公布/)
   assert.ok(!(await mobile.locator('body').innerText()).includes('复核通过'))
+  async function checkSummary() {
+    const summary = summaries.get(await semester.inputValue())
+    assert.ok(summary)
+    assert.equal(await mobile.locator('.gpa-line b').innerText(), summary.gpa == null ? '—' : Number(summary.gpa).toFixed(2))
+    if (summary.classAvg == null) assert.equal(await mobile.locator('.compare-line').count(), 0)
+  }
+  await checkSummary()
   await semester.selectOption('2025-2')
+  await checkSummary()
   assert.equal(await semester.inputValue(),'2025-2')
   assert.ok(await mobile.locator('tbody tr').count() > 0)
   assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth))

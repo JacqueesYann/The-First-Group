@@ -47,10 +47,10 @@ const avgNumber = computed(() => {
 })
 const avg = computed(() => avgNumber.value === null ? '—' : String(avgNumber.value))
 const classAverage = computed(() => {
-  if (store.mode === 'api' && store.studentSummary?.classAvg != null) return store.studentSummary.classAvg
+  if (store.mode === 'api') return semester.value?.summary?.classAvg ?? null
   return CLASS_AVERAGE
 })
-const classDelta = computed(() => avgNumber.value === null ? '—' : Math.round((classAverage.value - avgNumber.value) * 10) / 10)
+const classDelta = computed(() => avgNumber.value === null || classAverage.value === null ? null : Math.round((classAverage.value - avgNumber.value) * 10) / 10)
 
 const creditOf = (g) => store.mode === 'api' ? (g.credits ?? null) : (CREDITS[g.code] || 2)
 
@@ -75,7 +75,7 @@ function gradeOf(g) {
 
 const gpa = computed(() => {
   if (store.mode === 'api') {
-    return store.studentSummary?.gpa != null ? Number(store.studentSummary.gpa).toFixed(2) : '—'
+    return semester.value?.summary?.gpa != null ? Number(semester.value.summary.gpa).toFixed(2) : '—'
   }
   if (!published.value.length) return '—'
   const credits = published.value.reduce((sum, g) => sum + creditOf(g), 0)
@@ -305,7 +305,7 @@ async function logout() {
               <b class="num">{{ avg }}</b>
               <small>{{ published.length ? `统计口径：已公布 ${published.length} 门` : '暂无已公布课程' }}</small>
             </div>
-            <p v-if="classAverage" class="compare-line">班级平均 {{ classAverage }} · {{ Number(classDelta) < 0 ? '你高于班级' + Math.abs(classDelta) : '你低于班级' + classDelta }} 分</p>
+            <p v-if="classDelta !== null" class="compare-line">班级平均 {{ classAverage }} · {{ classDelta === 0 ? '与班级持平' : (classDelta < 0 ? '你高于班级' : '你低于班级') + Math.abs(classDelta) + ' 分' }}</p>
             <p class="gpa-line">本学期 GPA <b>{{ gpa }}</b><small v-if="store.mode === 'mock'">演示口径：按学分加权</small></p>
             <div class="ov-stats">
               <button type="button" @click="setFilter('published')"><span>已公布</span><b>{{ published.length }}</b><small>/ {{ list.length }}</small></button>
