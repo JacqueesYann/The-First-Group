@@ -161,7 +161,7 @@ public class CourseService {
                 List<Map<String, Object>> gradeRows = new ArrayList<Map<String, Object>>();
                 for (Grade g : gs) {
                     gradeRows.add(ApiResponse.map("no", g.getStudentNo(), "name", g.getStudentName(),
-                            "score", g.getScore()));
+                            "score", g.getScore(), "remark", g.getRemark() == null ? "" : g.getRemark()));
                 }
                 view.put("grades", gradeRows);
                 rows.add(view);

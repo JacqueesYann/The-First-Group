@@ -934,6 +934,8 @@ class ApiIntegrationTest {
         JsonNode row = b.path("grades").get(0);
         String no = row.path("no").asText();
         saveGrades(t, version(b), 200, gradeItem(no, 80.0).put("remark", "复核通过"));
+        JsonNode bootstrap = call(auth(get("/api/teacher/bootstrap"), t), 200).path("data");
+        assertEquals("复核通过", bootstrap.path("courses").get(0).path("batches").get(0).path("grades").get(0).path("remark").asText());
         String csv = no + "," + row.path("name").asText() + ",86\n";
         importCsv(t, dbVersion(), csv.getBytes(StandardCharsets.UTF_8), 200);
         assertEquals(Integer.valueOf(86), dbScore(no));
