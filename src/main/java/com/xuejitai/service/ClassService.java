@@ -3,6 +3,7 @@ package com.xuejitai.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.xuejitai.common.ApiException;
+import com.xuejitai.common.Guards;
 import com.xuejitai.common.ApiResponse;
 import com.xuejitai.common.ScoreUtil;
 import com.xuejitai.config.AuthContext;
@@ -77,9 +78,29 @@ public class ClassService {
         this.statusChangeMapper = statusChangeMapper;
     }
 
+    // 班级权限来自已分配的教学批次，不能靠自行开班取得其他班级的名单。
+    private static final String ASSIGNED = "SELECT DISTINCT b.class_id FROM t_batch b "
+            + "JOIN t_course c ON c.id=b.course_id WHERE c.teacher_no={0}";
+
+    private QueryWrapper<Clazz> visibleClasses() {
+        QueryWrapper<Clazz> query = new QueryWrapper<Clazz>().eq("archived_key", 0);
+        if (!Guards.isAdmin()) query.apply("id IN (" + ASSIGNED + ")", AuthContext.username());
+        return query;
+    }
+
+    public void requireVisibleStudent(String no) {
+        if (Guards.isAdmin()) return;
+        if (studentMapper.selectCount(new QueryWrapper<Student>().eq("student_no", no)
+                .apply("class_id IN (" + ASSIGNED + ")", AuthContext.username())) == 0) {
+            throw ApiException.forbidden("FORBIDDEN", "仅可添加任课班级内的学生");
+        }
+    }
+
     public Map<String, Object> list() {
-        List<Clazz> classes = clazzMapper.selectList(new QueryWrapper<Clazz>().eq("archived_key", 0).orderByAsc("id"));
-        List<Student> students = studentMapper.selectList(new QueryWrapper<Student>().orderByAsc("student_no"));
+        List<Clazz> classes = clazzMapper.selectList(visibleClasses().orderByAsc("id"));
+        QueryWrapper<Student> scope = new QueryWrapper<>();
+        if (!Guards.isAdmin()) scope.apply("class_id IN (" + ASSIGNED + ")", AuthContext.username());
+        List<Student> students = studentMapper.selectList(scope.orderByAsc("student_no"));
 
         Map<Long, Integer> counts = new LinkedHashMap<Long, Integer>();
         List<Map<String, Object>> unassigned = new ArrayList<Map<String, Object>>();
@@ -123,6 +144,7 @@ public class ClassService {
     }
 
     public List<Map<String, Object>> unassigned() {
+        if (!Guards.isAdmin()) return java.util.Collections.emptyList();
         List<Student> rows = studentMapper.selectList(
                 new QueryWrapper<Student>().isNull("class_id").orderByAsc("student_no"));
         List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
@@ -378,6 +400,7 @@ public class ClassService {
 
     /** 学籍异动流水：studentNo 为空则返回全部，按时间倒序 */
     public List<Map<String, Object>> statusChanges(String studentNo, int limit) {
+        if (!Guards.isAdmin()) return java.util.Collections.emptyList();
         QueryWrapper<StatusChange> qw = new QueryWrapper<StatusChange>();
         if (studentNo != null && !studentNo.trim().isEmpty()) {
             qw.eq("student_no", studentNo.trim());
@@ -435,7 +458,7 @@ public class ClassService {
     }
 
     public Clazz requireClassById(Long id) {
-        Clazz c = clazzMapper.selectOne(new QueryWrapper<Clazz>().eq("id", id).eq("archived_key", 0));
+        Clazz c = clazzMapper.selectOne(visibleClasses().eq("id", id));
         if (c == null) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "班级不存在或已归档");
         }
@@ -494,7 +517,7 @@ public class ClassService {
         if (name == null || name.trim().isEmpty()) {
             throw ApiException.badRequest("班级名称不能为空");
         }
-        Clazz c = clazzMapper.selectOne(new QueryWrapper<Clazz>().eq("archived_key", 0).eq("name", name.trim()));
+        Clazz c = clazzMapper.selectOne(visibleClasses().eq("name", name.trim()));
         if (c == null) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "班级不存在或已被删除");
         }

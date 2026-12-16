@@ -49,7 +49,7 @@ const view = computed(() => {
   if (page === 'login' || page === 'directory' || page === 'denied') return { page }
   const need = page === 'my-grades' ? 'student' : 'teacher'
   if (!store.session) return { page: 'login', redirect: 'expired', from: page }
-  if (store.session.role !== need) return { page: 'denied', redirect: 'denied', from: page }
+  if (store.session.role !== need && !(need === 'teacher' && store.session.role === 'admin')) return { page: 'denied', redirect: 'denied', from: page }
   return { page }
 })
 

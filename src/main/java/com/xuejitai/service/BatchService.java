@@ -281,6 +281,7 @@ public class BatchService {
             if (index.containsKey(no)) {
                 continue;
             }
+            classService.requireVisibleStudent(no);
             Student s = classService.requireStudent(no);
             Grade g = new Grade();
             g.setBatchId(batch.getId());

@@ -122,6 +122,10 @@ try {
   run(mysqld,[...flags,'--initialize-insecure','--console'])
   writeFileSync(init,"ALTER USER 'root'@'localhost' IDENTIFIED BY '"+admin+"';\n")
   await boot(true)
+  const ordinary=await login('T0012')
+  await api('/status-changes',ordinary,undefined,'GET',403)
+  sql("UPDATE xuejitai.t_user SET role='admin',token_version=COALESCE(token_version,0)+1 WHERE username='T0012'")
+  await api('/status-changes',ordinary,undefined,'GET',401)
   const t=await login('T0012'), s=await login('20230101')
   const enrollment='/students/20230101/enrollment'
   const history='/status-changes?student=20230101&limit=1'

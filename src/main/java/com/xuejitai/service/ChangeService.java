@@ -30,6 +30,7 @@ public class ChangeService {
     }
 
     private QueryWrapper<ChangeLog> visibleChanges() {
+        if (!com.xuejitai.common.Guards.isAdmin()) return new QueryWrapper<ChangeLog>().eq("course_owner", AuthContext.username());
         return new QueryWrapper<ChangeLog>().and(q -> q.isNull("course_code")
                 .or().eq("course_owner", AuthContext.username()));
     }

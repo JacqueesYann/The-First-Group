@@ -8,8 +8,16 @@ public final class Guards {
     private Guards() {
     }
 
+    public static boolean isAdmin() {
+        return "admin".equals(AuthContext.role());
+    }
+
+    public static void admin() {
+        if (!isAdmin()) throw ApiException.forbidden("FORBIDDEN", "仅学籍管理员可操作");
+    }
+
     public static void teacher() {
-        if (!"teacher".equals(AuthContext.role())) {
+        if (!isAdmin() && !"teacher".equals(AuthContext.role())) {
             throw ApiException.forbidden("FORBIDDEN", "当前账号无权访问该资源");
         }
     }

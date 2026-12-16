@@ -70,7 +70,7 @@ async function logout() {
         <div class="top-user">
           <div class="meta">
             <div class="name">{{ isStudent ? studentName : teacherName }}</div>
-            <div class="role">{{ isStudent ? `学生 · ${studentNo}` : '教师 · ' + store.session?.username }}</div>
+            <div class="role">{{ isStudent ? `学生 · ${studentNo}` : (store.session?.role === 'admin' ? '学籍管理员 · ' : '教师 · ') + store.session?.username }}</div>
           </div>
           <span class="avatar" :class="{ blue: isStudent }">{{ (isStudent ? studentName : teacherName).slice(0, 1) }}</span>
         </div>

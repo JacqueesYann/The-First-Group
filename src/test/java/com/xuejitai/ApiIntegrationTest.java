@@ -140,6 +140,25 @@ class ApiIntegrationTest {
 
     /* ===================== 登录与权限 ===================== */
 
+    private String loginAdmin() throws Exception {
+        jdbc.update("UPDATE t_user SET role='admin' WHERE username='T0012'");
+        return login("T0012");
+    }
+
+    @Test
+    void teacherCannotManageSchoolRecordsOrReadUnassignedStudents() throws Exception {
+        String t = login("T0012");
+        call(json(post("/api/classes"), t, obj("name", "越权班级")), 403);
+        call(json(patch("/api/students/20230101/enrollment"), t, obj("major", "数学", "reason", "测试")), 403);
+        call(auth(get("/api/status-changes"), t), 403);
+        call(auth(get("/api/students/unassigned"), t), 403);
+        call(json(post(BATCH + "/members", KLASS), t, obj("nos", java.util.Arrays.asList("20230110"))), 403);
+        JsonNode data = call(auth(get("/api/teacher/bootstrap"), t), 200).path("data");
+        assertEquals(0, data.path("unassigned").size());
+        assertEquals(0, data.path("statusChanges").size());
+        assertTrue(data.path("classes").size() > 0);
+    }
+
     @Test
     void teacherLoginSucceeds() throws Exception {
         JsonNode n = call(loginRequest("T0012", "123456"), 200);
@@ -274,7 +293,7 @@ class ApiIntegrationTest {
 
     @Test
     void newStudentsAreAskedToChangeTheInitialPassword() throws Exception {
-        String t = login("T0012");
+        String t = loginAdmin();
         call(auth(post("/api/classes/{name}/students", KLASS), t).contentType(MediaType.APPLICATION_JSON)
                 .content(om.writeValueAsBytes(obj("no", "20239901", "name", "新同学"))), 201);
 
@@ -444,7 +463,7 @@ class ApiIntegrationTest {
 
     @Test
     void addingMemberToConfirmedBatchReturnsItToDraft() throws Exception {
-        String t = login("T0012");
+        String t = loginAdmin();
         fillAll(t, 80);
         confirm(t, 200);
 
@@ -491,7 +510,7 @@ class ApiIntegrationTest {
 
     @Test
     void renamingStudentUpdatesGradeRows() throws Exception {
-        String t = login("T0012");
+        String t = loginAdmin();
         call(auth(patch("/api/students/{no}", "20230101"), t)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(om.writeValueAsBytes(obj("name", "李明新"))), 200);
@@ -500,7 +519,7 @@ class ApiIntegrationTest {
 
     @Test
     void deletingClassKeepsStudentsGradesAndBatchesAndLogsOnce() throws Exception {
-        String t = login("T0012");
+        String t = loginAdmin();
         int studentsInClass = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM t_student s JOIN t_class c ON s.class_id = c.id WHERE c.name = ?",
                 Integer.class, KLASS);
@@ -817,12 +836,15 @@ class ApiIntegrationTest {
         call(auth(get("/api/courses/CS101/stats"), teacher), 404);
         call(auth(get(BATCH, KLASS), teacher), 404);
         call(auth(get("/api/changes").param("course", "CS101"), teacher), 404);
-        call(auth(get("/api/classes/{name}/students", KLASS), teacher), 200);
+        call(auth(get("/api/classes/{name}/students", KLASS), teacher), 404);
+        assertEquals(0, call(auth(get("/api/teacher/bootstrap"), teacher), 200).path("data").path("classes").size());
+        call(json(post("/api/courses"), teacher, obj("code", "TT910", "name", "测试课程")), 201);
+        call(json(post("/api/courses/TT910/batches"), teacher, obj("klass", KLASS)), 404);
     }
 
     @Test
     void enrollmentUpdateRecordsEachChangedField() throws Exception {
-        String t = login("T0012");
+        String t = loginAdmin();
         JsonNode data = call(json(patch("/api/students/20230101/enrollment"), t,
                 obj("major", "数据科学", "status", "suspended", "reason", "学籍核验")), 200).path("data");
         assertEquals(2, data.path("changed").asInt());
@@ -842,7 +864,7 @@ class ApiIntegrationTest {
 
     @Test
     void enrollmentRejectsInvalidChangesWithoutHistory() throws Exception {
-        String t = login("T0012");
+        String t = loginAdmin();
         String path = "/api/students/20230101/enrollment";
         int before = jdbc.queryForObject("SELECT COUNT(*) FROM t_status_change", Integer.class);
         assertEquals("INVALID_STATUS", call(json(patch(path), t,
@@ -876,7 +898,7 @@ class ApiIntegrationTest {
 
     @Test
     void transferToPublishedClassOnlyShowsOriginalMembership() throws Exception {
-        String teacher = login("T0012");
+        String teacher = loginAdmin();
         jdbc.update("UPDATE t_batch SET status='confirmed' WHERE id IN (3001,3002)");
         call(json(post("/api/students/20230101/transfer"), teacher, obj("toClass", "计算机2102")), 200);
         String student = login("20230101");
@@ -896,7 +918,7 @@ class ApiIntegrationTest {
 
     @Test
     void transferKeepsGradesInTheOldBatches() throws Exception {
-        String t = login("T0012");
+        String t = loginAdmin();
         JsonNode b = batch(t);
         String no = b.path("grades").get(0).path("no").asText();
         saveGrades(t, version(b), 200, gradeItem(no, 88.0));

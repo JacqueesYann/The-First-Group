@@ -61,7 +61,8 @@ def main():
     s, r = call('POST', '/api/auth/login', {'username': 'T0012', 'password': '123456'})
     check('教师登录 200/OK', s == 200 and r['code'] == 'OK', r.get('code'))
     teacher = r.get('data', {}).get('token')
-    check('登录返回角色 teacher', r.get('data', {}).get('role') == 'teacher')
+    admin = r.get('data', {}).get('role') == 'admin'
+    check('登录角色为教师或管理员', admin or r.get('data', {}).get('role') == 'teacher')
     check('登录响应不泄露 password', 'password' not in r.get('data', {}))
 
     s, r = call('POST', '/api/auth/login', {'username': '20230101', 'password': '123456'})
@@ -112,33 +113,48 @@ def main():
     s, r = call('GET', '/api/classes', token=teacher)
     check('班级列表 4 个', len(r['data']['classes']) == 4, len(r['data']['classes']))
     check('学生总数 71', r['data']['totalStudents'] == 71, r['data']['totalStudents'])
-    check('无班级归属 1 人（郑楠）', len(r['data']['unassigned']) == 1, r['data']['unassigned'])
+    check('无班级名单按角色隔离', len(r['data']['unassigned']) == int(admin), r['data']['unassigned'])
 
     s, r = call('GET', '/api/classes/' + q('计算机2101') + '/students', token=teacher)
     check('计算机2101 名单 9 人', len(r['data']['students']) == 9, len(r['data']['students']))
 
-    s, r = call('POST', '/api/classes', {'name': '测试班级'}, token=teacher)
-    check('新建班级 201', s == 201, s)
-    s, r = call('POST', '/api/classes', {'name': '测试班级'}, token=teacher)
-    check('班级重名 409/CLASS_EXISTS', s == 409 and r['code'] == 'CLASS_EXISTS', r['code'])
+    if admin:
+        s, r = call('POST', '/api/classes', {'name': '测试班级'}, token=teacher)
+        check('新建班级 201', s == 201, s)
+        s, r = call('POST', '/api/classes', {'name': '测试班级'}, token=teacher)
+        check('班级重名 409/CLASS_EXISTS', s == 409 and r['code'] == 'CLASS_EXISTS', r['code'])
 
-    s, r = call('POST', '/api/classes/' + q('计算机2101') + '/students', {'no': '20230155', 'name': '测试生'}, token=teacher)
-    check('添加学生 201', s == 201 and r['data']['no'] == '20230155', s)
-    s, r = call('POST', '/api/classes/' + q('计算机2101') + '/students', {'no': '20230155', 'name': '重复'}, token=teacher)
-    check('学号重复 409/STUDENT_NO_EXISTS', s == 409 and r['code'] == 'STUDENT_NO_EXISTS', r['code'])
+        s, r = call('POST', '/api/classes/' + q('计算机2101') + '/students', {'no': '20230155', 'name': '测试生'}, token=teacher)
+        check('添加学生 201', s == 201 and r['data']['no'] == '20230155', s)
+        s, r = call('POST', '/api/classes/' + q('计算机2101') + '/students', {'no': '20230155', 'name': '重复'}, token=teacher)
+        check('学号重复 409/STUDENT_NO_EXISTS', s == 409 and r['code'] == 'STUDENT_NO_EXISTS', r['code'])
 
-    s, r = call('PATCH', '/api/students/20230155', {'name': '测试生改'}, token=teacher)
-    check('改姓名 200', s == 200 and r['data']['name'] == '测试生改')
+        s, r = call('PATCH', '/api/students/20230155', {'name': '测试生改'}, token=teacher)
+        check('改姓名 200', s == 200 and r['data']['name'] == '测试生改')
 
-    s, r = call('POST', '/api/students/20230155/transfer', {'toClass': '计算机2102'}, token=teacher)
-    check('转班 200', s == 200 and r['data']['to'] == '计算机2102')
+        s, r = call('POST', '/api/students/20230155/transfer', {'toClass': '计算机2102'}, token=teacher)
+        check('转班 200', s == 200 and r['data']['to'] == '计算机2102')
 
-    s, r = call('PATCH', '/api/classes/' + q('测试班级'), {'name': '测试班级A'}, token=teacher)
-    check('班级重命名 200', s == 200 and r['data']['name'] == '测试班级A')
+        s, r = call('PATCH', '/api/classes/' + q('测试班级'), {'name': '测试班级A'}, token=teacher)
+        check('班级重命名 200', s == 200 and r['data']['name'] == '测试班级A')
 
-    # 删除班级：学生转无归属，成绩与批次保留
-    s, r = call('DELETE', '/api/classes/' + q('测试班级A'), token=teacher)
-    check('删除空班级 200', s == 200, s)
+        # 删除班级：学生转无归属，成绩与批次保留
+        s, r = call('DELETE', '/api/classes/' + q('测试班级A'), token=teacher)
+        check('删除空班级 200', s == 200, s)
+
+    else:
+        for method, path, payload in [
+            ('POST', '/api/classes', {'name':'测试班级'}),
+            ('PATCH', '/api/classes/'+q('计算机2101'), {'name':'测试班级'}),
+            ('DELETE', '/api/classes/'+q('计算机2101'), None),
+            ('POST', '/api/classes/'+q('计算机2101')+'/students', {'no':'20230155','name':'测试生'}),
+            ('PATCH', '/api/students/20230101', {'name':'测试生'}),
+            ('POST', '/api/students/20230101/transfer', {'toClass':'计算机2102'}),
+            ('GET', '/api/status-changes', None),
+            ('GET', '/api/students/unassigned', None),
+            ('PATCH', '/api/students/20230101/enrollment', {'major':'测试','reason':'测试'})]:
+            s, r = call(method, path, payload, token=teacher)
+            check(method+' '+path+' 教师无学籍管理权限', s == 403 and r['code']=='FORBIDDEN', s)
 
     # ---------- 课程 ----------
     s, r = call('GET', '/api/courses', token=teacher)
@@ -209,14 +225,14 @@ def main():
 
     # 加成员 → 退回草稿
     s, r = call('POST', '/api/courses/CS101/batches/' + q('计算机2101') + '/members',
-                {'nos': ['20230110']}, token=teacher)
+                {'nos': ['20230201']}, token=teacher)
     check('已确认批次加成员 200', s == 200, s)
     check('加成员后状态退回草稿', r['data']['batch']['status'] == 'draft', r['data'].get('batch'))
     s, r = call('GET', '/api/changes?course=CS101&limit=3', token=teacher)
     check('变更记录含退回草稿', any('草稿' in c['to'] for c in r['data']), [c['change'] for c in r['data']])
 
     # 草稿批次可移出
-    s, r = call('DELETE', '/api/courses/CS101/batches/' + q('计算机2101') + '/members/20230110', token=teacher)
+    s, r = call('DELETE', '/api/courses/CS101/batches/' + q('计算机2101') + '/members/20230201', token=teacher)
     check('草稿批次移出成员 200', s == 200, s)
 
     # 课程级统计
