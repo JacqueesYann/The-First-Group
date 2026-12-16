@@ -75,7 +75,7 @@ function toCourses(rows) {
       version: b.version,
       savedAt: b.savedAt,
       confirmedAt: b.confirmedAt,
-      grades: (b.grades || []).map((g) => ({ no: g.no, name: g.name, score: g.score })),
+      grades: (b.grades || []).map((g) => ({ no: g.no, name: g.name, score: g.score, remark: g.remark ?? "" })),
     })),
   }))
 }

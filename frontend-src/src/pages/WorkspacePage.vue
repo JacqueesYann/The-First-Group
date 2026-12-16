@@ -580,7 +580,7 @@ async function conflictReload() {
     if (target !== batch.value) return
     if (result.status !== 200) return notify(result.message || '刷新失败，已保留输入', 'error')
     const { batch: view, grades } = result.data
-    merge.value = { target, view, grades, ...reconcile(target.grades, draftScores, grades, view.status === 'confirmed') }
+    merge.value = { target, view, grades, ...reconcile(target.grades, draftScores, grades, view.status === 'confirmed', draftRemarks) }
     if (!merge.value.decisions.length) applyMerge()
   } finally {
     pending.value = false
@@ -595,12 +595,13 @@ function applyMerge() {
   resetGradeView()
   draftScores.clear(); draftRemarks.clear()
   plan.retained.forEach((value, no) => draftScores.set(no, value))
+  plan.retainedRemarks.forEach((value, no) => draftRemarks.set(no, value))
   for (const d of plan.decisions) {
-    if (!d.reason && d.choice === 'local') draftScores.set(d.no, d.local ?? '')
+    if (!d.reason && d.choice === 'local') (d.field === 'remark' ? draftRemarks : draftScores).set(d.no, d.local ?? '')
   }
   merge.value = null
   conflict.value = null
-  banner.value = { tone: 'info', text: dirty.value ? '已保留 ' + draftScores.size + ' 项本地修改，请核对后保存。' : '成绩已同步至服务器最新版本。' }
+  banner.value = { tone: 'info', text: dirty.value ? '已保留 ' + (draftScores.size + draftRemarks.size) + ' 项本地修改，请核对后保存。' : '成绩已同步至服务器最新版本。' }
 }
 
 function openMembers(mode) {
@@ -1287,13 +1288,13 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
     <div v-if="merge" class="dialog-backdrop">
       <section class="dialog-card grade-review" role="dialog" aria-modal="true" aria-label="合并成绩">
         <h2>核对同时修改的成绩</h2>
-        <p class="dialog-sub">服务器 v{{ merge.view.version }} · 自动保留 {{ merge.retained.size }} 项。合并后仍需手动保存。</p>
+        <p class="dialog-sub">服务器 v{{ merge.view.version }} · 自动保留 {{ merge.retained.size + merge.retainedRemarks.size }} 项。合并后仍需手动保存。</p>
         <div class="review-scroll">
           <table>
-            <thead><tr><th>学生</th><th>原分</th><th>本地</th><th>服务器</th><th>采用</th></tr></thead>
-            <tbody><tr v-for="d in merge.decisions" :key="d.no">
-              <td>{{ d.name }} · {{ d.no }}</td><td>{{ d.before ?? '空' }}</td><td>{{ d.local ?? '空' }}</td><td>{{ d.server ?? '空' }}</td>
-              <td><select v-model="d.choice" :aria-label="d.no + ' 采用成绩'">
+            <thead><tr><th>学生</th><th>原值</th><th>本地</th><th>服务器</th><th>采用</th></tr></thead>
+            <tbody><tr v-for="d in merge.decisions" :key="d.field + d.no">
+              <td>{{ d.name }} · {{ d.no }} · {{ d.field === 'remark' ? '备注' : '成绩' }}</td><td>{{ d.before ?? '空' }}</td><td>{{ d.local ?? '空' }}</td><td>{{ d.server ?? '空' }}</td>
+              <td><select v-model="d.choice" :aria-label="d.no + (d.field === 'remark' ? ' 采用备注' : ' 采用成绩')">
                 <option disabled value="">{{ d.reason || '请选择' }}</option>
                 <option v-if="!d.reason" value="local">本地</option>
                 <option value="server">{{ d.reason ? '放弃本地修改' : '服务器' }}</option>
