@@ -216,6 +216,48 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void transcriptExportsOnlyOwnPublishedGradesAcrossSemesters() throws Exception {
+        String token = login("20230101");
+        MvcResult result = mvc.perform(auth(get("/api/student/transcript.csv")
+                .param("student", "20230102"), token))
+                .andExpect(status().isOk()).andReturn();
+        assertTrue(result.getResponse().getContentType().startsWith("text/csv"));
+        String disposition = result.getResponse().getHeader("Content-Disposition");
+        assertTrue(disposition.startsWith("attachment") && disposition.contains("20230101.csv"));
+        String csv = new String(result.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
+        String[] rows = csv.split("\r\n");
+        assertTrue(rows[0].startsWith("\uFEFF学号,姓名,班级,学期,课程代码,"));
+        boolean draft = false, published = false;
+        for (int i = 1; i < rows.length; i++) {
+            // The fixture has no embedded delimiters.
+            String[] fields = rows[i].split(",", -1);
+            assertEquals(12, fields.length);
+            assertEquals("20230101", fields[0]);
+            assertEquals("李明", fields[1]);
+            if ("未公布".equals(fields[11])) {
+                assertEquals("", fields[8]);
+                assertEquals("", fields[9]);
+                if ("CS101".equals(fields[4])) draft = true;
+            }
+            if ("SE301".equals(fields[4])) {
+                assertEquals("已公布", fields[11]);
+                assertEquals("86", fields[8]);
+                assertEquals("3", fields[9]);
+                published = true;
+            }
+        }
+        assertTrue(draft && published);
+    }
+
+    @Test
+    void transcriptRejectsAnonymousAndStaffRequests() throws Exception {
+        String path = "/api/student/transcript.csv";
+        call(get(path), 401);
+        call(auth(get(path), login("T0012")), 403);
+        call(auth(get(path), loginAdmin()), 403);
+    }
+
+    @Test
     void healthIsReady() throws Exception {
         assertEquals("UP", call(get("/api/health"), 200).path("data").path("status").asText());
     }

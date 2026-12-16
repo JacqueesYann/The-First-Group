@@ -27,6 +27,7 @@ import com.xuejitai.mapper.UserMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -113,6 +114,46 @@ public class StudentGradeService {
                 "summary", summary(rows));
     }
 
+    /** 学生本人全学期成绩单：UTF-8 BOM CSV，未公布课程不输出分数。 */
+    @SuppressWarnings("unchecked")
+    public byte[] transcriptCsv(String username) {
+        Student student = studentMapper.selectOne(new QueryWrapper<Student>().eq("student_no", username));
+        if (student == null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "学生信息不存在");
+        }
+        Clazz clazz = student.getClassId() == null ? null : clazzMapper.selectById(student.getClassId());
+        String klass = clazz == null ? "" : clazz.getName();
+
+        StringBuilder csv = new StringBuilder("\uFEFF");
+        csv.append("学号,姓名,班级,学期,课程代码,课程名称,任课教师,学分,成绩,绩点,等级,公布状态\r\n");
+        for (Map<String, Object> sem : semesters()) {
+            String semesterId = String.valueOf(sem.get("id"));
+            String semesterLabel = String.valueOf(sem.get("label"));
+            Map<String, Object> data = grades(username, semesterId);
+            List<Map<String, Object>> rows = (List<Map<String, Object>>) data.get("grades");
+            if (rows == null) continue;
+            for (Map<String, Object> row : rows) {
+                boolean published = "published".equals(row.get("status"));
+                Integer score = published ? (Integer) row.get("score") : null;
+                Integer credits = (Integer) row.get("credits");
+                Integer point = (Integer) row.get("point");
+                csv.append(csvCell(student.getStudentNo())).append(',')
+                        .append(csvCell(student.getName())).append(',')
+                        .append(csvCell(klass)).append(',')
+                        .append(csvCell(semesterLabel)).append(',')
+                        .append(csvCell(row.get("code"))).append(',')
+                        .append(csvCell(row.get("name"))).append(',')
+                        .append(csvCell(row.get("teacher"))).append(',')
+                        .append(credits == null ? "" : credits).append(',')
+                        .append(score == null ? "" : score).append(',')
+                        .append(point == null ? "" : point).append(',')
+                        .append(published ? gradeLabel(score) : "未公布").append(',')
+                        .append(published ? "已公布" : "未公布").append("\r\n");
+            }
+        }
+        return csv.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
     /** 从成员行查找该学期批次，班级变更不会改变成员资格。 */
     private List<Map<String, Object>> derivedRows(String username, String term, Set<String> codes, Map<String, Integer> credits) {
         List<Grade> memberships = gradeMapper.selectList(new QueryWrapper<Grade>().eq("student_no", username));
@@ -186,6 +227,22 @@ public class StudentGradeService {
             out.put(course.getCode(), course.getCredits() == null ? 2 : course.getCredits());
         }
         return out;
+    }
+
+    private String csvCell(Object value) {
+        String s = value == null ? "" : String.valueOf(value);
+        if (s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r")) {
+            return "\"" + s.replace("\"", "\"\"") + "\"";
+        }
+        return s;
+    }
+
+    private String gradeLabel(int score) {
+        if (score >= 90) return "优";
+        if (score >= 80) return "良";
+        if (score >= 70) return "中";
+        if (score >= ScoreUtil.PASS_LINE) return "及格";
+        return "不及格";
     }
 
     private Integer pointOf(int score) {

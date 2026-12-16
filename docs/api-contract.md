@@ -391,6 +391,10 @@ POST /api/admin/users/{username}/reset-password
 
 解锁会清零持久化失败次数并允许重新登录；重置口令会激活账号、要求首次登录改密、递增 `token_version` 使旧 token 失效，并写入账号审计。
 
+### 5.4 `GET /api/student/transcript.csv`
+
+导出学生本人全学期成绩单（UTF-8 BOM CSV）。仅学生角色可访问，未公布课程不输出分数，列：学号、姓名、班级、学期、课程代码、课程名称、任课教师、学分、成绩、绩点、等级、公布状态。
+
 ---
 
 ## 6. 服务端承担的业务规则
