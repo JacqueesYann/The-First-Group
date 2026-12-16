@@ -69,8 +69,21 @@ async function boot(first) {
   console.log('MySQL',sql('SELECT VERSION(),@@port,@@default_storage_engine'), 'verified local datadir')
   if(first) {
     unlinkSync(init)
-    sql(readFileSync('db/mysql/01-schema.sql','utf8'))
+    // Reconstruct the previous schema only in this disposable server.
+    const schema = readFileSync('db/mysql/01-schema.sql','utf8')
+    sql(schema.replace(/^ +remark +VARCHAR.*$/m, ''))
     sql('USE xuejitai;\n'+readFileSync('db/mysql/02-seed.sql','utf8'))
+    const column = "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='xuejitai' AND table_name='t_grade' AND column_name='remark'"
+    assert.equal(sql(column),'0')
+    const original = snapshot()
+    const upgrade = 'USE xuejitai;\n' + readFileSync('db/mysql/03-grade-remark.sql','utf8')
+    sql(upgrade)
+    assert.equal(sql(column),'1')
+    sql("UPDATE xuejitai.t_grade SET remark='旧库复核' WHERE id=6001")
+    sql(upgrade)
+    assert.equal(snapshot(),original)
+    assert.equal(sql("SELECT remark FROM xuejitai.t_grade WHERE id=6001"),'旧库复核')
+    console.log('PASS: old schema, repeated migration and preserved score + remark')
     sql("CREATE USER 'xjt'@'127.0.0.1' IDENTIFIED BY '"+password+"' REQUIRE SSL; GRANT SELECT,INSERT,UPDATE,DELETE ON xuejitai.* TO 'xjt'@'127.0.0.1';")
   }
   app = start(resolve('jre/bin/java.exe'), ['-jar','app.jar','--spring.profiles.active=mysql,prod',
