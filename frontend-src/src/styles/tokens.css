@@ -20,7 +20,7 @@
   --ink: #22231F;
   --ink-2: #42443E;
   --muted: #65665F;
-  --faint: #878980;
+  --faint: #64665D;
   --line: #DEDDD5;
   --line-strong: #C9C9C0;
   --primary: var(--graphite);
@@ -44,7 +44,7 @@
   --rose-50: #FEF0F0;
   --lavender: #665E74;
   --lavender-50: #EFECF2;
-  --peach: #AE6037;
+  --peach: #984C25;
   --peach-50: #FFF2E9;
   --sky: #4D605F;
   --sky-50: #E8EEEC;
@@ -70,6 +70,7 @@
   --radius: 6px;
   --radius-lg: 8px;
   --radius-xl: 10px;
+  --radius-login: 12px;
   --shadow-pop: 0 12px 40px #22231F1A, 0 2px 8px #22231F0A;
   --ease: cubic-bezier(.2, .7, .25, 1);
   --motion-control: 150ms;

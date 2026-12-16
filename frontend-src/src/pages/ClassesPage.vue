@@ -1,4 +1,5 @@
 <script setup>
+import { vModal, vFocusLoop } from '../components/modal.js'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
@@ -655,13 +656,13 @@ const classOptions = computed(() => classes().map((c) => c.name))
     </template>
 
     <!-- 弹窗 -->
-    <div v-if="dialog.open && dialog.kind !== 'enrollment'" class="dialog-backdrop" @click.self="!submitting && closeDialog()">
-      <section class="dialog-card" role="dialog" aria-modal="true" :inert="submitting"
+    <dialog v-modal @cancel.prevent aria-labelledby="classes-dialog-title" v-if="dialog.open && dialog.kind !== 'enrollment'" class="dialog-backdrop" @click.self="!submitting && closeDialog()">
+      <section class="dialog-card" :inert="submitting"
         @keydown.enter="!$event.isComposing && $event.target.tagName === 'INPUT' && submitDialog()">
         <button class="dialog-close" type="button" aria-label="关闭" @click="closeDialog"><Icon name="x" :size="16" /></button>
 
         <template v-if="dialog.kind === 'add'">
-          <h2>添加学生</h2>
+          <h2 id="classes-dialog-title">添加学生</h2>
           <p class="dialog-sub">加入 {{ selected || '（未选班级）' }}；学号同时作为登录名，账号在保存后同步创建。</p>
           <div class="dialog-fields">
             <div class="field"><label for="d-no">学号</label>
@@ -676,7 +677,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
         </template>
 
         <template v-else-if="dialog.kind === 'newClass'">
-          <h2>新建班级</h2>
+          <h2 id="classes-dialog-title">新建班级</h2>
           <p class="dialog-sub">班级是学生的当前归属；课程按「课程 × 班级」建立批次。</p>
           <div class="dialog-fields">
             <div class="field"><label for="d-cname">班级名称</label>
@@ -687,7 +688,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
         </template>
 
         <template v-else-if="dialog.kind === 'rename'">
-          <h2>重命名班级</h2>
+          <h2 id="classes-dialog-title">重命名班级</h2>
           <p class="dialog-sub">只修改名称：学生名单、课程成员关系与历史成绩都不变。</p>
           <div class="dialog-fields">
             <div class="field"><label for="d-rname">班级名称</label>
@@ -705,7 +706,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
         </template>
 
         <template v-else-if="dialog.kind === 'delete'">
-          <h2>删除班级 · 需要确认</h2>
+          <h2 id="classes-dialog-title">删除班级 · 需要确认</h2>
           <p class="dialog-sub">你正在删除「{{ dialog.target }}」。这个操作会影响课程批次的班级归属，但不会删除学生与成绩。</p>
           <div class="danger-note">
             <b>⚠️ 危险操作，请确认影响范围：</b><br>
@@ -717,7 +718,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
         </template>
 
         <template v-else-if="dialog.kind === 'editStudent'">
-          <h2>编辑学生</h2>
+          <h2 id="classes-dialog-title">编辑学生</h2>
           <p class="dialog-sub">学号即登录名，不可修改；可改姓名与所属班级。转班只改当前归属，历史成绩不变。</p>
           <div class="dialog-fields">
             <div class="field"><label for="d-eno">学号</label>
@@ -754,8 +755,8 @@ const classOptions = computed(() => classes().map((c) => c.name))
           <button v-else class="btn btn-primary" type="button" :disabled="submitting" @click="submitDialog">{{ submitting ? '保存中…' : '确认' }}</button>
         </div>
       </section>
-    </div>
-    <dialog v-if="dialog.open && dialog.kind === 'enrollment'" ref="profileDrawer"
+    </dialog>
+    <dialog v-focus-loop v-if="dialog.open && dialog.kind === 'enrollment'" ref="profileDrawer"
       class="dialog-backdrop profile-drawer" aria-labelledby="profile-title"
       @cancel.prevent="!submitting && closeDialog()" @click.self="!submitting && closeDialog()">
       <form class="profile-form" @submit.prevent="submitDialog" novalidate>

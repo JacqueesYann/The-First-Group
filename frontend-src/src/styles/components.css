@@ -42,7 +42,7 @@ input:is([type="radio"],[type="checkbox"]):enabled:active { accent-color: var(--
   opacity: .55;
 }
 .input :disabled { opacity: 1 }
-.btn-primary:enabled:active, .login-form .login-submit:enabled:active { background: var(--primary-700) }
+.btn-primary:enabled:active { background: var(--primary-700) }
 :is(.btn-soft,.btn-ghost,.icon-btn,.link-btn,.row-actions button,.quick-open):enabled:active {
   background: var(--primary-100);
   color: var(--primary-700);
@@ -124,3 +124,24 @@ button:is(.pill,.tag,.badge):enabled:active, :is(.seg,.chip-tabs) button:enabled
     scroll-behavior: auto !important;
   }
 }
+
+/* Full-screen modal surface. Drawers and course details own their geometry. */
+.app dialog.dialog-backdrop:has(> .dialog-card) {
+  margin: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  grid-template-columns: minmax(0, 1fr);
+  border: 0;
+  color: var(--ink);
+}
+dialog.dialog-backdrop:has(> .dialog-card)::backdrop { background: transparent }
+.app dialog.dialog-backdrop > .dialog-card {
+  min-width: 0;
+  max-width: 100%;
+  max-height: calc(100dvh - 24px);
+  overflow-wrap: anywhere;
+}
+.dialog-card .input select { min-width: 0 }
+kbd { font-family: var(--font); font-size: var(--fs-xs) }

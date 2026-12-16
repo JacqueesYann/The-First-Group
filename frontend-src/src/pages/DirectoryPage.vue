@@ -48,7 +48,7 @@ function open(s) {
     <div class="dir-tools">
       <label class="input">
         <Icon name="search" :size="16" />
-        <input v-model="query" placeholder="按状态编号、名称或说明搜索">
+        <input aria-label="搜索演示状态" v-model="query" placeholder="按状态编号、名称或说明搜索">
       </label>
       <button class="btn btn-ghost" type="button" @click="go('login')"><Icon name="arrowLeft" :size="16" />回到登录</button>
       <span class="panel-hint">每页主状态：{{ pages.map((p) => `${p.meta.no} ${p.states.length}`).join(' · ') }}</span>

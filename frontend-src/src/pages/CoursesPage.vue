@@ -1,4 +1,5 @@
 <script setup>
+import { vModal, vFocusLoop } from '../components/modal.js'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
@@ -363,7 +364,7 @@ onUnmounted(() => window.removeEventListener('keydown', onEsc))
       <p v-if="viewCourses.length" class="catalog-help"><Icon name="info" :size="14" />仅显示本人任教的课程。点击课程名查看详情，点击班级进入对应批次。</p>
     </template>
 
-    <dialog v-if="detail" ref="detailDialog" class="dialog-backdrop course-detail"
+    <dialog v-focus-loop v-if="detail" ref="detailDialog" class="dialog-backdrop course-detail"
       aria-labelledby="detail-title" @close="detail = null" @click.self="detailDialog.close()">
       <section class="detail-body">
         <header class="course-heading">
@@ -393,11 +394,11 @@ onUnmounted(() => window.removeEventListener('keydown', onEsc))
     </dialog>
 
     <!-- 新建 / 修改课程弹窗 -->
-    <div v-if="dialog.open" class="dialog-backdrop" @click.self="!saving && closeDialog()">
-      <section class="dialog-card" role="dialog" aria-modal="true" :inert="saving"
+    <dialog v-modal @cancel.prevent aria-labelledby="courses-dialog-title" v-if="dialog.open" class="dialog-backdrop" @click.self="!saving && closeDialog()">
+      <section class="dialog-card" :inert="saving"
         @keydown.enter="!$event.isComposing && $event.target.tagName === 'INPUT' && submitCourse()">
         <button class="dialog-close" type="button" aria-label="关闭" @click="closeDialog"><Icon name="x" :size="16" /></button>
-        <h2>{{ dialog.mode === 'edit' ? '修改课程' : '新建课程' }}</h2>
+        <h2 id="courses-dialog-title">{{ dialog.mode === 'edit' ? '修改课程' : '新建课程' }}</h2>
         <p class="dialog-sub">{{ dialog.mode === 'edit' ? '课程代码是引用键，不可修改；这里只更新课程名称。' : '课程代码是唯一标识，创建后作为批次、成绩与导航的依据。' }}</p>
         <div class="dialog-fields">
           <div class="field">
@@ -415,7 +416,7 @@ onUnmounted(() => window.removeEventListener('keydown', onEsc))
           <button class="btn btn-primary" type="button" :disabled="saving" @click="submitCourse">{{ saving ? '保存中…' : dialog.mode === 'edit' ? '保存修改' : '创建课程' }}</button>
         </div>
       </section>
-    </div>
+    </dialog>
   </AppShell>
 </template>
 

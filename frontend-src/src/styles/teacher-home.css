@@ -87,7 +87,7 @@ h2 span { margin-left: 4px; font-size: var(--fs-card); color: var(--signal-ink) 
   transform: translateX(-50%);
   white-space: nowrap;
 }
-.column span { bottom: calc(100% + 2px); color: var(--ink-2) }
+.column span { bottom: calc(100% + 2px); color: var(--ink) }
 .band-label { top: calc(100% + 8px) }
 .peaks { margin-top: 4px; font-size: var(--fs-xs); justify-content: flex-start }
 
@@ -154,4 +154,3 @@ h2 span { margin-left: 4px; font-size: var(--fs-card); color: var(--signal-ink) 
 }
 .queue .todo-card:nth-child(2) button:hover { background: var(--primary-600) }
 .queue .todo-card:nth-child(2) button:active { background: var(--primary-700) }
-

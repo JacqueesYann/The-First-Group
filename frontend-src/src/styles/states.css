@@ -227,63 +227,6 @@ tr.row-hl:hover td { background: #fffaf0; }
 }
 .danger-note b { color: #7d2a25; }
 
-/* ---------- 登录：成功分流 / 拦截提示 / 失败横幅 ---------- */
-
-.login-status {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  margin-top: var(--space-1);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius);
-  font-size: var(--fs-base);
-  line-height: 1.65;
-}
-.login-status .ic { margin-top: var(--space-1); flex: none; }
-.login-status.error { background: var(--rose-50); color: #8f332e; }
-.login-status.info { background: var(--primary-50); color: var(--ink-2); }
-.login-status.warn { background: var(--amber-50); color: #7d5713; }
-.login-status b { color: var(--ink); }
-
-.login-success {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) 0 var(--space-1);
-  text-align: center;
-}
-.login-success .mark {
-  display: grid;
-  place-items: center;
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  background: var(--mint-50);
-  color: var(--mint);
-}
-.login-success h2 { font-size: 24px; }
-.login-success p { color: var(--muted); font-size: var(--fs-base); }
-
-.route-cards { display: grid; gap: var(--space-3); margin-top: var(--space-4); width: 100%; }
-.route-card {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  width: 100%;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-  text-align: left;
-  cursor: pointer;
-}
-.route-card:hover { border-color: var(--primary); background: var(--primary-50); }
-.route-card .kpi-icon { width: 38px; height: 38px; }
-.route-card b { display: block; font-size: var(--fs-base); }
-.route-card span { color: var(--muted); font-size: var(--fs-xs); }
-.route-card .go { margin-left: auto; color: var(--faint); }
-.route-card[disabled] { opacity: 0.45; cursor: not-allowed; }
-
 /* ---------- 成绩变更记录（前后值） ---------- */
 
 .change-diff {
@@ -402,16 +345,17 @@ tr.row-hl:hover td { background: #fffaf0; }
 
 .denied-wrap {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   place-items: center;
   min-height: 100vh;
-  padding: var(--space-7);
-  background:
-    var(--bg);
+  padding: clamp(16px, 4vw, 48px);
+  background: var(--bg);
 }
 
 .denied-card {
-  width: 560px;
-  padding: var(--space-7) var(--space-7) var(--space-6);
+  width: min(560px, 100%);
+  padding: clamp(16px, 5vw, 48px);
   border-radius: var(--radius-xl);
   background: var(--surface);
   border: 1px solid var(--line);
@@ -429,7 +373,7 @@ tr.row-hl:hover td { background: #fffaf0; }
   font-size: var(--fs-xs);
   text-align: left;
 }
-.denied-actions { display: flex; justify-content: center; gap: var(--space-3); margin-top: var(--space-5); }
+.denied-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin-top: var(--space-5); }
 
 /* ---------- 工作台：只读 / 冲突 ---------- */
 
@@ -480,26 +424,6 @@ tr.row-hl:hover td { background: #fffaf0; }
   text-align: center;
 }
 
-/* ---------- 成绩页：未公布 / 空 ---------- */
-
-.grade-none { padding: var(--space-6) 0 var(--space-4); }
-
-/* 让 1280px 下也不出现横向挤压 */
-.main-inner { min-width: 0; }
-
-/* ---------- 与 work 原型 DOM 对齐时需要的少量重置 ---------- */
-
-/* work 里 .demo-entry 是 <a>；这里用 <button> 走同一认证入口，需要重置按钮外观 */
-button.demo-entry,
-a.demo-entry {
-  width: 100%;
-  background: var(--surface);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-button.demo-entry:focus-visible { border-color: var(--primary); }
-
 /* 左侧班级卡片的「重命名 / 删除」图标按钮 */
 .klass-more { display: inline-flex; align-items: center; gap: var(--space-1); }
 .klass-more button {
@@ -549,4 +473,21 @@ button.demo-entry:focus-visible { border-color: var(--primary); }
   height: 7px;
   border-radius: 50%;
   background: #34d391;
+}
+
+/* MOCK 状态目录与主工作区使用相同的窄屏间距。 */
+.dir-tools, .dir-group-head { flex-wrap: wrap }
+.dir-tools .input { max-width: 100%; min-width: 0 }
+.dir-list .dir-link { min-width: 0 }
+@media (max-width: 900px) {
+  .dir-page { padding: var(--space-5) var(--space-4) }
+  .dir-hero { flex-direction: column; align-items: stretch; gap: var(--space-4) }
+  .dir-hero .dir-stats { margin: 0; gap: var(--space-2) }
+  .dir-stat { min-width: 0; flex: 1; background: var(--surface-2); padding: var(--space-2) }
+  .dir-list { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@media (max-width: 600px) {
+  .dir-hero, .dir-group { padding: var(--space-4) }
+  .dir-list { grid-template-columns: minmax(0, 1fr) }
+  .dir-group-head { gap: var(--space-2) }
 }

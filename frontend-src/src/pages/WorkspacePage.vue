@@ -1,4 +1,5 @@
 <script setup>
+import { vModal } from '../components/modal.js'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
@@ -97,7 +98,6 @@ watch(courseCode, () => {
   moreChanges.value = false
 }, { flush: 'sync' })
 watch([courseCode, () => batch.value?.version, () => batch.value?.status], readHistory, { immediate: true })
-const vModal = { mounted: el => el.showModal(), beforeUnmount: el => el.close() }
 const semesterLabel = computed(() => store.teacherSemesters.find((term) => term.id === store.teacherSemester)?.label)
 const actionDisabled = computed(() => !batch.value || !rows.value.length || loading.value || pending.value || !!error.value || sessionExpired.value)
 const saveStatus = computed(() => {
@@ -525,12 +525,16 @@ function focusFirstBlocking() {
   if (first) focusStudent(first.no)
 }
 
+function scrollBehavior() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+}
+
 function focusStudent(no) {
   resetGradeView()
   nextTick(() => {
     const input = document.querySelector(`tr[data-no="${CSS.escape(String(no))}"] .score-input`)
     if (input) {
-      input.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      input.scrollIntoView({ block: 'center', behavior: scrollBehavior() })
       input.focus()
     }
   })
@@ -870,7 +874,7 @@ async function retry() {
 function scrollTo(id) {
   if (id === 'changes') { moreChanges.value = true; void readHistory() }
   if (id === 'stats') showStats.value = true
-  nextTick(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  nextTick(() => document.getElementById(id)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' }))
 }
 
 const releaseGuard = guardHistory(mayLeaveGrades)
@@ -1142,7 +1146,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
           <span class="spacer" />
           <label class="input sm member-search">
             <Icon name="search" :size="14" />
-            <input v-model="memberQuery" placeholder="按学号或姓名搜索">
+            <input aria-label="搜索课程成员" v-model="memberQuery" placeholder="按学号或姓名搜索">
           </label>
           <button class="btn btn-ghost btn-sm" type="button" @click="openMembers('single')"><Icon name="userPlus" :size="14" />单独加入</button>
           <button class="btn btn-primary btn-sm" type="button" @click="openMembers('class')"><Icon name="users" :size="14" />按班加入</button>
@@ -1225,12 +1229,12 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
     </div>
 
     <!-- 最终确认弹窗 -->
-    <dialog v-modal v-if="confirmDialog.open" class="dialog-backdrop" @cancel.prevent @click.self="confirmDialog.open = false">
-      <section class="dialog-card" role="dialog" aria-modal="true">
+    <dialog v-modal v-if="confirmDialog.open" aria-labelledby="confirmation-title" class="dialog-backdrop" @cancel.prevent @click.self="confirmDialog.open = false">
+      <section class="dialog-card">
         <button class="dialog-close" type="button" aria-label="关闭" @click="confirmDialog.open = false"><Icon name="x" :size="16" /></button>
 
         <template v-if="confirmDialog.mode === 'reopen'">
-          <h2>退回草稿</h2>
+          <h2 id="confirmation-title">退回草稿</h2>
           <p class="dialog-sub">退回后，学生将暂时看不到 {{ klass }} 的该批次成绩。更正后可重新公布。</p>
           <div class="dialog-actions">
             <button class="btn btn-ghost" type="button" @click="confirmDialog.open = false">取消</button>
@@ -1238,7 +1242,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
           </div>
         </template>
         <template v-else-if="confirmDialog.mode === 'reject'">
-          <h2>无法最终确认</h2>
+          <h2 id="confirmation-title">无法最终确认</h2>
           <p class="dialog-sub">{{ course.code }} × {{ klass }}：以下 {{ confirmDialog.items.length }} 名学生需要先修正，批次仍保持草稿。</p>
           <div class="dialog-list">
             <b>逐条点名</b>
@@ -1255,7 +1259,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
         </template>
 
         <template v-else>
-          <h2>最终确认并公布</h2>
+          <h2 id="confirmation-title">最终确认并公布</h2>
           <p>{{ course.name }} · {{ semesterLabel }}</p>
           <p v-if="dirty" class="save-first">将先保存全班 {{ draftScores.size }} 项修改，再公布成绩。</p>
           <p class="dialog-sub">{{ course.code }} × {{ klass }}：确认后该批次转为只读，学生端将看到成绩。</p>
@@ -1275,8 +1279,8 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
       </section>
     </dialog>
 
-    <dialog v-modal v-if="merge" class="dialog-backdrop" @cancel.prevent>
-      <section class="dialog-card grade-review" role="dialog" aria-modal="true" aria-label="合并成绩">
+    <dialog v-modal aria-label="合并成绩" v-if="merge" class="dialog-backdrop" @cancel.prevent>
+      <section class="dialog-card grade-review">
         <h2>核对同时修改的成绩</h2>
         <p class="dialog-sub">服务器 v{{ merge.view.version }} · 自动保留 {{ merge.retained.size }} 项。合并后仍需手动保存。</p>
         <div class="review-scroll">
@@ -1296,8 +1300,8 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
         <button class="btn btn-primary" :disabled="merge.decisions.some(d => !d.choice)" @click="applyMerge">应用选择</button>
       </section>
     </dialog>
-    <dialog v-modal v-if="csvImport.open" class="dialog-backdrop" @cancel.prevent>
-      <section class="dialog-card grade-review" role="dialog" aria-modal="true" aria-labelledby="csv-title">
+    <dialog v-modal aria-labelledby="csv-title" v-if="csvImport.open" class="dialog-backdrop" @cancel.prevent>
+      <section class="dialog-card grade-review">
         <h2 id="csv-title">导入成绩 CSV</h2>
         <p class="dialog-sub">{{ courseCode }} · {{ klass }} · {{ batch?.semesterId }} · v{{ csvImport.version }}</p>
         <p class="dialog-sub">可先导出当前批次，保留学号、姓名和成绩列。空分会跳过，导入后仍需手动公布。</p>
@@ -1339,10 +1343,10 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
     </dialog>
 
     <!-- 加入成员弹窗 -->
-    <div v-if="memberDialog.open" class="dialog-backdrop" @click.self="!pending && (memberDialog.open = false)">
-      <section class="dialog-card" role="dialog" aria-modal="true" :inert="pending">
+    <dialog v-modal @cancel.prevent aria-labelledby="workspace-dialog-title" v-if="memberDialog.open" class="dialog-backdrop" @click.self="!pending && (memberDialog.open = false)">
+      <section class="dialog-card" :inert="pending">
         <button class="dialog-close" type="button" aria-label="关闭" @click="memberDialog.open = false"><Icon name="x" :size="16" /></button>
-        <h2>{{ openingNewBatch ? '开设班级批次' : '加入课程成员' }}</h2>
+        <h2 id="workspace-dialog-title">{{ openingNewBatch ? '开设班级批次' : '加入课程成员' }}</h2>
         <p class="dialog-sub">
           <template v-if="openingNewBatch">
             课程 {{ course.code }} 还没有「{{ memberDialog.klass || '所选班级' }}」批次。确认后将开设批次，并按该班当前名单全部加入（成绩默认未录入）。
@@ -1404,7 +1408,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
           </button>
         </div>
       </section>
-    </div>
+    </dialog>
     </template>
   </AppShell>
 </template>

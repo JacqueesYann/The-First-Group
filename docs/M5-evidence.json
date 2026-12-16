@@ -1,0 +1,328 @@
+{
+  "environment": "Windows Chrome, isolated H2 + Vite MOCK",
+  "jarSHA256": "0d2fbd0d88fc124ab9938b2167e9628c33dd3f7e254aff8dd16d1ac5e7ace15a",
+  "build": [
+    "[INFO] Tests run: 72, Failures: 0, Errors: 0, Skipped: 0",
+    "[INFO] BUILD SUCCESS"
+  ],
+  "api": "结果：62 通过 / 0 失败",
+  "checks": [
+    "PASS 教师登录 200/OK",
+    "PASS 登录返回角色 teacher",
+    "PASS 登录响应不泄露 password",
+    "PASS 学生登录 200",
+    "PASS 口令错误 401/INVALID_CREDENTIALS",
+    "PASS 账号不存在 401/INVALID_CREDENTIALS",
+    "PASS 停用账号 401/ACCOUNT_DISABLED",
+    "PASS 缺字段 400/BAD_REQUEST",
+    "PASS 只发 username 400/BAD_REQUEST",
+    "PASS 模拟失败 500/SIMULATED_FAILURE",
+    "PASS me 返回本人身份",
+    "PASS 无 token 401/UNAUTHORIZED",
+    "PASS 学生访问教师接口 403/FORBIDDEN",
+    "PASS 教师访问学生接口 403",
+    "PASS 概览 KPI 与种子一致",
+    "PASS 概览批次顺序按班级",
+    "PASS 班级列表 4 个",
+    "PASS 学生总数 71",
+    "PASS 无班级归属 1 人（郑楠）",
+    "PASS 计算机2101 名单 9 人",
+    "PASS 新建班级 201",
+    "PASS 班级重名 409/CLASS_EXISTS",
+    "PASS 添加学生 201",
+    "PASS 学号重复 409/STUDENT_NO_EXISTS",
+    "PASS 改姓名 200",
+    "PASS 转班 200",
+    "PASS 班级重命名 200",
+    "PASS 删除空班级 200",
+    "PASS 课程列表 4 门",
+    "PASS 新建课程 201",
+    "PASS 课程代码重复 409/COURSE_CODE_EXISTS",
+    "PASS 批次详情 8 行",
+    "PASS 批次版本 v7",
+    "PASS 未录入 2 / 不及格 2 分开统计",
+    "PASS 0 分是合法成绩（judge=fail 而不是 missing）",
+    "PASS 非法值 400/INVALID_SCORE",
+    "PASS 非法值逐条点名 2 条",
+    "PASS 版本冲突 409/VERSION_CONFLICT",
+    "PASS 冲突返回双版本号",
+    "PASS 阶段性保存 200 且版本 +1",
+    "PASS 保存后仍是草稿（保存≠公布）",
+    "PASS 缺项确认 400/INCOMPLETE",
+    "PASS 确认被拒逐条点名 2 条",
+    "PASS 补齐保存 200",
+    "PASS 全部合法后确认 200",
+    "PASS 确认后学生端看到 CS101 已公布",
+    "PASS 已确认批次改分 403/CONFIRMED_LOCKED",
+    "PASS 已确认批次移出成员 403",
+    "PASS 已确认批次加成员 200",
+    "PASS 加成员后状态退回草稿",
+    "PASS 变更记录含退回草稿",
+    "PASS 草稿批次移出成员 200",
+    "PASS 课程级统计 3 个批次",
+    "PASS 统计含 zero 字段",
+    "PASS 学期 7 个",
+    "PASS 当前学期 6 门课",
+    "PASS 已公布 4 门 / 未公布 2 门",
+    "PASS 未公布行 score 必须为 null",
+    "PASS 平均分按已公布计算",
+    "PASS 历史学期全部已公布",
+    "PASS 历史学期 6 门",
+    "PASS 退出 200"
+  ],
+  "sizes": [
+    [
+      1920,
+      1080
+    ],
+    [
+      1440,
+      900
+    ],
+    [
+      1280,
+      800
+    ],
+    [
+      1024,
+      768
+    ],
+    [
+      768,
+      1024
+    ],
+    [
+      390,
+      844
+    ]
+  ],
+  "note": "布局、弹窗数组仅列出问题。文字对比度各值依次为低对比结果、首选字体、按钮圆角。键盘末项为课程统计内容宽、可视宽和横向偏移。",
+  "layoutIssues": {
+    "login": [],
+    "home": [],
+    "classes": [],
+    "courses": [],
+    "workspace": [],
+    "student": [],
+    "denied": [],
+    "directory": []
+  },
+  "dialogIssues": {
+    "add": [],
+    "drawer": [],
+    "course": [],
+    "detail": [],
+    "confirm": [],
+    "csv": [],
+    "member": []
+  },
+  "contrast": {
+    "login": [
+      [],
+      [
+        "Geist"
+      ],
+      [
+        "12px"
+      ]
+    ],
+    "teacher-home": [
+      [],
+      [
+        "Geist"
+      ],
+      [
+        "6px"
+      ]
+    ],
+    "classes?klass=计算机2101": [
+      [],
+      [
+        "Geist"
+      ],
+      [
+        "6px"
+      ]
+    ],
+    "courses": [
+      [],
+      [
+        "Geist"
+      ],
+      [
+        "6px"
+      ]
+    ],
+    "workspace?course=CS101&klass=计算机2101": [
+      [],
+      [
+        "Geist"
+      ],
+      [
+        "6px"
+      ]
+    ],
+    "student": [
+      [],
+      [
+        "Geist"
+      ],
+      [
+        "6px"
+      ]
+    ]
+  },
+  "keyboard": [
+    "focus ring",
+    [
+      "rgb(36, 38, 33)",
+      "rgb(65, 67, 60)",
+      "rgb(17, 19, 15)"
+    ],
+    "empty",
+    "reduced motion",
+    "notification return focus",
+    "reverse tab",
+    "disabled save",
+    "sticky",
+    [
+      332,
+      332,
+      0
+    ]
+  ],
+  "apiFlow": [
+    "teacher",
+    "profile",
+    "batch",
+    "invalid",
+    "enter",
+    "draft reloaded",
+    "missing blocked",
+    "readonly 8",
+    "zero",
+    "student score",
+    "student detail",
+    "pending hidden",
+    "semester",
+    "access denied"
+  ],
+  "mock": [
+    {
+      "id": "S01-登录-提交中",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S01-登录失败-帐号停用",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S01-登录失败-提交失败",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S01-登录-初始",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S20-首页概览-加载中",
+      "skeletons": 26,
+      "width": 768
+    },
+    {
+      "id": "S20-首页概览-加载失败",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S20-空-教师无课程",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S04-班级目录-加载中",
+      "skeletons": 14,
+      "width": 768
+    },
+    {
+      "id": "S04-班级目录-加载失败",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S04-空-无班级",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S09-课程列表-加载中",
+      "skeletons": 25,
+      "width": 768
+    },
+    {
+      "id": "S09-课程列表-加载失败",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S09-空-无课程",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S13-成绩区-加载中",
+      "skeletons": 8,
+      "width": 768
+    },
+    {
+      "id": "S13-成绩区-加载失败",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S13-空-该班无可录学生",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S17-并发冲突-拒绝后写",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S16-已确认-该班只读",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S18-成绩总览-加载中",
+      "skeletons": 6,
+      "width": 768
+    },
+    {
+      "id": "S18-成绩总览-加载失败",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S18-空-未加入任何课程",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S18-未公布",
+      "skeletons": 0,
+      "width": 768
+    },
+    {
+      "id": "S18-混合-部分已公布",
+      "skeletons": 0,
+      "width": 768
+    }
+  ],
+  "directoryEmpty": "没有匹配的状态\n\n换个关键词试试，例如「草稿」「只读」「加载」。\n\n清除搜索"
+}

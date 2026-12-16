@@ -33,14 +33,13 @@ async function logout() {
 <template>
   <main class="denied-wrap">
     <section class="denied-card">
-      <div class="brand" style="justify-content: center; width: auto; margin-bottom: 22px">
+      <div class="brand" style="justify-content: center; width: auto; margin-bottom: var(--space-5)">
         <BrandMark />学绩台
       </div>
       <span class="kpi-icon tone-amber"><Icon name="shield" :size="28" /></span>
       <h1>无法访问该页面</h1>
       <p>
-        当前账号没有访问「{{ target }}」的权限，或者该资源不存在。<br>
-        为避免泄露信息，系统对这两种情况给出同一个中性结果：不提示资源是否存在，也不显示任何业务数据。
+        当前账号没有权限访问「{{ target }}」，或该页面已不存在。请返回首页，或切换账号后重试。
       </p>
       <div class="denied-meta">
         <div>当前身份：{{ roleLine }}</div>

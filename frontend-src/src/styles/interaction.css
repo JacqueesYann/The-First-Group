@@ -2,7 +2,7 @@
 .app { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) }
 .app.no-side { grid-template-columns: minmax(0, 1fr) }
 .app :is(.card,.panel,.main-inner,.panel-head,.input,.top-actions,.course-card,.kpi,.cc-title) { min-width: 0 }
-.app :is(.panel-head,.head-actions,.page-head,.toolbar,.cc-actions,.pg-course,.fail-actions,.dialog-actions,.workspace-grade-bar) { flex-wrap: wrap }
+.app :is(.panel-head,.head-actions,.page-head,.toolbar,.cc-actions,.pg-course,.fail-actions,.dialog-actions) { flex-wrap: wrap }
 .app :is(.page-title,.panel-title,.pg-course b,.record-body,.cc-title,.kpi-label) { overflow-wrap: anywhere }
 .app :is(.seg,.input) { max-width: 100% }
 .app .seg { flex-wrap: wrap; height: auto }
@@ -26,18 +26,10 @@
 .find-item small { flex: none; color: var(--muted) }
 .find-item .ic { margin-left: auto }
 .find-item.current,.find-item:hover { background: var(--primary-50); color: var(--primary) }
-.grade-tools { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin: var(--space-4) 0 }
-.grade-tools .input { width: 200px }
-.grade-tools .seg { background: var(--surface-2) }
-.grade-tools .seg button { padding: 0 var(--space-3) }
-.grade-tools .shortcuts { margin-left: auto }
-.app .grade-table tr:focus-within td { background: #FBF5ED }
-.edited-score td:first-child { border-inline-start: 3px solid var(--primary) }
 .app .score-input { scroll-margin-top: 190px }
 .app .dialog-card { max-width: calc(100vw - 24px); max-height: 90dvh; overflow: auto }
 body:has(.dialog-backdrop,dialog[open]) { overflow: hidden }
 .app .klass-item:focus-within .klass-more { opacity: 1 }
-.mobile-sort { display: none }
 #app > .notice { display: grid; max-width: min(440px,92vw); gap: var(--space-4); margin: 12vh auto; background: var(--surface); color: var(--ink); border-radius: var(--radius-xl); padding: var(--space-6) }
 #app > .notice input { display: block; width: 100%; padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius) }
 @media (max-width: 1380px) {
@@ -56,7 +48,6 @@ body:has(.dialog-backdrop,dialog[open]) { overflow: hidden }
   .app .master-detail { grid-template-columns: minmax(0,1fr) }
   .app .klass-list { grid-template-columns: repeat(auto-fit,minmax(min(220px,100%),1fr)); max-height: 288px; overflow: auto }
   .app .klass-more { opacity: 1 }
-  .grade-tools .shortcuts { display: none }
 }
 @media (max-width: 1020px) {
   .app .split { grid-template-columns: minmax(0,1fr) }
@@ -65,7 +56,6 @@ body:has(.dialog-backdrop,dialog[open]) { overflow: hidden }
   .app .topbar { gap: var(--space-3); padding-inline: var(--space-4) }
   .app .brand { width: auto; flex: none }
   .app .semester-select { max-width: 210px }
-  .app .workspace-grade-bar { position: static }
   .app .score-input { scroll-margin-top: 90px }
   .app .notif-panel { position: fixed; top: 60px; right: 12px; max-height: 75dvh; overflow: auto }
 }
@@ -107,34 +97,9 @@ body:has(.dialog-backdrop,dialog[open]) { overflow: hidden }
   .app .record-grid { grid-template-columns: minmax(0,1fr) }
   .app .cc-actions { display: grid; grid-template-columns: repeat(3,1fr) }
   .app .cc-go { grid-column: 1 / -1; margin: 0 }
-  .app .grade-tools { gap: var(--space-2) }
-  .grade-tools .input { width: 100% }
-  .app .workspace-grade-actions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); width: 100% }
-  .app .workspace-grade-actions .btn:only-child { grid-column: 1/-1 }
-  .app .workspace-grade-actions .btn,.app .cc-actions .btn { min-height: 40px }
-  .app .grade-legend > span { display: block }
-  .app .dialog-card { padding: var(--space-4) }
+  .app .cc-actions .btn { min-height: 40px }
   .toast-host .toast { min-width: 0; width: min(92vw,440px) }
-  .app .grade-table,.app.student-shell .grades-table { min-width: 0 }
-  .app :is(.grade-table,.grades-table) :is(thead,.avatar) { display: none }
-  .app :is(.grade-table,.grades-table) tbody { display: block }
-  .app :is(.grade-table,.grades-table) tr { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); padding: var(--space-3) 0 }
-  .app :is(.grade-table,.grades-table) td { padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere }
-  .app .grade-table td:first-child { grid-row: 2; grid-column: 1; color: var(--muted); font-size: var(--fs-xs) }
-  .grade-table td:nth-child(2) { grid-row: 1; grid-column: 1 }
-  .grade-table td:nth-child(3) { grid-row: 1/3; grid-column: 3 }
-  .grade-table td:nth-child(4) { grid-row: 1/3; grid-column: 2 }
-  .grade-table td:last-child { grid-column: 1/-1 }
-  .grade-table td:last-child:empty { display: none }
-  .app .edited-score td:first-child { padding-left: var(--space-2) }
   .app .score-input { width: 72px; height: 42px; font-size: 16px }
-  .mobile-sort { display: flex; justify-content: space-between; padding: var(--space-3) 0 }
-  .app .grades-table tr { grid-template-columns: 1fr 1fr auto }
-  .grades-table td:first-child { grid-column: 1/3; font-weight: 650 }
-  .grades-table td:nth-child(8) { grid-column: 3; grid-row: 1/3 }
-  .grades-table td:nth-child(3)::before { content: '学分 ' }
-  .grades-table td:nth-child(4)::before { content: '绩点 ' }
-  .grades-table td:nth-child(6) { grid-row: 2; grid-column: 2 }
 }
 @media (max-width: 370px) {
   .app .sidebar :is(.nav-item,.nav-logout) { padding-inline: var(--space-1); font-size: var(--fs-xs) }
@@ -150,7 +115,6 @@ body:has(.dialog-backdrop,dialog[open]) { overflow: hidden }
 .app .row-actions button { min-height: 34px }
 .app .table-foot { gap: var(--space-3); flex-wrap: wrap }
 .app .table-foot .notice { flex: 1 1 250px }
-.app .grades-table .row-pending { border: none; opacity: 1; color: var(--muted) }
 @media (min-width:1201px) and (max-width:1380px) {
   .app .master-detail { grid-template-columns: 280px minmax(0,1fr) }
 }
@@ -210,9 +174,6 @@ body:has(.dialog-backdrop,dialog[open]) { overflow: hidden }
 .app .workspace-heading { background: transparent; border: 0; padding: 0 }
 .app .quick-open kbd { flex: none }
 .app .topbar .quick-open span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-.app .workspace-grade-title h2 { font-size: var(--fs-section) }
-.app .workspace-grade-bar { border-radius: var(--radius-lg) var(--radius-lg) 0 0 }
-.app .grade-tools .input { min-height: var(--control-height) }
 .app .chip-tabs { flex-wrap: wrap }
 .app .chip-tabs button { font-size: var(--fs-xs); min-height: 32px }
 .app .dialog-card, .quick-find { border-radius: var(--radius-xl) }

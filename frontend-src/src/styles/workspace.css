@@ -76,11 +76,6 @@
 .app .ledger-grid input:read-write:focus { border-color: var(--signal); outline: 2px solid var(--focus); outline-offset: 1px }
 .app .ledger-grid input:read-only { border: none; background: transparent; cursor: text }
 .ledger-foot progress { width: 100px; height: 6px; accent-color: var(--success) }
-.app dialog.dialog-backdrop {
-  margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; color: var(--ink);
-}
-dialog.dialog-backdrop::backdrop { background: transparent }
-dialog .dialog-card { max-height: calc(100dvh - 48px); overflow: auto; max-width: 100%; overflow-wrap: anywhere }
 @media (max-width: 1200px) {
   .key-help { display: none }
   .ledger-grid :is(td,th),.ledger-bar,.ledger-tools,.ledger-foot { padding-inline: 12px }
