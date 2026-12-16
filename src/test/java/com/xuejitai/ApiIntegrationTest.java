@@ -201,6 +201,21 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void onlyAdminCanUnlockAndResetStudentAccount() throws Exception {
+        String unlock = "/api/admin/users/20230101/unlock";
+        String reset = "/api/admin/users/20230101/reset-password";
+        String teacher = login("T0012");
+        String student = login("20230101");
+        call(auth(post(unlock), teacher), 403);
+        call(json(post(reset), teacher, obj("password", "temp-998", "reason", "测试")), 403);
+        String admin = loginAdmin();
+        call(auth(post(unlock), admin), 200);
+        call(json(post(reset), admin, obj("password", "temp-998", "reason", "测试")), 200);
+        call(auth(get("/api/auth/me"), student), 401);
+        assertTrue(call(loginRequest("20230101", "temp-998"), 200).path("data").path("mustChangePassword").asBoolean());
+    }
+
+    @Test
     void healthIsReady() throws Exception {
         assertEquals("UP", call(get("/api/health"), 200).path("data").path("status").asText());
     }
@@ -340,16 +355,18 @@ class ApiIntegrationTest {
     @Test
     void newStudentsAreAskedToChangeTheInitialPassword() throws Exception {
         String t = loginAdmin();
-        call(auth(post("/api/classes/{name}/students", KLASS), t).contentType(MediaType.APPLICATION_JSON)
+        JsonNode created = call(auth(post("/api/classes/{name}/students", KLASS), t).contentType(MediaType.APPLICATION_JSON)
                 .content(om.writeValueAsBytes(obj("no", "20239901", "name", "新同学"))), 201);
 
-        JsonNode first = call(loginRequest("20239901", "123456"), 200).path("data");
+        String initial = created.path("data").path("initialPassword").asText();
+        assertFalse(initial.isEmpty());
+        JsonNode first = call(loginRequest("20239901", initial), 200).path("data");
         assertTrue(first.path("mustChangePassword").asBoolean());
         String s = first.path("token").asText();
         assertTrue(call(auth(get("/api/auth/me"), s), 200).path("data").path("mustChangePassword").asBoolean());
 
         assertEquals("PASSWORD_CHANGE_REQUIRED", call(auth(get("/api/student/grades"), s), 403).path("code").asText());
-        String fresh = call(changePassword(s, "123456", "n3w-Pass"), 200).path("data").path("token").asText();
+        String fresh = call(changePassword(s, initial, "n3w-Pass"), 200).path("data").path("token").asText();
         call(auth(get("/api/student/grades"), fresh), 200);
         assertFalse(call(auth(get("/api/auth/me"), fresh), 200).path("data").path("mustChangePassword").asBoolean());
         // 种子账号不强制提示
@@ -625,7 +642,7 @@ class ApiIntegrationTest {
     void changePagesCoverEveryRecordExactlyOnce() throws Exception {
         String t = login("T0012");
         fillAll(t, 80);                       // 多造几条记录
-        int total = jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class);
+        int total = jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE course_owner='T0012'", Integer.class);
         assertTrue(total > 3);
 
         java.util.Set<Long> seen = new java.util.HashSet<Long>();
@@ -660,14 +677,14 @@ class ApiIntegrationTest {
 
         JsonNode kw = call(auth(get("/api/changes/page").param("keyword", "阶段性保存"), t), 200).path("data");
         assertTrue(kw.path("total").asInt() > 0);
-        assertTrue(kw.path("total").asInt() < jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class));
+        assertTrue(kw.path("total").asInt() < jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE course_owner='T0012'", Integer.class));
         for (JsonNode c : kw.path("items")) {
             String text = c.path("target").asText() + c.path("change").asText() + c.path("reason").asText() + c.path("who").asText();
             assertTrue(text.contains("阶段性保存"), text);
         }
 
         String today = java.time.LocalDate.now().toString();
-        int todayCount = jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE created_at LIKE ?", Integer.class, today + "%");
+        int todayCount = jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE course_owner='T0012' AND created_at LIKE ?", Integer.class, today + "%");
         assertTrue(todayCount > 0);
         assertEquals(todayCount, call(auth(get("/api/changes/page?from=" + today + "&to=" + today), t), 200)
                 .path("data").path("total").asInt());
@@ -834,11 +851,11 @@ class ApiIntegrationTest {
     @Test
     void renamingACourseUpdatesTheCurrentSemesterOnly() throws Exception {
         String t = login("T0012");
-        int changesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class);
+        int changesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE course_owner='T0012'", Integer.class);
         call(json(patch("/api/courses/CS101"), t, obj("name", "程序设计（新版）")), 200);
         assertEquals("程序设计（新版）", call(auth(get("/api/courses/CS101"), t), 200).path("data").path("name").asText());
         assertEquals("程序设计（新版）", studentRow(login("20230101"), "CS101").path("name").asText());
-        assertEquals(changesBefore + 1, (int) jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class));
+        assertEquals(changesBefore + 1, (int) jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE course_owner='T0012'", Integer.class));
 
         call(json(patch("/api/courses/CS101"), t, obj("name", "  ")), 400);
         call(json(patch("/api/courses/CS101"), login("20230101"), obj("name", "x")), 403);

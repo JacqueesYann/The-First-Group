@@ -157,6 +157,7 @@ export async function loadStudent() {
     const grades = await get(`/api/student/grades?semester=${seg(s.id)}`)
     if (grades.status !== 200) return grades
     store.data.student = grades.data.student
+    store.studentSummary = grades.data.summary || null
     const rows = (grades.data?.grades || []).map((g, index) => ({
       batchId: g.batchId,
       klass: g.klass,
@@ -166,6 +167,11 @@ export async function loadStudent() {
       status: g.status,
       // 后端对未公布的科目返回 null，前端据此渲染「未公布」，不显示任何分值
       score: g.status === 'published' ? g.score : null,
+      credits: g.credits,
+      point: g.point,
+      classAvg: g.classAvg,
+      rank: g.rank,
+      classSize: g.classSize,
       tone: TONES[index % TONES.length],
     }))
     semesters.push({

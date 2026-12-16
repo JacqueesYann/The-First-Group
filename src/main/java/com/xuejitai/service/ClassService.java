@@ -79,7 +79,7 @@ public class ClassService {
     }
 
     // 班级权限来自已分配的教学批次，不能靠自行开班取得其他班级的名单。
-    private static final String ASSIGNED = "SELECT DISTINCT b.class_id FROM t_batch b "
+    private static final String ASSIGNED = "SELECT id FROM t_class WHERE owner_no={0} UNION SELECT b.class_id FROM t_batch b "
             + "JOIN t_course c ON c.id=b.course_id WHERE c.teacher_no={0}";
 
     private QueryWrapper<Clazz> visibleClasses() {
@@ -167,6 +167,7 @@ public class ClassService {
         Clazz c = new Clazz();
         c.setName(clean);
         c.setTone(TONES[(int) (clazzMapper.selectCount(null) % TONES.length)]);
+        c.setOwnerNo(AuthContext.username());
         try {
             clazzMapper.insert(c);
         } catch (org.springframework.dao.DuplicateKeyException ex) {
@@ -252,6 +253,7 @@ public class ClassService {
         s.setStudentNo(cleanNo);
         s.setName(cleanName);
         s.setClassId(c.getId());
+        s.setOwnerNo(c.getOwnerNo());
         // 学籍档案随入学自动建档：入学年份取学号前 4 位，专业由班级名推断
         s.setEnrollYear(cleanNo.substring(0, 4));
         s.setMajor(majorOfClass(c.getName()));
@@ -264,9 +266,10 @@ public class ClassService {
         }
 
         // 学号即登录名，账号同步创建
+        String initialPassword = passwordHasher.randomPassword();
         User u = new User();
         u.setUsername(cleanNo);
-        u.setPassword(passwordHasher.hash(AuthService.INITIAL_PASSWORD));
+        u.setPassword(passwordHasher.hash(initialPassword));
         u.setRole("student");
         u.setDisplayName(cleanName);
         u.setStatus("active");
@@ -279,7 +282,9 @@ public class ClassService {
         changeService.log(null, cleanNo + " " + cleanName, "创建学生及账号", null, c.getName(), null, "sky", "batch");
 
         logStatusChange(s, "enroll", null, statusLabel(s.getStatus()), "新生入学注册");
-        return studentView(s, c.getName());
+        Map<String, Object> view = studentView(s, c.getName());
+        view.put("initialPassword", initialPassword);
+        return view;
     }
 
     @Transactional
@@ -314,6 +319,7 @@ public class ClassService {
         }
         String from = s.getClassId() == null ? "无班级归属"
                 : clazzMapper.selectById(s.getClassId()).getName();
+        s.setOwnerNo(target.getOwnerNo());
         s.setClassId(target.getId());
         studentMapper.updateById(s);
         studentMapper.update(null, new UpdateWrapper<Student>()

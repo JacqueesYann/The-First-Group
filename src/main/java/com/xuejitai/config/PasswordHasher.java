@@ -28,6 +28,13 @@ public class PasswordHasher {
 
     private final SecureRandom random = new SecureRandom();
 
+    /** 生成 10 位数字初始口令，避免使用统一弱口令。 */
+    public String randomPassword() {
+        StringBuilder sb = new StringBuilder(10);
+        for (int i = 0; i < 10; i++) sb.append(random.nextInt(10));
+        return sb.toString();
+    }
+
     public String hash(String raw) {
         byte[] salt = new byte[SALT_BYTES];
         random.nextBytes(salt);

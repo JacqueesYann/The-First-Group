@@ -25,6 +25,8 @@ CREATE TABLE t_user (
   status       VARCHAR(16) NOT NULL DEFAULT 'active' COMMENT 'active / disabled',
   token_version INT        NOT NULL DEFAULT 0 COMMENT 'token 版本：退出登录/修改口令时 +1，旧 token 全部失效',
   must_change_password INT NOT NULL DEFAULT 0 COMMENT '1 = 仍是初始口令，提示尽快修改',
+  failed_attempts INT NOT NULL DEFAULT 0 COMMENT '连续登录失败次数',
+  locked_until VARCHAR(30) NULL COMMENT '账号锁定截止时间（ISO-8601）',
   PRIMARY KEY (id),
   UNIQUE KEY uk_user_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='账号';
@@ -34,6 +36,7 @@ CREATE TABLE t_class (
   name VARCHAR(50) NOT NULL COMMENT '班级名，全局唯一',
   archived_key BIGINT NOT NULL DEFAULT 0,
   tone VARCHAR(16) NOT NULL COMMENT '前端色板标识',
+  owner_no VARCHAR(32) NOT NULL DEFAULT '' COMMENT '归属教师工号',
   PRIMARY KEY (id),
   UNIQUE KEY uk_class_active_name (name, archived_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='班级';
@@ -48,6 +51,7 @@ CREATE TABLE t_student (
   major        VARCHAR(50) NULL COMMENT '专业',
   status       VARCHAR(16) NOT NULL DEFAULT 'enrolled' COMMENT '学籍状态：enrolled/suspended/withdrawn/graduated',
   status_updated_at VARCHAR(30) NULL COMMENT '最近一次学籍状态变更时间',
+  owner_no     VARCHAR(32) NOT NULL DEFAULT '' COMMENT '归属教师工号',
   PRIMARY KEY (id),
   UNIQUE KEY uk_student_no (student_no),
   KEY idx_student_class (class_id)
@@ -59,6 +63,7 @@ CREATE TABLE t_course (
   name       VARCHAR(80) NOT NULL,
   tone       VARCHAR(16) NOT NULL,
   teacher_no VARCHAR(20) NOT NULL COMMENT '任课教师工号',
+  credits    INT NOT NULL DEFAULT 2 COMMENT '学分',
   PRIMARY KEY (id),
   UNIQUE KEY uk_course_code (code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='课程';

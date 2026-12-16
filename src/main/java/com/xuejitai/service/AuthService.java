@@ -32,13 +32,15 @@ public class AuthService {
     private final TokenService tokenService;
     private final PasswordHasher passwordHasher;
     private final LoginAttemptService loginAttempts;
+    private final ChangeService changeService;
 
     public AuthService(UserMapper userMapper, TokenService tokenService, PasswordHasher passwordHasher,
-                       LoginAttemptService loginAttempts) {
+                       LoginAttemptService loginAttempts, ChangeService changeService) {
         this.userMapper = userMapper;
         this.tokenService = tokenService;
         this.passwordHasher = passwordHasher;
         this.loginAttempts = loginAttempts;
+        this.changeService = changeService;
     }
 
     public Map<String, Object> login(String username, String password, boolean simulateFailure) {
@@ -55,6 +57,8 @@ public class AuthService {
         long locked = loginAttempts.remainingLockMillis(name);
         if (locked > 0) {
             long minutes = (locked + 59_999) / 60_000;
+            changeService.log(null, "账号 " + name, "登录被限流", null, "锁定 " + minutes + " 分钟",
+                    "连续失败次数过多", "rose", "auth");
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS",
                     "登录失败次数过多，请 " + minutes + " 分钟后再试。");
         }
@@ -63,10 +67,15 @@ public class AuthService {
         User user = userMapper.selectOne(qw);
         if (user == null || !passwordHasher.matches(pass, user.getPassword())) {
             loginAttempts.recordFailure(name);
+            changeService.log(null, "账号 " + name, "登录失败", null, "口令错误或账号不存在",
+                    "登录失败计数 +1", "rose", "auth");
             throw ApiException.unauthorized("INVALID_CREDENTIALS", "登录名或口令不正确，请重新输入。");
         }
         loginAttempts.recordSuccess(name);
+        changeService.log(null, "账号 " + name, "登录成功", null, "OK", null, "mint", "auth");
         if ("disabled".equals(user.getStatus())) {
+            changeService.log(null, "账号 " + name, "停用账号尝试登录", "active", "disabled",
+                    "已拒绝访问", "rose", "auth");
             throw ApiException.unauthorized("ACCOUNT_DISABLED", "该账号已停用，请联系教学管理员恢复。");
         }
         if (passwordHasher.isLegacy(user.getPassword())) {
@@ -153,6 +162,8 @@ public class AuthService {
         if (rows == 0) {
             throw new ApiException(HttpStatus.CONFLICT, "VERSION_CONFLICT", "账号状态已变化，请重新登录后再试");
         }
+        changeService.log(null, "账号 " + user.getUsername(), "修改口令", "初始口令", "已更新",
+                "旧 token 已全部失效", "sky", "auth");
         return ApiResponse.map(
                 "token", tokenService.issue(user.getUsername(), user.getRole(), next),
                 "mustChangePassword", false);

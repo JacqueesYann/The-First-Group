@@ -199,9 +199,12 @@ async function saveAdd() {
   if (!target) { dialog.error = '请先选择班级。'; return }
   target.students.push({ no, name, isNew: true, enrollYear: no.slice(0, 4), major: '计算机科学与技术', status: 'enrolled', statusLabel: '在读' })
   store.data.accounts.push({ username: no, password: '123456', role: 'student', displayName: name, status: 'active' })
-  const ok = await push(() => addStudent(selected.value, no, name))
+  let initialPassword = ''
+  const ok = await push(() => addStudent(selected.value, no, name), {
+    onOk: (res) => { initialPassword = res.data?.initialPassword || '' },
+  })
   if (!ok) return
-  banner.value = { tone: 'ok', text: `已添加 <b>${name}（${no}）</b>；登录账号已同步创建（初始口令 123456）。` }
+  banner.value = { tone: 'ok', text: `已添加 ${name}（${no}）；登录账号已同步创建${initialPassword ? `，初始口令 ${initialPassword}` : ''}，首次登录需修改。` }
   notify(`已添加 ${name}（${no}）`, 'ok')
   closeDialog()
 }

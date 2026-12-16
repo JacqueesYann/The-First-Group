@@ -12,13 +12,13 @@
 
 ## 学籍管理员和教师权限
 
-普通教师仅可查看自己已有教学批次关联的班级，成绩操作仍限本人课程。未分班学生、学籍流水、班级和学生维护由学籍管理员负责。管理员保留本人授课功能，不能改其他教师的成绩。首次建立授课关系需教务预分配批次。
+普通教师仅可查看本人负责或已有教学批次关联的班级，成绩操作仍限本人课程。未分班学生、学籍流水、班级和学生维护由学籍管理员负责。管理员保留本人授课功能，不能改其他教师的成绩。首次建立授课关系可由教务在 t_class.owner_no 指定负责教师或预分配批次。
 
 系统不自动授权管理员。由数据库维护者核准已修改初始口令的教师账号，在目标库使用参数化 SQL 更新单个账号，核对影响行数为 1 后重新登录。授权语句为 `UPDATE t_user SET role='admin', token_version=COALESCE(token_version,0)+1 WHERE username=? AND role='teacher' AND status='active'`。撤销时对调角色并同样递增版本号。演示库与生产库分开管理。
 
 ## 已有 MySQL 成绩表升级
 
-先备份并在副本演练。选择目标库，使用具备 ALTER 权限的维护账号执行 [03-grade-remark.sql](db/mysql/03-grade-remark.sql)，核对原分数和备注后再启动新版。脚本仅补缺失列，可重复执行。已存在但类型不符的列需单独评估。旧库禁止重跑清库建表脚本。
+先备份并在副本演练。选择目标库，使用具备 ALTER 权限的维护账号依次执行 [03-grade-remark.sql](db/mysql/03-grade-remark.sql) 与 [04-upgrade-1.2.sql](db/mysql/04-upgrade-1.2.sql)，核对负责教师与学分（新增列默认未分配和 2 学分），核对原分数和备注后再启动新版。脚本仅补缺失列，可重复执行。已存在但类型不符的列需单独评估。旧库禁止重跑清库建表脚本。
 
 ## 真实 MySQL 隔离验证
 
@@ -93,12 +93,12 @@ MySQL 使用 Connector/J 和现有 JDBC URL，用户名与口令通过 `XJT_DB_U
 ```powershell
 mvn package -DskipTests
 # PowerShell 下 -D... 必须加引号，否则会报「找不到或无法加载主类 .encoding=UTF-8」
-java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.0.0.jar
+java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.2.0.jar
 ```
 
 > `启动系统.cmd` 启动的是根目录 **`app.jar`**，不是 `target/` 里的包。改完代码后若仍双击启动，需先把新包拷过去：  
-> `Copy-Item -Force target\xuejitai-backend-1.0.0.jar app.jar`，再关掉旧进程后重新双击。  
-> cmd.exe 里也可以写成：`java -Dfile.encoding=UTF-8 -jar target\xuejitai-backend-1.0.0.jar`（cmd 不强制引号）。
+> `Copy-Item -Force target\xuejitai-backend-1.2.0.jar app.jar`，再关掉旧进程后重新双击。
+> cmd.exe 里也可以写成：`java -Dfile.encoding=UTF-8 -jar target\xuejitai-backend-1.2.0.jar`（cmd 不强制引号）。
 
 - **可视化界面**：<http://localhost:8090> —— 六个页面 + 真实接口（前端产物已打进 jar）
 - **接口调试台**：<http://localhost:8090/console.html>
@@ -188,7 +188,7 @@ python tools/api-smoke-test.py
 
 1. DBeaver / Navicat 里依次执行 `db/mysql/01-schema.sql`、`db/mysql/02-seed.sql`
 2. 改 `src/main/resources/application-mysql.yml` 里的连接信息
-3. 启动加参数（PowerShell）：`java -jar target/xuejitai-backend-1.0.0.jar --spring.profiles.active=mysql`
+3. 启动加参数（PowerShell）：`java -jar target/xuejitai-backend-1.2.0.jar --spring.profiles.active=mysql`
 
 MySQL 档里已把 `spring.sql.init.mode` 设为 `never`，避免应用反复执行 DDL。
 
@@ -250,7 +250,7 @@ npm install
 # 仓库根目录
 mvn spring-boot:run
 # 或已有 jar 时：
-# java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.0.0.jar
+# java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.2.0.jar
 ```
 
 **终端 B — 前端（改 Vue 自动热更新，一般不必重启）**
@@ -298,13 +298,13 @@ Copy-Item -Force frontend-src\dist\assets\* src\main\resources\static\assets\
 ```powershell
 mvn package -DskipTests
 # 开发直接跑 target 包：
-java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.0.0.jar
+java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.2.0.jar
 # 若仍用「启动系统.cmd」，必须先覆盖交付副本：
-Copy-Item -Force target\xuejitai-backend-1.0.0.jar app.jar
+Copy-Item -Force target\xuejitai-backend-1.2.0.jar app.jar
 ```
 
 > - **PowerShell** 里 JVM 参数 `-D...` 要加引号；漏掉会报 `找不到或无法加载主类 .encoding=UTF-8`。  
-> - **cmd.exe** 可用：`java -Dfile.encoding=UTF-8 -jar target\xuejitai-backend-1.0.0.jar`。  
+> - **cmd.exe** 可用：`java -Dfile.encoding=UTF-8 -jar target\xuejitai-backend-1.2.0.jar`。
 > - `启动系统.cmd` 只认根目录 `app.jar`：只更新 `static/` 或只生成 `target/*.jar` 而不覆盖 `app.jar`，双击启动仍是旧界面。  
 > - 换包前先关掉旧的「Xuejitai server」窗口，避免 8090 仍被旧进程占用；浏览器建议 Ctrl+F5。
 
@@ -339,11 +339,14 @@ Copy-Item -Force target\xuejitai-backend-1.0.0.jar app.jar
 | 21 | 2026-12-07 16:36 | 课程统计只有计数，没有平均分和分数段（原第 20 项） | `/api/courses/{code}/stats` 与批次详情的 `batch` 对象新增 `avg`（保留一位小数）、`max`、`min` 和 `bands`（不及格 / 60-69 / 70-79 / 80-89 / 90-100，100 分归入最后一段）。只统计合法成绩，未录入和非法值不计入，全部未录入时三项为 `null`；原有字段含义不变，前端不改也能继续工作。新增 5 个测试：边界分数（0、59、60、69、100）的分段、未录入与非法值排除、平均分四舍五入、空列表安全，以及接口端到端（含学生访问 403）。共 66 个测试全部通过。 |
 | 22 | 2026-12-08 09:55 | README 接口一览与代码不同步 | 补齐第 2、16、17、18、19 项优化新增的 7 个接口；修正 `/auth/logout` 已不是"token 无状态"的旧说明。 |
 | 23 | 2026-12-10 11:30 | 缺少学籍档案与异动追溯 | `t_student` 新增 `enroll_year` / `major` / `status` / `status_updated_at`（H2 用 `ALTER ... IF NOT EXISTS` 兼容老库），新增只增表 `t_status_change`。新增 `PATCH /api/students/{no}/enrollment`（入学年份/专业/学籍状态，原因必填、逐项留痕，非法状态 400 `INVALID_STATUS`）与 `GET /api/status-changes`（按学号或全部）。新生入学、转班、删除班级自动写入异动。教师端「班级与学生」页新增学籍状态列、学籍编辑弹窗与异动流水面板，MOCK/API 双模式同步。契约升至 v1.1。 |
-| 24 | 2026-12-16 10:22 | 补齐学籍验证与 CSV 备注保留并同步交付包 | 补录上一轮本地修改。76 项 Java、2 项前端、62 项 H2 冒烟通过，MySQL 8.0.44 样本库核验学籍与并发。 |
-| 25 | 2026-12-16 10:23 | 明确转班成绩所属班级并隔离批次通知 | 沿用原批次成员规则。转入同课已公布班级时仅显示原班 88 分，不产生空成绩。接口集成 55 项通过。 |
-| 26 | 2026-12-16 10:24 | 按字段合并并发成绩和教师备注 | 加载成绩保留备注，分数与备注各自做三方比较。冲突可逐字段选择，清空、同值、改名与锁定均有回归测试。前端 3 项与构建通过。 |
-| 27 | 2026-12-16 10:25 | 为既有 MySQL 成绩表提供可重复执行的备注迁移 | 新增 03-grade-remark.sql，在隔离 MySQL 8.0.44 重建缺列样本，执行两次并核对原成绩、备注与重启结果。未操作业务库。 |
-| 28 | 2026-12-16 10:27 | 阻止 CSV 跨学期、课程和批次误导入 | 导出增加批次标识，预览与提交均拒绝缺失和不匹配的文件。旧表需换用新模板。56 项接口集成通过，拒绝时版本和分数不变。 |
-| 29 | 2026-12-16 10:30 | 区分学籍管理员与任课教师的数据权限 | admin 管理班级与学籍，教师按已有授课批次读取班级。聚合数据、全局审计和添加成员同步限制。57 项接口集成与前端构建通过，未自动授权已有账号。 |
-| 30 | 2026-12-16 10:32 | 补齐全部 API 成功路径并启用路由覆盖检查 | 新增健康探测、概览、学期、班级生命周期、未分班与移除成员用例。mvn verify -DverifyApiCoverage=true 实测 83 项通过，target/api-coverage.txt 记录 39/39 条 API 的 2xx 与实际错误码。 |
-| 31 | 2026-12-16 10:35 | 加入真实浏览器端到端回归并修复刷新丢备注 | Playwright 在随包 JRE 和隔离 H2 上验证双窗口冲突、刷新备注、跨学期 CSV 拦截、导入回查、学生草稿隔离与 390px 查分。补齐教师聚合接口的备注返回，CI 执行浏览器回归。 |
+| 24 | 2026-12-16 | 统一版本基线并修正过时说明 | 后端 `pom.xml`、前端 `package.json`、接口契约统一为 `1.2.0` / v1.2；第 2、16、18、19 条中“前端暂未加按钮 / 只做提示不强制 / 暂未改前端 / 未做教师账号管理”等表述已被后续提交取代，以当前代码与契约为准；登录响应透传 `mustChangePassword`，新学生首次登录会进入强制改密流程。 |
+| 25 | 2026-12-16 | P0 修复批次 | 修复强制改密标记透传；统一版本基线；班级/学生新增 `owner_no` 并按教师归属过滤与校验；课程新增学分，学生成绩接口返回学分、绩点、班均、排名，前端展示真实口径；新生初始口令改为随机生成；登录失败次数与锁定时间持久化；新增管理员解锁/重置口令接口与账号审计。 |
+| 26 | 2026-12-16 10:22 | 补齐学籍验证与 CSV 备注保留并同步交付包 | 补录上一轮本地修改。76 项 Java、2 项前端、62 项 H2 冒烟通过，MySQL 8.0.44 样本库核验学籍与并发。 |
+| 27 | 2026-12-16 10:23 | 明确转班成绩所属班级并隔离批次通知 | 沿用原批次成员规则。转入同课已公布班级时仅显示原班 88 分，不产生空成绩。接口集成 55 项通过。 |
+| 28 | 2026-12-16 10:24 | 按字段合并并发成绩和教师备注 | 加载成绩保留备注，分数与备注各自做三方比较。冲突可逐字段选择，清空、同值、改名与锁定均有回归测试。前端 3 项与构建通过。 |
+| 29 | 2026-12-16 10:25 | 为既有 MySQL 成绩表提供可重复执行的备注迁移 | 新增 03-grade-remark.sql，在隔离 MySQL 8.0.44 重建缺列样本，执行两次并核对原成绩、备注与重启结果。未操作业务库。 |
+| 30 | 2026-12-16 10:27 | 阻止 CSV 跨学期、课程和批次误导入 | 导出增加批次标识，预览与提交均拒绝缺失和不匹配的文件。旧表需换用新模板。56 项接口集成通过，拒绝时版本和分数不变。 |
+| 31 | 2026-12-16 10:30 | 区分学籍管理员与任课教师的数据权限 | admin 管理班级与学籍，教师按已有授课批次读取班级。聚合数据、全局审计和添加成员同步限制。57 项接口集成与前端构建通过，未自动授权已有账号。 |
+| 32 | 2026-12-16 10:32 | 补齐全部 API 成功路径并启用路由覆盖检查 | 新增健康探测、概览、学期、班级生命周期、未分班与移除成员用例。mvn verify -DverifyApiCoverage=true 实测 83 项通过，target/api-coverage.txt 记录 39/39 条 API 的 2xx 与实际错误码。 |
+| 33 | 2026-12-16 10:35 | 加入真实浏览器端到端回归并修复刷新丢备注 | Playwright 在随包 JRE 和隔离 H2 上验证双窗口冲突、刷新备注、跨学期 CSV 拦截、导入回查、学生草稿隔离与 390px 查分。补齐教师聚合接口的备注返回，CI 执行浏览器回归。 |
+| 34 | 2026-12-16 10:39 | 合并主线 1.2 并验证学籍权限、统计与旧库升级 | 保留主线账号维护、随机初始口令和学分统计。按班级负责人或授课批次授权，不预置管理员。未公布成绩不返回班均。新增 04 迁移，隔离 MySQL 升级及重启回查通过。84 项 Java、41 条接口、63 项冒烟和 Playwright 回归通过。 |

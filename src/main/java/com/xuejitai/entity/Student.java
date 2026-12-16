@@ -18,6 +18,8 @@ public class Student {
     private String status;
     /** 最近一次学籍状态变更时间 */
     private String statusUpdatedAt;
+    /** 归属教师工号 */
+    private String ownerNo;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -37,4 +39,6 @@ public class Student {
     public void setStatus(String status) { this.status = status; }
     public String getStatusUpdatedAt() { return statusUpdatedAt; }
     public void setStatusUpdatedAt(String statusUpdatedAt) { this.statusUpdatedAt = statusUpdatedAt; }
+    public String getOwnerNo() { return ownerNo; }
+    public void setOwnerNo(String ownerNo) { this.ownerNo = ownerNo; }
 }
