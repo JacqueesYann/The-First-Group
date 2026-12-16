@@ -629,8 +629,9 @@ class ApiIntegrationTest {
         byte[] bytes = r.getResponse().getContentAsByteArray();
         assertEquals((byte) 0xEF, bytes[0]);
         String[] lines = new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8).split("\r\n");
-        assertEquals("学号,姓名,成绩", lines[0]);
-        assertEquals(b.path("grades").size() + 1, lines.length);
+        assertEquals(CSV_ID.trim(), lines[0]);
+        assertEquals("学号,姓名,成绩", lines[1]);
+        assertEquals(b.path("grades").size() + 2, lines.length);
         boolean found = false;
         for (String line : lines) {
             if (line.startsWith(no + ",")) {
@@ -651,7 +652,7 @@ class ApiIntegrationTest {
         String csv = new String(exported, StandardCharsets.UTF_8).replaceFirst("(?m)^(" + no + ",[^,\\r\\n]*),[^\\r\\n]*", "$1,93");
 
         int changesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE reason = 'CSV 导入'", Integer.class);
-        JsonNode data = importCsv(t, version(b), csv.getBytes(StandardCharsets.UTF_8), 200).path("data");
+        JsonNode data = importRawCsv(t, version(b), csv.getBytes(StandardCharsets.UTF_8), 200).path("data");
         assertEquals(1, data.path("changed").asInt());
         assertEquals(Integer.valueOf(93), dbScore(no));
         assertEquals(version(b) + 1, dbVersion());
@@ -1006,7 +1007,7 @@ class ApiIntegrationTest {
         int v = dbVersion();
         byte[] csv = (prefix + "60\n").getBytes(StandardCharsets.UTF_8);
         JsonNode review = call(auth(post(BATCH + "/grades/preview", KLASS), t).param("version", String.valueOf(v))
-                .contentType("text/csv").content(csv), 200).path("data");
+                .contentType("text/csv").content(withBatch(csv)), 200).path("data");
         assertEquals(1, review.path("crossed").asInt());
         assertEquals(59, review.path("changes").get(0).path("from").asInt());
         assertEquals("ROSTER_MISMATCH", importCsv(t, v, (no + ",错名,90").getBytes(StandardCharsets.UTF_8), 400).path("code").asText());
@@ -1018,7 +1019,34 @@ class ApiIntegrationTest {
         assertEquals(Integer.valueOf(77), dbScore(no));
     }
 
+    private static final String CSV_ID = "XJT:2026-1,course:CS101,batch:3001\n";
+
+    private byte[] withBatch(byte[] csv) {
+        byte[] prefix = CSV_ID.getBytes(StandardCharsets.US_ASCII);
+        byte[] out = java.util.Arrays.copyOf(prefix, prefix.length + csv.length);
+        System.arraycopy(csv, 0, out, prefix.length, csv.length);
+        return out;
+    }
+
+    @Test
+    void csvRequiresMatchingSemesterCourseAndBatchEvenForSameRoster() throws Exception {
+        String t = login("T0012");
+        int v = dbVersion();
+        for (String id : new String[]{"", CSV_ID.replace("2026", "2025"), CSV_ID.replace("CS101", "CS102"), CSV_ID.replace("3001", "3002")}) {
+            byte[] csv = (id + "20230101,李明,67\n").getBytes(StandardCharsets.UTF_8);
+            assertEquals("CSV_BATCH_MISMATCH", importRawCsv(t, v, csv, 400).path("code").asText());
+            assertEquals("CSV_BATCH_MISMATCH", call(auth(post(BATCH + "/grades/preview", KLASS), t)
+                    .param("version", String.valueOf(v)).contentType("text/csv").content(csv), 400).path("code").asText());
+        }
+        assertEquals(v, dbVersion());
+        assertEquals(Integer.valueOf(88), dbScore("20230101"));
+    }
+
     private JsonNode importCsv(String t, int version, byte[] csv, int expectedStatus) throws Exception {
+        return importRawCsv(t, version, csv.length == 0 ? csv : withBatch(csv), expectedStatus);
+    }
+
+    private JsonNode importRawCsv(String t, int version, byte[] csv, int expectedStatus) throws Exception {
         return call(auth(post(BATCH + "/grades/import", KLASS), t).param("version", String.valueOf(version))
                 .contentType("text/csv").content(csv), expectedStatus);
     }

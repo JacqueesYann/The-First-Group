@@ -281,6 +281,8 @@
 - 已确认批次 → 403 `CONFIRMED_LOCKED`。
 
 #### `GET /api/courses/{code}/batches/{klass}/grades.csv`
+文件首行必须是导出时的批次标识，例如 XJT:2026-1,course:CS101,batch:3001。缺失或与目标不匹配时，预览和提交均返回 400 CSV_BATCH_MISMATCH。其后为可选表头及三列成绩。
+
 导出本批次成绩为 CSV（`text/csv; charset=UTF-8`，带 BOM，Excel 双击打开不乱码），以附件下载。
 表头 `学号,姓名,成绩`，成绩为空表示未录入。以 `= + - @` 开头的文本会加前缀 `'`，防止被 Excel 当作公式执行。
 

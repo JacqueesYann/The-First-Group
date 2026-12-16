@@ -136,7 +136,7 @@ try {
   console.log('PASS: PATCH enrollment, GET status-changes, required reason, student restrictions and SQL readback')
   const initial=await api(batch,t)
   assert.equal(initial.batch.version,7)
-  const csv='学号,姓名,成绩\n20230101,李明,0\n20230102,王芳,\n'
+  const csv='XJT:2026-1,course:CS101,batch:3001\n学号,姓名,成绩\n20230101,李明,0\n20230102,王芳,\n'
   const report=await api(batch+'/grades/preview?version=7',t,csv)
   assert.equal(report.crossed,1)
   assert.equal(report.skipped,1)

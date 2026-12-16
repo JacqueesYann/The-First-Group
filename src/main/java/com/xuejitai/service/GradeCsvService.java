@@ -41,10 +41,19 @@ public class GradeCsvService {
         this.batchService = batchService;
     }
 
+    private List<String> identity(Batch batch, String code) {
+        return java.util.Arrays.asList("XJT:" + batch.getSemesterId(), "course:" + code, "batch:" + batch.getId());
+    }
+
     /** 带 UTF-8 BOM，Excel 直接双击打开不乱码 */
     public byte[] export(String code, String klass) {
         Batch batch = batchService.requireBatch(code, klass);
-        StringBuilder sb = new StringBuilder(HEADER).append("\r\n");
+        StringBuilder sb = new StringBuilder();
+        for (String value : identity(batch, code)) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(cell(value));
+        }
+        sb.append("\r\n").append(HEADER).append("\r\n");
         for (Grade g : batchService.gradesOf(batch.getId())) {
             sb.append(cell(g.getStudentNo())).append(',')
                     .append(cell(g.getStudentName())).append(',')
@@ -94,7 +103,10 @@ public class GradeCsvService {
         Set<String> seen = new HashSet<String>();
         int skipped = 0;
         List<String> header = java.util.Arrays.asList("学号", "姓名", "成绩");
-        int first = !records.isEmpty() && header.equals(records.get(0)) ? 1 : 0;
+        if (records.isEmpty() || !identity(batch, code).equals(records.get(0))) {
+            throw ApiException.badRequest("CSV_BATCH_MISMATCH", "文件缺少批次标识或学期、课程、批次不符，请重新导出目标批次模板");
+        }
+        int first = records.size() > 1 && header.equals(records.get(1)) ? 2 : 1;
         if (records.size() - first > MAX_ROWS) {
             throw ApiException.badRequest("INVALID_CSV", "单次最多导入 " + MAX_ROWS + " 条记录");
         }
@@ -239,7 +251,7 @@ public class GradeCsvService {
                 closed = false;
                 if (c != ',') {
                     if (row.size() > 1 || !row.get(0).trim().isEmpty()) rows.add(row);
-                    if (rows.size() > MAX_ROWS + 1) {
+                    if (rows.size() > MAX_ROWS + 2) {
                         throw ApiException.badRequest("INVALID_CSV", "单次最多导入 " + MAX_ROWS + " 条记录");
                     }
                     row = new ArrayList<>();

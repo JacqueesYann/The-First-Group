@@ -1312,7 +1312,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
         <p class="dialog-sub">{{ courseCode }} · {{ klass }} · {{ batch?.semesterId }} · v{{ csvImport.version }}</p>
         <p class="dialog-sub">可先导出当前批次，保留学号、姓名和成绩列。空分会跳过，导入后仍需手动公布。</p>
         <form @submit.prevent="importCsv" @keydown.esc.stop="!pending && (csvImport.open = false)">
-          <label for="grade-csv">选择 CSV 文件</label>
+          <label for="grade-csv">选择 CSV 文件（请保留导出模板首行的学期、课程和批次标识）</label>
           <input id="grade-csv" type="file" accept=".csv,text/csv" :disabled="pending"
             @change="csvImport.file = $event.target.files[0] || null; csvImport.error = ''; review = null; risksOnly = false">
           <template v-if="review">
