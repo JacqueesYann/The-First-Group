@@ -326,3 +326,4 @@ Copy-Item -Force target\xuejitai-backend-1.0.0.jar app.jar
 | 22 | 2026-12-08 09:55 | README 接口一览与代码不同步 | 补齐第 2、16、17、18、19 项优化新增的 7 个接口；修正 `/auth/logout` 已不是"token 无状态"的旧说明。 |
 | 23 | 2026-12-10 11:30 | 缺少学籍档案与异动追溯 | `t_student` 新增 `enroll_year` / `major` / `status` / `status_updated_at`（H2 用 `ALTER ... IF NOT EXISTS` 兼容老库），新增只增表 `t_status_change`。新增 `PATCH /api/students/{no}/enrollment`（入学年份/专业/学籍状态，原因必填、逐项留痕，非法状态 400 `INVALID_STATUS`）与 `GET /api/status-changes`（按学号或全部）。新生入学、转班、删除班级自动写入异动。教师端「班级与学生」页新增学籍状态列、学籍编辑弹窗与异动流水面板，MOCK/API 双模式同步。契约升至 v1.1。 |
 | 24 | 2026-12-16 10:22 | 补齐学籍验证与 CSV 备注保留并同步交付包 | 补录上一轮本地修改。76 项 Java、2 项前端、62 项 H2 冒烟通过，MySQL 8.0.44 样本库核验学籍与并发。 |
+| 25 | 2026-12-16 10:23 | 明确转班成绩所属班级并隔离批次通知 | 沿用原批次成员规则。转入同课已公布班级时仅显示原班 88 分，不产生空成绩。接口集成 55 项通过。 |

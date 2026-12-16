@@ -71,8 +71,8 @@ function studentItems() {
   return (current.grades || [])
     .filter((g) => g.status === 'published')
     .map((g) => ({
-      id: `s:${current.id}:${g.code}:published`,
-      title: `${g.code} · ${g.name}`,
+      id: `s:${current.id}:${g.batchId || g.code}:published`,
+      title: `${g.code} · ${g.name}${g.klass ? " · " + g.klass : ""}`,
       text: g.score === null || g.score === undefined ? '成绩已公布' : `成绩已公布：${g.score} 分`,
       page: 'my-grades',
       params: { semester: current.id, course: g.code },

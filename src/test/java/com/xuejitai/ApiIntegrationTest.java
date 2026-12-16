@@ -874,6 +874,26 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void transferToPublishedClassOnlyShowsOriginalMembership() throws Exception {
+        String teacher = login("T0012");
+        jdbc.update("UPDATE t_batch SET status='confirmed' WHERE id IN (3001,3002)");
+        call(json(post("/api/students/20230101/transfer"), teacher, obj("toClass", "计算机2102")), 200);
+        String student = login("20230101");
+        JsonNode data = call(auth(get("/api/student/grades").param("semester", "2026-1"), student), 200).path("data");
+        assertEquals("计算机2102", data.path("student").path("klass").asText());
+        int count = 0;
+        for (JsonNode row : data.path("grades")) {
+            if ("published".equals(row.path("status").asText())) assertTrue(row.path("score").isNumber());
+            if (!"CS101".equals(row.path("code").asText())) continue;
+            count++;
+            assertEquals("3001", row.path("batchId").asText());
+            assertEquals("计算机2101", row.path("klass").asText());
+            assertEquals(88, row.path("score").asInt());
+        }
+        assertEquals(1, count);
+    }
+
+    @Test
     void transferKeepsGradesInTheOldBatches() throws Exception {
         String t = login("T0012");
         JsonNode b = batch(t);

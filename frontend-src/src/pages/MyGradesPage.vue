@@ -82,7 +82,7 @@ const filtered = computed(() => {
       || (filter.value === 'published' && isPub(g))
       || (filter.value === 'pending' && !isPub(g))
       || (filter.value === 'fail' && isPub(g) && g.score < PASS_LINE)
-    const textOk = !q || `${g.code} ${g.name} ${g.teacher}`.toLowerCase().includes(q)
+    const textOk = !q || `${g.code} ${g.name} ${g.teacher} ${g.klass || ''}`.toLowerCase().includes(q)
     return statusOk && textOk
   })
   const dir = sortDir.value === 'asc' ? 1 : -1
@@ -347,7 +347,7 @@ async function logout() {
           <tbody>
             <tr v-for="g in filtered" :key="g.batchId || g.code" :class="{ 'row-pending': !isPub(g) }">
               <td class="course-name">{{ g.name }}</td>
-              <td class="num muted">{{ g.code }}</td>
+              <td class="num muted">{{ g.code }}<div v-if="g.klass">{{ g.klass }}</div></td>
               <td class="num muted">{{ creditOf(g) ?? '—' }}</td>
               <td class="num muted">{{ pointOf(g) === null ? '—' : pointOf(g).toFixed(1) }}</td>
               <td><span class="grade-level" :class="{ low: gradeOf(g) === '不及格' }">{{ gradeOf(g) }}</span></td>
