@@ -10,6 +10,7 @@ public class Course {
     private String name;
     private String tone;
     private String teacherNo;
+    private Integer credits;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -21,4 +22,6 @@ public class Course {
     public void setTone(String tone) { this.tone = tone; }
     public String getTeacherNo() { return teacherNo; }
     public void setTeacherNo(String teacherNo) { this.teacherNo = teacherNo; }
+    public Integer getCredits() { return credits; }
+    public void setCredits(Integer credits) { this.credits = credits; }
 }

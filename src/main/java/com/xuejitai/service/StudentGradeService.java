@@ -82,9 +82,10 @@ public class StudentGradeService {
         }
         boolean current = semester.getIsCurrent() != null && semester.getIsCurrent() == 1;
 
+        Map<String, Integer> credits = creditsByCode();
         List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
         Set<String> derivedCodes = new HashSet<>();
-        rows.addAll(derivedRows(username, semester.getId(), derivedCodes));
+        rows.addAll(derivedRows(username, semester.getId(), derivedCodes, credits));
 
         List<StudentCourse> seeded = studentCourseMapper.selectList(new QueryWrapper<StudentCourse>()
                 .eq("student_no", username).eq("semester_id", semester.getId()).orderByAsc("id"));
@@ -98,7 +99,9 @@ public class StudentGradeService {
                     "name", sc.getCourseName(),
                     "teacher", sc.getTeacherName(),
                     "status", published ? "published" : "pending",
-                    "score", published ? sc.getScore() : null));
+                    "score", published ? sc.getScore() : null,
+                    "credits", credits.getOrDefault(sc.getCourseCode(), 2),
+                    "point", published ? pointOf(sc.getScore()) : null));
         }
 
         Clazz clazz = student.getClassId() == null ? null : clazzMapper.selectById(student.getClassId());
@@ -111,7 +114,7 @@ public class StudentGradeService {
     }
 
     /** 从成员行查找该学期批次，班级变更不会改变成员资格。 */
-    private List<Map<String, Object>> derivedRows(String username, String term, Set<String> codes) {
+    private List<Map<String, Object>> derivedRows(String username, String term, Set<String> codes, Map<String, Integer> credits) {
         List<Grade> memberships = gradeMapper.selectList(new QueryWrapper<Grade>().eq("student_no", username));
         if (memberships.isEmpty()) return Collections.emptyList();
         Map<Long, Grade> grades = new HashMap<>();
@@ -142,12 +145,49 @@ public class StudentGradeService {
             Integer score = grades.get(batch.getId()).getScore();
             boolean published = "confirmed".equals(batch.getStatus()) && ScoreUtil.isValid(score);
             codes.add(course.getCode());
+
+            List<Integer> classScores = new ArrayList<Integer>();
+            for (Grade member : gradeMapper.selectList(new QueryWrapper<Grade>().eq("batch_id", batch.getId()))) {
+                if (ScoreUtil.isValid(member.getScore())) classScores.add(member.getScore());
+            }
+            Double classAvg = null;
+            Integer rank = null;
+            if (!classScores.isEmpty()) {
+                int sum = 0;
+                int ahead = 0;
+                for (Integer other : classScores) {
+                    sum += other;
+                    if (published && other > score) ahead++;
+                }
+                classAvg = Math.round(sum * 10.0 / classScores.size()) / 10.0;
+                rank = published ? ahead + 1 : null;
+            }
+
             out.add(ApiResponse.map("batchId", String.valueOf(batch.getId()), "klass", batch.getClassName(),
                     "code", course.getCode(), "name", course.getName(),
                     "teacher", teachers.getOrDefault(course.getTeacherNo(), course.getTeacherNo()),
-                    "status", published ? "published" : "pending", "score", published ? score : null));
+                    "status", published ? "published" : "pending", "score", published ? score : null,
+                    "credits", credits.getOrDefault(course.getCode(), 2),
+                    "point", published ? pointOf(score) : null,
+                    "classAvg", classAvg, "rank", rank, "classSize", classScores.size()));
         }
         return out;
+    }
+
+    private Map<String, Integer> creditsByCode() {
+        Map<String, Integer> out = new HashMap<String, Integer>();
+        for (Course course : courseMapper.selectList(null)) {
+            out.put(course.getCode(), course.getCredits() == null ? 2 : course.getCredits());
+        }
+        return out;
+    }
+
+    private Integer pointOf(int score) {
+        if (score >= 90) return 4;
+        if (score >= 80) return 3;
+        if (score >= 70) return 2;
+        if (score >= ScoreUtil.PASS_LINE) return 1;
+        return 0;
     }
 
     private Map<String, Object> summary(List<Map<String, Object>> rows) {
@@ -156,6 +196,10 @@ public class StudentGradeService {
         int fail = 0;
         int total = 0;
         double sum = 0;
+        int totalCredits = 0;
+        double weightedPoints = 0;
+        double classAvgSum = 0;
+        int classAvgCount = 0;
         List<Map<String, Object>> sorted = new ArrayList<Map<String, Object>>();
         for (Map<String, Object> row : rows) {
             total++;
@@ -166,6 +210,17 @@ public class StudentGradeService {
                     sum += score;
                     if (score < ScoreUtil.PASS_LINE) {
                         fail++;
+                    }
+                    Integer credits = (Integer) row.get("credits");
+                    Integer point = (Integer) row.get("point");
+                    if (credits != null && point != null) {
+                        totalCredits += credits;
+                        weightedPoints += credits * point;
+                    }
+                    Double cAvg = (Double) row.get("classAvg");
+                    if (cAvg != null) {
+                        classAvgSum += cAvg;
+                        classAvgCount++;
                     }
                 }
                 sorted.add(row);
@@ -184,8 +239,10 @@ public class StudentGradeService {
             top3.add(ApiResponse.map("code", row.get("code"), "name", row.get("name"), "score", row.get("score")));
         }
         Double avg = published == 0 ? null : Math.round(sum / published * 10) / 10.0;
+        Double gpa = totalCredits == 0 ? null : Math.round(weightedPoints / totalCredits * 100) / 100.0;
+        Double classAvg = classAvgCount == 0 ? null : Math.round(classAvgSum / classAvgCount * 10) / 10.0;
         return ApiResponse.map("total", total, "published", published, "pending", pending,
-                "fail", fail, "avg", avg, "top3", top3);
+                "fail", fail, "avg", avg, "gpa", gpa, "classAvg", classAvg, "top3", top3);
     }
 
 }

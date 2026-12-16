@@ -1,8 +1,14 @@
 package com.xuejitai.config;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.xuejitai.entity.User;
+import com.xuejitai.mapper.UserMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
@@ -29,6 +35,9 @@ public class LoginAttemptService {
     @Value("${xjt.auth.lock-minutes:5}")
     private int lockMinutes;
 
+    @Autowired
+    private UserMapper userMapper;
+
     private final Map<String, Entry> entries = new ConcurrentHashMap<String, Entry>();
 
     private static final class Entry {
@@ -45,15 +54,31 @@ public class LoginAttemptService {
 
     /** @return 还需锁定多少毫秒；0 表示未锁定 */
     public long remainingLockMillis(String username) {
-        Entry e = entries.get(key(username));
-        if (e == null) {
-            return 0;
+        User user = findUser(username);
+        if (user != null && user.getLockedUntil() != null && !user.getLockedUntil().trim().isEmpty()) {
+            try {
+                long left = Instant.parse(user.getLockedUntil()).toEpochMilli() - System.currentTimeMillis();
+                if (left > 0) return left;
+            } catch (RuntimeException ignored) {
+                // 脏数据按未锁定处理
+            }
         }
+        Entry e = entries.get(key(username));
+        if (e == null) return 0;
         long left = e.lockedUntil - System.currentTimeMillis();
         return left > 0 ? left : 0;
     }
 
     public void recordFailure(String username) {
+        User user = findUser(username);
+        if (user != null) {
+            int failures = (user.getFailedAttempts() == null ? 0 : user.getFailedAttempts()) + 1;
+            String lockedUntil = failures >= maxFailures
+                    ? Instant.ofEpochMilli(System.currentTimeMillis() + lockMinutes * 60_000L).toString()
+                    : null;
+            userMapper.update(null, new UpdateWrapper<User>().eq("id", user.getId())
+                    .set("failed_attempts", failures).set("locked_until", lockedUntil));
+        }
         final long now = System.currentTimeMillis();
         final long window = lockMinutes * 60_000L;
         if (entries.size() > PURGE_THRESHOLD) {
@@ -70,7 +95,27 @@ public class LoginAttemptService {
     }
 
     public void recordSuccess(String username) {
+        User user = findUser(username);
+        if (user != null) {
+            userMapper.update(null, new UpdateWrapper<User>().eq("id", user.getId())
+                    .set("failed_attempts", 0).set("locked_until", null));
+        }
         entries.remove(key(username));
+    }
+
+    /** 管理员解锁：同时清理持久化状态与进程内计数。 */
+    public void unlock(String username) {
+        User user = findUser(username);
+        if (user != null) {
+            userMapper.update(null, new UpdateWrapper<User>().eq("id", user.getId())
+                    .set("failed_attempts", 0).set("locked_until", null));
+        }
+        entries.remove(key(username));
+    }
+
+    private User findUser(String username) {
+        if (username == null || username.trim().isEmpty()) return null;
+        return userMapper.selectOne(new QueryWrapper<User>().eq("username", username.trim()));
     }
 
     /** 供测试在用例之间复位 */

@@ -77,9 +77,28 @@ public class ClassService {
         this.statusChangeMapper = statusChangeMapper;
     }
 
+    private String currentTeacher() {
+        return AuthContext.username();
+    }
+
+    private void requireClassOwner(Clazz c) {
+        if (c == null || !currentTeacher().equals(c.getOwnerNo())) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "班级不存在或已被删除");
+        }
+    }
+
+    private void requireStudentOwner(Student s) {
+        if (s == null || !currentTeacher().equals(s.getOwnerNo())) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "学生不存在或已移除");
+        }
+    }
+
     public Map<String, Object> list() {
-        List<Clazz> classes = clazzMapper.selectList(new QueryWrapper<Clazz>().eq("archived_key", 0).orderByAsc("id"));
-        List<Student> students = studentMapper.selectList(new QueryWrapper<Student>().orderByAsc("student_no"));
+        String owner = currentTeacher();
+        List<Clazz> classes = clazzMapper.selectList(new QueryWrapper<Clazz>()
+                .eq("archived_key", 0).eq("owner_no", owner).orderByAsc("id"));
+        List<Student> students = studentMapper.selectList(new QueryWrapper<Student>()
+                .eq("owner_no", owner).orderByAsc("student_no"));
 
         Map<Long, Integer> counts = new LinkedHashMap<Long, Integer>();
         List<Map<String, Object>> unassigned = new ArrayList<Map<String, Object>>();
@@ -123,8 +142,8 @@ public class ClassService {
     }
 
     public List<Map<String, Object>> unassigned() {
-        List<Student> rows = studentMapper.selectList(
-                new QueryWrapper<Student>().isNull("class_id").orderByAsc("student_no"));
+        List<Student> rows = studentMapper.selectList(new QueryWrapper<Student>()
+                .isNull("class_id").eq("owner_no", currentTeacher()).orderByAsc("student_no"));
         List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
         for (Student s : rows) {
             out.add(ApiResponse.map("no", s.getStudentNo(), "name", s.getName(),
@@ -145,6 +164,7 @@ public class ClassService {
         Clazz c = new Clazz();
         c.setName(clean);
         c.setTone(TONES[(int) (clazzMapper.selectCount(null) % TONES.length)]);
+        c.setOwnerNo(currentTeacher());
         try {
             clazzMapper.insert(c);
         } catch (org.springframework.dao.DuplicateKeyException ex) {
@@ -230,6 +250,7 @@ public class ClassService {
         s.setStudentNo(cleanNo);
         s.setName(cleanName);
         s.setClassId(c.getId());
+        s.setOwnerNo(c.getOwnerNo());
         // 学籍档案随入学自动建档：入学年份取学号前 4 位，专业由班级名推断
         s.setEnrollYear(cleanNo.substring(0, 4));
         s.setMajor(majorOfClass(c.getName()));
@@ -242,9 +263,10 @@ public class ClassService {
         }
 
         // 学号即登录名，账号同步创建
+        String initialPassword = passwordHasher.randomPassword();
         User u = new User();
         u.setUsername(cleanNo);
-        u.setPassword(passwordHasher.hash(AuthService.INITIAL_PASSWORD));
+        u.setPassword(passwordHasher.hash(initialPassword));
         u.setRole("student");
         u.setDisplayName(cleanName);
         u.setStatus("active");
@@ -257,12 +279,15 @@ public class ClassService {
         changeService.log(null, cleanNo + " " + cleanName, "创建学生及账号", null, c.getName(), null, "sky", "batch");
 
         logStatusChange(s, "enroll", null, statusLabel(s.getStatus()), "新生入学注册");
-        return studentView(s, c.getName());
+        Map<String, Object> view = studentView(s, c.getName());
+        view.put("initialPassword", initialPassword);
+        return view;
     }
 
     @Transactional
     public Map<String, Object> renameStudent(String no, String name) {
         Student s = requireStudent(no);
+        requireStudentOwner(s);
         String clean = name == null ? "" : name.trim();
         validateStudentName(clean);
         String oldName = s.getName();
@@ -286,6 +311,7 @@ public class ClassService {
     @Transactional
     public Map<String, Object> transfer(String no, String toClass) {
         Student s = requireStudent(no);
+        requireStudentOwner(s);
         Clazz target = requireClass(toClass);
         if (s.getClassId() != null && s.getClassId().equals(target.getId())) {
             throw ApiException.badRequest("学生已在该班级");
@@ -314,6 +340,7 @@ public class ClassService {
     @Transactional
     public Map<String, Object> updateEnrollment(String no, EnrollmentRequest req) {
         Student s = requireStudent(no);
+        requireStudentOwner(s);
         if (req == null) {
             throw ApiException.badRequest("请求体不能为空");
         }
@@ -380,7 +407,16 @@ public class ClassService {
     public List<Map<String, Object>> statusChanges(String studentNo, int limit) {
         QueryWrapper<StatusChange> qw = new QueryWrapper<StatusChange>();
         if (studentNo != null && !studentNo.trim().isEmpty()) {
+            requireStudentOwner(requireStudent(studentNo.trim()));
             qw.eq("student_no", studentNo.trim());
+        } else {
+            List<String> ownedNos = new ArrayList<String>();
+            for (Student owned : studentMapper.selectList(new QueryWrapper<Student>()
+                    .select("student_no").eq("owner_no", currentTeacher()))) {
+                ownedNos.add(owned.getStudentNo());
+            }
+            if (ownedNos.isEmpty()) return new ArrayList<Map<String, Object>>();
+            qw.in("student_no", ownedNos);
         }
         int size = Math.max(1, Math.min(limit, 200));
         qw.orderByDesc("created_at").orderByDesc("id").last("limit " + size);
@@ -436,9 +472,7 @@ public class ClassService {
 
     public Clazz requireClassById(Long id) {
         Clazz c = clazzMapper.selectOne(new QueryWrapper<Clazz>().eq("id", id).eq("archived_key", 0));
-        if (c == null) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "班级不存在或已归档");
-        }
+        requireClassOwner(c);
         return c;
     }
 
@@ -495,9 +529,7 @@ public class ClassService {
             throw ApiException.badRequest("班级名称不能为空");
         }
         Clazz c = clazzMapper.selectOne(new QueryWrapper<Clazz>().eq("archived_key", 0).eq("name", name.trim()));
-        if (c == null) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "班级不存在或已被删除");
-        }
+        requireClassOwner(c);
         return c;
     }
 

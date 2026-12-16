@@ -46,12 +46,17 @@ const avgNumber = computed(() => {
   return Math.round((total / published.value.length) * 10) / 10
 })
 const avg = computed(() => avgNumber.value === null ? '—' : String(avgNumber.value))
-const classDelta = computed(() => avgNumber.value === null ? '—' : Math.round((CLASS_AVERAGE - avgNumber.value) * 10) / 10)
+const classAverage = computed(() => {
+  if (store.mode === 'api' && store.studentSummary?.classAvg != null) return store.studentSummary.classAvg
+  return CLASS_AVERAGE
+})
+const classDelta = computed(() => avgNumber.value === null ? '—' : Math.round((classAverage.value - avgNumber.value) * 10) / 10)
 
-const creditOf = (g) => store.mode === "mock" ? (CREDITS[g.code] || 2) : null
+const creditOf = (g) => store.mode === 'api' ? (g.credits ?? null) : (CREDITS[g.code] || 2)
 
 function pointOf(g) {
-  if (store.mode === "api" || !isPub(g)) return null
+  if (!isPub(g)) return null
+  if (store.mode === 'api') return g.point ?? null
   if (g.score >= 90) return 4
   if (g.score >= 80) return 3
   if (g.score >= 70) return 2
@@ -69,7 +74,10 @@ function gradeOf(g) {
 }
 
 const gpa = computed(() => {
-  if (store.mode === 'api' || !published.value.length) return '—'
+  if (store.mode === 'api') {
+    return store.studentSummary?.gpa != null ? Number(store.studentSummary.gpa).toFixed(2) : '—'
+  }
+  if (!published.value.length) return '—'
   const credits = published.value.reduce((sum, g) => sum + creditOf(g), 0)
   const points = published.value.reduce((sum, g) => sum + creditOf(g) * pointOf(g), 0)
   return (points / credits).toFixed(2)
@@ -297,8 +305,8 @@ async function logout() {
               <b class="num">{{ avg }}</b>
               <small>{{ published.length ? `统计口径：已公布 ${published.length} 门` : '暂无已公布课程' }}</small>
             </div>
-            <p v-if="store.mode === 'mock'" class="compare-line">班级平均 {{ CLASS_AVERAGE }} · 你低于班级 {{ classDelta }} 分</p>
-            <p v-if="store.mode === 'mock'" class="gpa-line">本学期 GPA <b>{{ gpa }}</b><small>演示口径：按学分加权</small></p>
+            <p v-if="classAverage" class="compare-line">班级平均 {{ classAverage }} · {{ Number(classDelta) < 0 ? '你高于班级' + Math.abs(classDelta) : '你低于班级' + classDelta }} 分</p>
+            <p class="gpa-line">本学期 GPA <b>{{ gpa }}</b><small v-if="store.mode === 'mock'">演示口径：按学分加权</small></p>
             <div class="ov-stats">
               <button type="button" @click="setFilter('published')"><span>已公布</span><b>{{ published.length }}</b><small>/ {{ list.length }}</small></button>
               <button type="button" class="danger" @click="setFilter('fail')"><span>不及格</span><b>{{ failCount }}</b></button>

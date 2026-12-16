@@ -13,6 +13,8 @@ public class User {
     private String status;
     private Integer tokenVersion;
     private Integer mustChangePassword;
+    private Integer failedAttempts;
+    private String lockedUntil;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -30,4 +32,8 @@ public class User {
     public void setTokenVersion(Integer tokenVersion) { this.tokenVersion = tokenVersion; }
     public Integer getMustChangePassword() { return mustChangePassword; }
     public void setMustChangePassword(Integer mustChangePassword) { this.mustChangePassword = mustChangePassword; }
+    public Integer getFailedAttempts() { return failedAttempts; }
+    public void setFailedAttempts(Integer failedAttempts) { this.failedAttempts = failedAttempts; }
+    public String getLockedUntil() { return lockedUntil; }
+    public void setLockedUntil(String lockedUntil) { this.lockedUntil = lockedUntil; }
 }

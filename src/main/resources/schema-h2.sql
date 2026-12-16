@@ -15,6 +15,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_user_username ON t_user (username);
 ALTER TABLE t_user ALTER COLUMN password VARCHAR(160) NOT NULL;
 -- token 版本：退出登录 / 修改口令时 +1，签发时写进 token，校验时不一致即失效
 ALTER TABLE t_user ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 0;
+ALTER TABLE t_user ADD COLUMN IF NOT EXISTS failed_attempts INT NOT NULL DEFAULT 0;
+ALTER TABLE t_user ADD COLUMN IF NOT EXISTS locked_until VARCHAR(30);
 -- 1 = 仍是系统分配的初始口令，登录响应里提示尽快修改
 ALTER TABLE t_user ADD COLUMN IF NOT EXISTS must_change_password INT NOT NULL DEFAULT 0;
 
@@ -22,8 +24,10 @@ CREATE TABLE IF NOT EXISTS t_class (
   id   BIGINT      NOT NULL PRIMARY KEY,
   name VARCHAR(50) NOT NULL,
   archived_key BIGINT NOT NULL DEFAULT 0,
-  tone VARCHAR(16) NOT NULL
+  tone VARCHAR(16) NOT NULL,
+  owner_no VARCHAR(32) NOT NULL DEFAULT 'T0012'
 );
+ALTER TABLE t_class ADD COLUMN IF NOT EXISTS owner_no VARCHAR(32) NOT NULL DEFAULT 'T0012';
 CREATE UNIQUE INDEX IF NOT EXISTS uk_class_active_name ON t_class (name, archived_key);
 
 CREATE TABLE IF NOT EXISTS t_student (
@@ -31,8 +35,10 @@ CREATE TABLE IF NOT EXISTS t_student (
   student_no   VARCHAR(20) NOT NULL,
   name         VARCHAR(50) NOT NULL,
   class_id     BIGINT,
-  former_class VARCHAR(50)
+  former_class VARCHAR(50),
+  owner_no     VARCHAR(32) NOT NULL DEFAULT 'T0012'
 );
+ALTER TABLE t_student ADD COLUMN IF NOT EXISTS owner_no VARCHAR(32) NOT NULL DEFAULT 'T0012';
 CREATE UNIQUE INDEX IF NOT EXISTS uk_student_no ON t_student (student_no);
 CREATE INDEX IF NOT EXISTS idx_student_class ON t_student (class_id);
 
@@ -47,8 +53,10 @@ CREATE TABLE IF NOT EXISTS t_course (
   code       VARCHAR(16) NOT NULL,
   name       VARCHAR(80) NOT NULL,
   tone       VARCHAR(16) NOT NULL,
-  teacher_no VARCHAR(20) NOT NULL
+  teacher_no VARCHAR(20) NOT NULL,
+  credits    INT NOT NULL DEFAULT 2
 );
+ALTER TABLE t_course ADD COLUMN IF NOT EXISTS credits INT NOT NULL DEFAULT 2;
 CREATE UNIQUE INDEX IF NOT EXISTS uk_course_code ON t_course (code);
 
 -- 批次 = 课程 × 班级；class_id 可为空（班级被删除后仍保留批次与成绩）

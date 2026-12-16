@@ -1,6 +1,6 @@
-# 学绩台 · 后端接口契约 v1.1
+# 学绩台 · 后端接口契约 v1.2
 
-> 状态：定稿 v1.1（2026-12-10）
+> 状态：定稿 v1.2（2026-12-16）
 > 适用：`xuejitai-backend`（Spring Boot 2.7 + MyBatis-Plus + H2/MySQL）
 > 唯一事实源：本文件。前端与后端的分歧一律以本文为准；改接口先改本文并升版本，再改代码。
 
@@ -364,13 +364,25 @@
 ```json
 { "code": "OK", "data": {
   "semester": { "id": "2026-1", "label": "2026-2027 学年 第一学期", "current": true },
-  "grades": [ { "code": "CS101", "name": "数据结构", "teacher": "王建国", "status": "pending", "score": null } ],
+  "grades": [ { "code": "CS101", "name": "数据结构", "teacher": "王建国", "status": "published", "score": 88,
+                "credits": 3, "point": 3, "classAvg": 78.5, "rank": 3, "classSize": 30 } ],
   "summary": { "total": 6, "published": 4, "pending": 2, "fail": 2, "avg": 54.8,
+               "gpa": 1.35, "classAvg": 72.3,
                "top3": [ { "code": "GE101", "name": "大学英语（三）", "score": 86 } ] }
 } }
 ```
 
 **公布口径**：以所选学期的批次成员关系为准。快照在没有同课批次成员记录时保留。
+
+### 5.3 管理员账号维护（仅 admin）
+
+```http
+POST /api/admin/users/{username}/unlock
+POST /api/admin/users/{username}/reset-password
+{ "password": "新口令（6–32 位）", "reason": "重置原因" }
+```
+
+解锁会清零持久化失败次数并允许重新登录；重置口令会激活账号、要求首次登录改密、递增 `token_version` 使旧 token 失效，并写入账号审计。
 
 ---
 
@@ -413,3 +425,4 @@
 |---|---|---|
 | v1.0 | 2026-11-16 | 首版：登录、班级、课程、批次成绩、学生成绩全量接口 |
 | v1.1 | 2026-12-10 | 学籍档案字段（入学年份/专业/状态）与学籍异动流水；新增 `PATCH /students/{no}/enrollment`、`GET /status-changes` |
+| v1.2 | 2026-12-16 | 成绩录入备注、CSV 导入导出、学生成绩复核预览与并发恢复；登录返回 `mustChangePassword`，统一版本基线 |

@@ -33,6 +33,7 @@ export async function login({ username, password }, { simulateFailure = false, l
         username: res.data.username,
         role: res.data.role,
         displayName: res.data.displayName,
+        mustChangePassword: !!res.data?.mustChangePassword,
       },
     }
   }

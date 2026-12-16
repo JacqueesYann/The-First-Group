@@ -14,6 +14,12 @@ public final class Guards {
         }
     }
 
+    public static void admin() {
+        if (!"admin".equals(AuthContext.role())) {
+            throw ApiException.forbidden("FORBIDDEN", "当前账号无权访问该资源");
+        }
+    }
+
     public static void student() {
         if (!"student".equals(AuthContext.role())) {
             throw ApiException.forbidden("FORBIDDEN", "当前账号无权访问该资源");

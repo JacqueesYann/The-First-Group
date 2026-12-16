@@ -78,6 +78,9 @@ INSERT INTO t_user (id, username, password, role, display_name, status) VALUES
   (1171, '20220132', '123456', 'student', '李娟', 'active'),
   (1199, '20230110', '123456', 'student', '郑楠', 'disabled');
 
+INSERT INTO t_user (id, username, password, role, display_name, status, must_change_password) VALUES
+  (1901, 'ADMIN001', 'Admin@123', 'admin', '教学管理员', 'active', 1);
+
 INSERT INTO t_class (id, name, tone) VALUES
   (1001, '计算机2101', 'primary'),
   (1002, '计算机2102', 'lavender'),
