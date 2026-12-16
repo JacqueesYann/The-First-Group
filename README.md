@@ -2,6 +2,18 @@
 
 教师在「课程工作台」可先导出 CSV，再用「导入 CSV → 预览并核对」检查覆盖分数、跨及格线变化和漏报。**请保留模板首行的学期、课程与批次标识。旧文件需重新导出模板后复制成绩。** **有成绩的行必须保留正确的学号和姓名**。保存草稿遇到版本冲突时，点击「对比并合并」，选择需要保留的分数，再保存。详见[复测步骤及结果](docs/grade-review.md)。
 
+## 文档导航
+
+完整文档索引与权威级别见 [docs/README.md](docs/README.md)。
+
+| 类别 | 文档 |
+|---|---|
+| 产品与需求 | [产品调研](docs/product-research.md)、[需求规格](docs/requirements-spec.md)、[用户故事与验收标准](docs/user-stories.md) |
+| 接口与设计 | [接口契约（唯一事实源）](docs/api-contract.md)、[架构设计](docs/architecture.md)、[数据库设计](docs/database.md)、[关键决策记录](docs/decisions.md) |
+| 质量与验收 | [测试说明](docs/testing.md)、[五维验收记录](docs/acceptance-rubric.md)、[成绩复核说明](docs/grade-review.md)、[风险登记册](docs/risk-register.md) |
+| 部署与使用 | [部署运维手册](docs/deployment.md)、[使用手册](docs/user-guide.md)、[演示脚本](docs/demo-script.md)、[交付清单](docs/delivery-checklist.md) |
+| 协作与治理 | [贡献指南](CONTRIBUTING.md)、[变更日志](CHANGELOG.md)、[项目计划](docs/project-plan.md)、[MIT License](LICENSE) |
+
 ## 浏览器端到端回归
 
 在根目录执行 `npm ci --prefix frontend-src` 和 `npm exec --prefix frontend-src -- playwright install chromium`，再执行 `node frontend-src/e2e.mjs app.jar`。本机有 Chrome 时可设置环境变量 XJT_BROWSER=chrome 并跳过 Chromium 安装。脚本启动独立内存库和随机本机端口，退出时关闭浏览器与应用。
@@ -58,6 +70,7 @@ MySQL 使用 Connector/J 和现有 JDBC URL，用户名与口令通过 `XJT_DB_U
 
 - 接口契约（唯一事实源）：[docs/api-contract.md](docs/api-contract.md)
 - 用户故事与验收标准：[docs/user-stories.md](docs/user-stories.md)
+- 全部文档索引：[docs/README.md](docs/README.md)
 - 技术栈：Java 8 · Spring Boot 2.7.18 · MyBatis-Plus 3.5.3 · H2（MySQL 兼容模式，免安装）
 - 真实 MySQL：`db/mysql/01-schema.sql` + `02-seed.sql`，切换见下文
 
@@ -356,3 +369,4 @@ Copy-Item -Force target\xuejitai-backend-1.2.0.jar app.jar
 | 37 | 2026-12-16 11:05 | 同步主线成绩单导出并补齐接口覆盖 | 合入 7cb08b9，验证仅本人可导出，历史成绩与绩点正确，草稿不含分数和绩点，未登录返回 401，教师与管理员返回 403。86 项 Java 通过，42/42 条 API 具备成功路径。 |
 | 38 | 2026-12-16 11:05 | 修复随包 Java 8 下载成绩单时的 HTTP 500 | 替换 Java 8 缺失的文件名编码方法，CI 使用 Java 8 API 编译检查。Playwright 从 390px 学生页面实际下载并核对 CSV 通过，已同步静态资源与 app.jar。 |
 | 39 | 2026-12-16 | 用户故事文档对齐当前进度 | 新增 `docs/user-stories.md`：按游客、学生、教师、学籍管理员重写 14 条用户故事，覆盖登录改密、班级/课程管理、成绩录入与备注、CSV 导入导出、确认公布、学生查分、成绩单导出、管理员维护等已实现能力；区分教师只读班级名单与学籍管理员维护职责；明确通知面板为部分实现、学生成绩复核申请为待实现。 |
+| 40 | 2026-12-16 | 补齐工程文档并修正旧描述 | 新增工程文档集：`docs/README.md`（索引）、`architecture.md`、`database.md`、`deployment.md`、`security.md`、`testing.md`、`user-guide.md`、`decisions.md`、`requirements-spec.md`、`project-plan.md`、`risk-register.md`、`delivery-checklist.md`、`demo-script.md`，以及根目录 `LICENSE`、`CHANGELOG.md`、`CONTRIBUTING.md`；README 增加文档导航；更正 `docs/api-contract.md` 中初始口令、强制改密拦截与登录限流的过时表述（接口结构未变，版本仍为 v1.2）。 |

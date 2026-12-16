@@ -31,7 +31,7 @@
 | 认证 | 登录后拿到 `token`，后续请求带 `Authorization: Bearer <token>` |
 | 时间 | 字符串 `yyyy-MM-dd HH:mm`（服务端生成，前端只展示） |
 | 金额/分数 | 整数；`score = null` 表示**未录入**，与 `0` 严格区分 |
-| 会话 | 无状态签名 token（HMAC-SHA256），有效期 12 小时；不做会话存储、不做防爆破 |
+| 会话 | 无状态签名 token（HMAC-SHA256，载荷含 `token_version`），有效期 12 小时；不做会话存储；按账号的登录失败限流（默认连续 5 次锁 5 分钟）已实现，见 3.1 与 1.2 |
 
 ### 1.1 统一响应壳
 
@@ -54,7 +54,8 @@
 | 401 | `INVALID_CREDENTIALS` | 账号或口令不匹配 |
 | 401 | `ACCOUNT_DISABLED` | 账号已停用 |
 | 429 | `TOO_MANY_ATTEMPTS` | 同一登录名连续失败 5 次后锁定 5 分钟（`xjt.auth.max-failures` / `lock-minutes` 可调），锁定期间连正确口令也拒绝 |
-| 403 | `FORBIDDEN` | 角色不符（学生访问教师接口、教师访问学生接口） |
+| 403 | `FORBIDDEN` | 角色不符（学生访问教师接口、教师访问学生接口、非管理员访问学籍写入或 `/api/admin/**`） |
+| 403 | `PASSWORD_CHANGE_REQUIRED` | 账号仍在使用初始口令且尝试访问会话/改密/注销以外的接口 |
 | 403 | `CONFIRMED_LOCKED` | 已确认批次尝试改分或移出成员 |
 | 404 | `NOT_FOUND` | 资源不存在（统一中性表述，不泄漏细节） |
 | 409 | `CLASS_EXISTS` / `STUDENT_NO_EXISTS` / `COURSE_CODE_EXISTS` | 唯一键冲突 |
@@ -144,7 +145,7 @@
 ```
 
 `mustChangePassword = true` 表示账号仍在使用系统分配的初始口令（教师新建学生时为 `true`），
-前端可据此提示尽快修改；目前**只做提示、不拦截**其他接口。
+服务端仅放行 `/api/auth/me`、`/api/auth/password`、`/api/auth/logout`，其余认证接口返回 403 `PASSWORD_CHANGE_REQUIRED`，强制先改密。
 
 判定顺序（服务端）：① 字段缺失 → 400 `BAD_REQUEST`；② 开发模式下 `X-Simulate-Failure: 1` → 500 `SIMULATED_FAILURE`（生产忽略该头）；
 ③ 该登录名处于锁定期 → 429 `TOO_MANY_ATTEMPTS`；
@@ -206,7 +207,7 @@
 | POST | `/api/classes` | `{ name }` → 201；重名 409 `CLASS_EXISTS` |
 | PATCH | `/api/classes/{name}` | `{ name }` → 只改名；名单与批次成员、成绩不变 |
 | DELETE | `/api/classes/{name}` | 归档班级：学生转为「无班级归属」，课程批次保留旧班级 ID。返回 `{ movedStudents, keptBatches }` |
-| POST | `/api/classes/{name}/students` | `{ no, name }` → 201；学号重复 409 `STUDENT_NO_EXISTS`；同时创建登录账号（初始口令 `123456`） |
+| POST | `/api/classes/{name}/students` | `{ no, name }` → 201；学号重复 409 `STUDENT_NO_EXISTS`；同时创建登录账号，初始口令为随机生成的 10 位数字，在响应 `initialPassword` 中仅返回一次，并标记 `mustChangePassword = true` |
 
 ### 4.3 学生
 
@@ -437,3 +438,5 @@ POST /api/admin/users/{username}/reset-password
 | v1.0 | 2026-11-16 | 首版：登录、班级、课程、批次成绩、学生成绩全量接口 |
 | v1.1 | 2026-12-10 | 学籍档案字段（入学年份/专业/状态）与学籍异动流水；新增 `PATCH /students/{no}/enrollment`、`GET /status-changes` |
 | v1.2 | 2026-12-16 | 成绩录入备注、CSV 导入导出、学生成绩复核预览与并发恢复；登录返回 `mustChangePassword`，统一版本基线 |
+
+> 2026-12-16 文档勘误：更正「不做防爆破」「只提示不拦截」「初始口令 123456」等与当前实现不符的旧表述，补充 `PASSWORD_CHANGE_REQUIRED` 错误码。接口路径与请求响应结构未变化，版本号保持 v1.2。

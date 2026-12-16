@@ -9,7 +9,7 @@
 | 产品名称 | 学绩台 |
 | 调研类型 | 桌面研究 + 现有教学场景梳理 + 需求假设 |
 | 证据边界 | 当前未开展真实教师/学生访谈和问卷，本文结论属于待验证假设；上线前需通过试点访谈、任务测试和埋点数据校验 |
-| 参考资料 | [用户故事](user-stories.md)、[接口契约](api-contract.md)、[五维验收记录](acceptance-rubric.md)、[成绩复核说明](grade-review.md) |
+| 参考资料 | [用户故事](user-stories.md)、[需求规格](requirements-spec.md)、[接口契约](api-contract.md)、[五维验收记录](acceptance-rubric.md)、[成绩复核说明](grade-review.md)、[风险登记册](risk-register.md)、[文档索引](README.md) |
 
 ## 2. 调研背景
 

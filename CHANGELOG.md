@@ -1,0 +1,79 @@
+# 变更日志
+
+本文件按版本记录学绩台的重要变更。条目整理自 `README.md` 的「优化修改记录」与 git 提交历史，
+两者有出入时以仓库代码与 `docs/api-contract.md` 为准。
+
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号为应用版本（`pom.xml` / `frontend-src/package.json`）。
+
+## [1.2.0] - 2026-12-16
+
+### 新增
+
+- 成绩录入备注（`t_grade.remark`），支持按字段合并并发修改、显式清空备注。
+- 成绩 CSV 导出 / 预览 / 导入：带批次标识首行，跨学期、课程、批次误导入整份拒绝。
+- 学生全学期成绩单导出 `GET /api/student/transcript.csv`（仅本人、仅已公布课程带分数）。
+- 学分、绩点、班均、排名等统计口径；学生端按学期保存 GPA 摘要。
+- 学籍管理员（`admin`）角色：解锁账号、重置口令、账号审计；班级/学籍写入权限与任课教师分离。
+- 班级与学生 `owner_no` 归属教师；按负责班级或授课批次授权读取。
+- 新生账号初始口令改为随机生成并在创建响应中返回，首次登录强制改密。
+- 登录失败次数与锁定时间持久化（`failed_attempts` / `locked_until`）。
+- 既有 MySQL 库追加式迁移脚本 `db/mysql/03-grade-remark.sql`、`db/mysql/04-upgrade-1.2.sql`。
+- 真实浏览器端到端回归 `frontend-src/e2e.mjs`，并纳入 GitHub Actions。
+- 文档：`docs/user-stories.md`、`docs/product-research.md` 及工程文档集。
+
+### 变更
+
+- 后端、前端与接口契约统一版本基线为 `1.2.0` / v1.2。
+- 登录响应透传 `mustChangePassword`；带该标记的账号仅可访问 `/api/auth/me`、`/api/auth/password`、`/api/auth/logout`。
+- 转班沿用原批次成员规则：转入同课已公布班级时只展示原班成绩，不生成空成绩。
+- 强制改密标记补透传；学生端当前学期课程列表按批次成员关系推导。
+
+### 修复
+
+- 修复跨学期 GPA 串用、真实班均缺失时仍显示对比的问题。
+- 修复随包 Java 8 下载成绩单时因文件名编码方法缺失导致的 HTTP 500。
+- 修复刷新后教师备注丢失、CSV 导入后备注被清空的问题。
+
+### 验证
+
+- `mvn verify -DverifyApiCoverage=true`、`node --test frontend-src/review.test.js`、
+  `node frontend-src/e2e.mjs app.jar`、`tools/api-smoke-test.py`、`tools/mysql-check.mjs`。
+- 最近一次结果见 [docs/acceptance-rubric.md](docs/acceptance-rubric.md)。
+
+## [1.1.0] - 2026-12-10
+
+### 新增
+
+- 学籍档案字段：`enroll_year`、`major`、`status`、`status_updated_at`。
+- 学籍异动流水表 `t_status_change`（只增不改）与接口 `GET /api/status-changes`。
+- 编辑学籍接口 `PATCH /api/students/{no}/enrollment`（原因必填、逐项留痕）。
+- 教师端「班级与学生」页学籍状态列、学籍编辑弹窗、异动流水面板；MOCK/API 双模式同步。
+
+### 变更
+
+- 接口契约升至 v1.1；新生入学、转班、删除班级自动写入异动记录。
+- README 接口一览与代码对齐（补齐 7 个接口，修正 logout 说明）。
+
+## 2026-12-07 ~ 2026-12-08 累积优化（v1.1 之前，无独立版本号）
+
+原始逐条记录保留在 `README.md`「优化修改记录」第 1–22 条，主要内容：
+
+- 种子数据仅在空库导入（`SeedInitializer`）；H2 关闭写入延迟（`WRITE_DELAY=0`）。
+- 口令改为 PBKDF2-HMAC-SHA256 + 随机盐；旧明文登录时自动升级。
+- token 加入 `token_version`，退出登录/改密使旧 token 全部失效；新增修改口令接口。
+- 登录失败限流与锁定（默认 5 次 / 5 分钟，持久化）。
+- 成绩保存、确认、退回、成员变更统一带版本号条件更新；新增并发测试。
+- 新增课程改名/删除、批次开设/删除、已确认批次退回草稿（`reopen`）。
+- 成绩 CSV 导出/导入；课程与批次统计增加 `avg` / `max` / `min` / `bands`。
+- 变更记录分页筛选 `GET /api/changes/page`。
+- 生产档 `application-prod.yml`：关闭 H2 控制台、收敛 CORS、强制独立 `XJT_AUTH_SECRET`。
+- 删除班级改为批量更新并只留一条汇总记录；修复班级名单 N+1 查询。
+- SQL 日志移入 `sqllog` profile；`.gitignore` 增加 `.vs/` 与 `node_modules/`，将 `node_modules` 移出版本库。
+
+## [1.0.0] - 2026-11-16
+
+### 新增
+
+- 首版可运行系统：Spring Boot 2.7 + MyBatis-Plus + H2（MySQL 兼容模式），前端 Vue 3 由同一个 jar 同源托管。
+- 接口契约 v1.0：登录鉴权、教师首页概览、班级与学生、课程与批次、成绩录入/保存/确认/只读、成员增删、变更记录、学生学期成绩。
+- 前端六页界面与接口调试台 `console.html`、H2 控制台、交付包形态 `app.jar + jre/ + 启动系统.cmd`。

@@ -1,0 +1,55 @@
+# 学绩台文档索引
+
+本目录是学绩台的项目文档集。不同文档的权威性不同，发生分歧时按「权威级别」判定。
+
+## 1. 阅读顺序
+
+初次接触项目，建议按以下顺序阅读：
+
+1. 根目录 [`README.md`](../README.md) — 系统是什么、怎么启动、账号与接口一览。
+2. 本文档索引 — 了解各文档职责与权威级别。
+3. [`product-research.md`](product-research.md) — 为什么做这个产品、为谁做、边界在哪。
+4. [`requirements-spec.md`](requirements-spec.md) — 需求范围与编号化需求条目。
+5. [`user-stories.md`](user-stories.md) — 按角色拆分的用户故事与可测验收标准。
+6. [`api-contract.md`](api-contract.md) — 接口契约（唯一事实源）。
+7. [`architecture.md`](architecture.md) — 系统结构、请求链路与关键机制。
+8. [`database.md`](database.md) — 表结构、关系与迁移脚本。
+9. [`security.md`](security.md) — 安全机制、威胁与已知风险。
+10. [`deployment.md`](deployment.md) — 部署、配置、升级与运维。
+11. [`testing.md`](testing.md) — 测试策略、测试资产与复测方法。
+12. [`user-guide.md`](user-guide.md) — 教师、学生、管理员操作手册。
+13. [`demo-script.md`](demo-script.md) — 验收/答辩演示脚本。
+14. [`decisions.md`](decisions.md) — 关键决策记录（ADR）。
+15. [`risk-register.md`](risk-register.md) — 风险与假设登记。
+16. [`project-plan.md`](project-plan.md) — 里程碑与分工。
+17. [`acceptance-rubric.md`](acceptance-rubric.md) / [`grade-review.md`](grade-review.md) — 验收证据与复测路径。
+18. [`delivery-checklist.md`](delivery-checklist.md) — 交付清单。
+
+## 2. 文档清单与权威级别
+
+| 文档 | 职责 | 权威级别 | 读者 |
+|---|---|---|---|
+| [api-contract.md](api-contract.md) | 接口路径、请求响应、错误码、数据模型与业务规则 | 接口唯一事实源 | 开发、测试 |
+| [requirements-spec.md](requirements-spec.md) | 需求范围、角色、功能与非功能需求编号 | 需求基线 | 全员 |
+| [user-stories.md](user-stories.md) | 用户故事、验收标准、实现状态 | 验收依据 | 产品、测试 |
+| [acceptance-rubric.md](acceptance-rubric.md) | 五维验收记录与复测路径 | 验收证据 | 验收、评审 |
+| [grade-review.md](grade-review.md) | 成绩复核、并发冲突恢复与验证记录 | 业务说明 | 教师、测试 |
+| [product-research.md](product-research.md) | 调研背景、用户画像、竞品、定位、路线图与假设 | 产品论证（结论为待验证假设） | 产品、评审 |
+| [architecture.md](architecture.md) | 分层结构、请求链路、前后端协作、关键机制 | 架构说明 | 开发、维护 |
+| [database.md](database.md) | 表结构、关系、索引、迁移脚本 | 数据设计说明 | 开发、运维 |
+| [security.md](security.md) | 认证鉴权、口令与 token、权限矩阵、已知风险 | 安全说明 | 开发、运维 |
+| [deployment.md](deployment.md) | 交付包、配置项、MySQL 切换、旧库升级、故障排查 | 部署操作手册 | 运维、交付 |
+| [testing.md](testing.md) | 测试分层、测试资产、运行方式与覆盖边界 | 测试说明 | 开发、测试 |
+| [user-guide.md](user-guide.md) | 各角色操作手册 | 使用说明 | 教师、学生、管理员 |
+| [demo-script.md](demo-script.md) | 演示流程与预期现象 | 演示脚本 | 演示、验收 |
+| [decisions.md](decisions.md) | 关键取舍的背景、决策与后果 | 决策记录 | 开发、维护 |
+| [risk-register.md](risk-register.md) | 工程与产品风险、应对措施 | 风险管理 | 全员 |
+| [project-plan.md](project-plan.md) | 里程碑、进度与分工 | 项目管理 | 全员 |
+| [delivery-checklist.md](delivery-checklist.md) | 交付物与上线前检查项 | 交付清单 | 交付、验收 |
+
+## 3. 维护约定
+
+- 接口改动先改 `api-contract.md` 并升版本，再改代码。
+- 需求变化同步 `requirements-spec.md` 与 `user-stories.md`。
+- 验收结论只写可复测证据；未验证的内容标注「未验证」或列入 `risk-register.md`。
+- 有取舍的实现变化补一条 `decisions.md`。

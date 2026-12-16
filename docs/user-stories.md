@@ -9,6 +9,7 @@
 | 适用范围 | 学绩台本机试用版及 `mysql,prod` 预发布流程 |
 | 唯一接口事实源 | [docs/api-contract.md](api-contract.md) |
 | 复测证据 | [docs/acceptance-rubric.md](acceptance-rubric.md)、[docs/grade-review.md](grade-review.md) |
+| 相关文档 | [需求规格](requirements-spec.md)、[使用手册](user-guide.md)、[测试说明](testing.md)、[文档索引](README.md) |
 | 角色 | 游客、学生、教师、管理员 |
 | 状态 | 已实现 / 部分实现 / 待实现 |
 
