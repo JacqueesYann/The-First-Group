@@ -11,6 +11,7 @@ import {
   addStudent, createClass, deleteClass, push, renameClass, renameStudent, transferStudent, updateEnrollment, loadTeacher,
 } from '../services/remote.js'
 
+const canManage = computed(() => store.mode === 'mock' || store.session?.role === 'admin')
 const props = defineProps({ state: { type: Object, default: null } })
 
 const variant = computed(() => props.state?.preset?.variant || 'default')
@@ -407,7 +408,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
     <div class="page-head">
       <div>
         <h1 class="page-title">班级与学生</h1>
-        <p class="page-sub">班级目录全局共享 · 学生转班只改当前归属，不改写历史课程与成绩</p>
+        <p class="page-sub">{{ canManage ? '学籍管理' : '仅显示任课班级，学籍由管理员维护' }} · 学生转班只改当前归属，不改写历史课程与成绩</p>
       </div>
     </div>
 
@@ -468,14 +469,14 @@ const classOptions = computed(() => classes().map((c) => c.name))
           <div class="panel-head">
             <h2 class="panel-title bar-lavender">班级目录</h2>
             <span class="spacer" />
-            <button class="icon-btn" type="button" aria-label="新建班级" @click="openNewClass"><Icon name="plus" :size="16" /></button>
+            <button v-if="canManage" class="icon-btn" type="button" aria-label="新建班级" @click="openNewClass"><Icon name="plus" :size="16" /></button>
           </div>
 
           <div v-if="!classes().length" class="empty-block tight">
             <span class="kpi-icon tone-lavender"><Icon name="layers" :size="22" /></span>
             <b>还没有班级</b>
             <p>先创建第一个班级，才能添加学生与建立课程批次。</p>
-            <button class="btn btn-primary btn-sm" type="button" @click="openNewClass"><Icon name="plus" :size="14" />创建首个班级</button>
+            <button v-if="canManage" class="btn btn-primary btn-sm" type="button" @click="openNewClass"><Icon name="plus" :size="14" />创建首个班级</button>
           </div>
 
           <div v-else class="klass-list">
@@ -489,7 +490,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
               <span class="klass-mark" :class="`tone-${klass.tone}`">{{ klass.name.slice(0, 1) }}</span>
               <span class="klass-text"><b>{{ klass.name }}</b><span>{{ klass.students.length }} 人</span></span>
               </button>
-              <span class="klass-more" title="重命名 / 删除" @click.stop>
+              <span v-if="canManage" class="klass-more" title="重命名 / 删除" @click.stop>
                 <button type="button" aria-label="重命名班级" @click.stop="openRename(klass)"><Icon name="edit" :size="15" /></button>
                 <button type="button" aria-label="删除班级" @click.stop="openDelete(klass)"><Icon name="trash" :size="15" /></button>
               </span>
@@ -511,7 +512,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
               <b>{{ classes().length ? '先选择一个班级' : '还没有任何班级' }}</b>
               <p>{{ classes().length ? '左侧班级目录里的名单才会加载到这里；未选择时不会显示任何学生的学号、姓名或账号状态。' : '班级是学生的当前归属，也是课程批次的基础。创建第一个班级后即可添加学生。' }}</p>
               <button v-if="classes().length" class="btn btn-primary btn-sm" type="button" @click="selectClass(classes()[0].name)">选择 {{ classes()[0].name }}</button>
-              <button v-else class="btn btn-primary btn-sm" type="button" @click="openNewClass"><Icon name="plus" :size="14" />创建首个班级</button>
+              <button v-else-if="canManage" class="btn btn-primary btn-sm" type="button" @click="openNewClass"><Icon name="plus" :size="14" />创建首个班级</button>
             </div>
           </template>
 
@@ -523,7 +524,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
                 <Icon name="search" :size="16" />
                 <input v-model="query" placeholder="按学号或姓名搜索">
               </label>
-              <button class="btn btn-primary btn-sm" type="button" @click="openAdd"><Icon name="userPlus" :size="14" />添加学生</button>
+              <button v-if="canManage" class="btn btn-primary btn-sm" type="button" @click="openAdd"><Icon name="userPlus" :size="14" />添加学生</button>
             </div>
 
             <table v-if="filtered.length" class="table roster-table">
@@ -542,8 +543,8 @@ const classOptions = computed(() => classes().map((c) => c.name))
                   <td><span class="pill" :class="accountPill(student.no).cls">{{ accountPill(student.no).label }}</span></td>
                   <td class="right">
                     <span class="row-actions">
-                      <button type="button" @click="openEnrollment(student)"><Icon name="edit" :size="14" />学籍</button>
-                      <button type="button" @click="openEditStudent(student)"><Icon name="edit" :size="14" />编辑</button>
+                      <button v-if="canManage" type="button" @click="openEnrollment(student)"><Icon name="edit" :size="14" />学籍</button>
+                      <button v-if="canManage" type="button" @click="openEditStudent(student)"><Icon name="edit" :size="14" />编辑</button>
                     </span>
                   </td>
                 </tr>
@@ -556,7 +557,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
               <p>{{ query ? `按「${query}」没有找到学号或姓名匹配的学生，清空搜索可恢复完整名单。` : '这个班级还没有任何学生。添加学生后，名单、人数与课程批次都会同步更新。' }}</p>
               <div class="fail-actions">
                 <button v-if="query" class="btn btn-ghost btn-sm" type="button" @click="query = ''">清空搜索</button>
-                <button class="btn btn-primary btn-sm" type="button" @click="openAdd"><Icon name="userPlus" :size="14" />添加学生</button>
+                <button v-if="canManage" class="btn btn-primary btn-sm" type="button" @click="openAdd"><Icon name="userPlus" :size="14" />添加学生</button>
               </div>
             </div>
 
@@ -568,7 +569,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
         </section>
       </div>
 
-      <section class="card panel" style="margin-top: 20px">
+      <section v-if="canManage" class="card panel" style="margin-top: 20px">
         <div class="panel-head">
           <h2 class="panel-title bar-sky">学籍异动记录</h2>
           <span class="spacer" />
@@ -730,7 +731,7 @@ const classOptions = computed(() => classes().map((c) => c.name))
         <div class="dialog-actions">
           <button class="btn btn-ghost" type="button" @click="closeDialog">取消</button>
           <button v-if="dialog.kind === 'delete'" class="btn btn-danger" type="button" @click="submitDialog">确认删除班级</button>
-          <button v-else class="btn btn-primary" type="button" :disabled="submitting" @click="submitDialog">{{ submitting ? '保存中…' : '确认' }}</button>
+          <button v-else-if="canManage" class="btn btn-primary" type="button" :disabled="submitting" @click="submitDialog">{{ submitting ? '保存中…' : '确认' }}</button>
         </div>
       </section>
     </div>

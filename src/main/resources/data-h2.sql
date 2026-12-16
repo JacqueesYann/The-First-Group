@@ -2,7 +2,6 @@
 -- H2：MERGE ... KEY(...) 保证可重复执行不重复插入
 
 MERGE INTO t_user (id, username, password, role, display_name, status) KEY(username) VALUES (1001, 'T0012', '123456', 'teacher', '王建国', 'active');
-MERGE INTO t_user (id, username, password, role, display_name, status, must_change_password) KEY(username) VALUES (1901, 'ADMIN001', 'Admin@123', 'admin', '教学管理员', 'active', 1);
 MERGE INTO t_user (id, username, password, role, display_name, status) KEY(username) VALUES (1101, '20230101', '123456', 'student', '李明', 'active');
 MERGE INTO t_user (id, username, password, role, display_name, status) KEY(username) VALUES (1102, '20230102', '123456', 'student', '王芳', 'active');
 MERGE INTO t_user (id, username, password, role, display_name, status) KEY(username) VALUES (1103, '20230103', '123456', 'student', '张伟', 'active');

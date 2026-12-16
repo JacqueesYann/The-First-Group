@@ -36,7 +36,7 @@ CREATE TABLE t_class (
   name VARCHAR(50) NOT NULL COMMENT '班级名，全局唯一',
   archived_key BIGINT NOT NULL DEFAULT 0,
   tone VARCHAR(16) NOT NULL COMMENT '前端色板标识',
-  owner_no VARCHAR(32) NOT NULL DEFAULT 'T0012' COMMENT '归属教师工号',
+  owner_no VARCHAR(32) NOT NULL DEFAULT '' COMMENT '归属教师工号',
   PRIMARY KEY (id),
   UNIQUE KEY uk_class_active_name (name, archived_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='班级';
@@ -51,7 +51,7 @@ CREATE TABLE t_student (
   major        VARCHAR(50) NULL COMMENT '专业',
   status       VARCHAR(16) NOT NULL DEFAULT 'enrolled' COMMENT '学籍状态：enrolled/suspended/withdrawn/graduated',
   status_updated_at VARCHAR(30) NULL COMMENT '最近一次学籍状态变更时间',
-  owner_no     VARCHAR(32) NOT NULL DEFAULT 'T0012' COMMENT '归属教师工号',
+  owner_no     VARCHAR(32) NOT NULL DEFAULT '' COMMENT '归属教师工号',
   PRIMARY KEY (id),
   UNIQUE KEY uk_student_no (student_no),
   KEY idx_student_class (class_id)

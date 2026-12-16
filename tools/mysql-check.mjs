@@ -1,4 +1,4 @@
-// Windows, Node 20+, MySQL 8.4. Only starts a private server in a new directory.
+// Windows, Node 20+, MySQL 8.0 / 8.4. Only starts a private server in a new directory.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -40,9 +40,10 @@ function run(exe, args, extra={}) {
   return r.stdout.trim()
 }
 function sql(input) {
-  return run(mysql, ['--no-defaults','--no-login-paths','--protocol=TCP','-h',host,'-P',String(dbPort),
+  // MySQL 8.0 lacks --no-login-paths. Isolate the login file in the fresh directory.
+  return run(mysql, ['--no-defaults','--protocol=TCP','-h',host,'-P',String(dbPort),
     '-uroot','--ssl-mode=REQUIRED','--default-character-set=utf8mb4','-BN','--connect-timeout=2'],
-    {input,env:{...process.env,MYSQL_PWD:admin}})
+    {input,env:{...process.env,MYSQL_TEST_LOGIN_FILE:join(dir,'unused.mylogin.cnf'),MYSQL_PWD:admin}})
 }
 function start(exe,args,name,env={}) {
   const fd = openSync(join(dir,name+'.log'),'a')
@@ -68,8 +69,23 @@ async function boot(first) {
   console.log('MySQL',sql('SELECT VERSION(),@@port,@@default_storage_engine'), 'verified local datadir')
   if(first) {
     unlinkSync(init)
-    sql(readFileSync('db/mysql/01-schema.sql','utf8'))
+    // Reconstruct the previous schema only in this disposable server.
+    const schema = readFileSync('db/mysql/01-schema.sql','utf8')
+    sql(schema.replace(/^ +(?:remark|owner_no|failed_attempts|locked_until|credits) +.*$/gm, ''))
     sql('USE xuejitai;\n'+readFileSync('db/mysql/02-seed.sql','utf8'))
+    const column = "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='xuejitai' AND table_name='t_grade' AND column_name='remark'"
+    assert.equal(sql(column),'0')
+    const original = snapshot()
+    const upgrade = 'USE xuejitai;\n' + readFileSync('db/mysql/03-grade-remark.sql','utf8')
+      + '\n' + readFileSync('db/mysql/04-upgrade-1.2.sql','utf8')
+    sql(upgrade)
+    assert.equal(sql(column),'1')
+    sql("UPDATE xuejitai.t_grade SET remark='旧库复核' WHERE id=6001")
+    sql(upgrade)
+    assert.equal(snapshot(),original)
+    assert.equal(sql("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='xuejitai' AND ((table_name='t_user' AND column_name IN ('failed_attempts','locked_until')) OR (table_name IN ('t_student','t_class') AND column_name='owner_no') OR (table_name='t_course' AND column_name='credits'))"),'5')
+    assert.equal(sql("SELECT remark FROM xuejitai.t_grade WHERE id=6001"),'旧库复核')
+    console.log('PASS: old schema, repeated migration and preserved score + remark')
     sql("CREATE USER 'xjt'@'127.0.0.1' IDENTIFIED BY '"+password+"' REQUIRE SSL; GRANT SELECT,INSERT,UPDATE,DELETE ON xuejitai.* TO 'xjt'@'127.0.0.1';")
   }
   app = start(resolve('jre/bin/java.exe'), ['-jar','app.jar','--spring.profiles.active=mysql,prod',
@@ -108,10 +124,25 @@ try {
   run(mysqld,[...flags,'--initialize-insecure','--console'])
   writeFileSync(init,"ALTER USER 'root'@'localhost' IDENTIFIED BY '"+admin+"';\n")
   await boot(true)
+  const ordinary=await login('T0012')
+  await api('/status-changes',ordinary,undefined,'GET',403)
+  sql("UPDATE xuejitai.t_user SET role='admin',token_version=COALESCE(token_version,0)+1 WHERE username='T0012'")
+  await api('/status-changes',ordinary,undefined,'GET',401)
   const t=await login('T0012'), s=await login('20230101')
+  const enrollment='/students/20230101/enrollment'
+  const history='/status-changes?student=20230101&limit=1'
+  const change={major:'数据科学',reason:'学籍核验'}
+  await api(enrollment,s,change,'PATCH',403)
+  await api(history,s,undefined,'GET',403)
+  await api(enrollment,t,{...change,reason:''},'PATCH',400)
+  assert.equal((await api(enrollment,t,change,'PATCH')).changed,1)
+  const [record]=await api(history,t)
+  assert.deepEqual([record.no,record.type,record.to,record.reason],['20230101','major',change.major,change.reason])
+  assert.equal(sql("SELECT major FROM xuejitai.t_student WHERE student_no='20230101'"),change.major)
+  console.log('PASS: PATCH enrollment, GET status-changes, required reason, student restrictions and SQL readback')
   const initial=await api(batch,t)
   assert.equal(initial.batch.version,7)
-  const csv='学号,姓名,成绩\n20230101,李明,0\n20230102,王芳,\n'
+  const csv='XJT:2026-1,course:CS101,batch:3001\n学号,姓名,成绩\n20230101,李明,0\n20230102,王芳,\n'
   const report=await api(batch+'/grades/preview?version=7',t,csv)
   assert.equal(report.crossed,1)
   assert.equal(report.skipped,1)

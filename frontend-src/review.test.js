@@ -19,3 +19,15 @@ test('已公布的批次不得自动重放', () => {
   assert.equal(result.retained.size, 0)
   assert.equal(result.decisions[0].reason, '已公布')
 })
+
+test('分数和备注独立合并，保留清空、同值去重和字段冲突', () => {
+  const base = [{ no: 1, name: '甲', score: 80, remark: '原' }]
+  const merge = (row, note, locked = false) => reconcile(base, new Map([[1, '81']]),
+    [{ ...base[0], ...row }], locked, new Map([[1, note]]))
+  assert.equal(merge({ score: 82 }, '').retainedRemarks.get(1), '')
+  assert.equal(merge({ remark: '新' }, '新').decisions.length, 0)
+  assert.equal(merge({ remark: '新' }, '本地').retained.get(1), '81')
+  assert.deepEqual(merge({ score: 82, remark: '新' }, '本地').decisions.map(d => d.field), ['score', 'remark'])
+  assert.equal(merge({}, '本地', true).decisions[1].reason, '已公布')
+  assert.equal(merge({ name: '乙' }, '本地').decisions[1].reason, '姓名变更')
+})

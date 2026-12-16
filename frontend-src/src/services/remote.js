@@ -75,7 +75,7 @@ function toCourses(rows) {
       version: b.version,
       savedAt: b.savedAt,
       confirmedAt: b.confirmedAt,
-      grades: (b.grades || []).map((g) => ({ no: g.no, name: g.name, score: g.score })),
+      grades: (b.grades || []).map((g) => ({ no: g.no, name: g.name, score: g.score, remark: g.remark ?? "" })),
     })),
   }))
 }
@@ -157,7 +157,6 @@ export async function loadStudent() {
     const grades = await get(`/api/student/grades?semester=${seg(s.id)}`)
     if (grades.status !== 200) return grades
     store.data.student = grades.data.student
-    store.studentSummary = grades.data.summary || null
     const rows = (grades.data?.grades || []).map((g, index) => ({
       batchId: g.batchId,
       klass: g.klass,
@@ -180,6 +179,7 @@ export async function loadStudent() {
       term: s.term,
       label: s.label,
       current: !!s.current,
+      summary: grades.data.summary ?? null,
       grades: rows,
     })
   }

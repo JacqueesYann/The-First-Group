@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.net.URLEncoder;
+import org.springframework.web.util.UriUtils;
 import java.nio.charset.StandardCharsets;
 
 /** 学生端：学期与本人成绩。只看得到自己，且只看得到已公布分数。 */
@@ -47,7 +47,7 @@ public class StudentController {
         headers.setContentType(MediaType.parseMediaType("text/csv;charset=UTF-8"));
         headers.add(HttpHeaders.CONTENT_DISPOSITION,
                 "attachment; filename=\"transcript.csv\"; filename*=UTF-8''"
-                        + URLEncoder.encode(filename, StandardCharsets.UTF_8));
+                        + UriUtils.encode(filename, StandardCharsets.UTF_8));
         return new ResponseEntity<byte[]>(studentGradeService.transcriptCsv(AuthContext.username()),
                 headers, HttpStatus.OK);
     }

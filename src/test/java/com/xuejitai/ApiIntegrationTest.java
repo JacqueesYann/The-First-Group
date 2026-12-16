@@ -126,6 +126,11 @@ class ApiIntegrationTest {
     @TestConfiguration
     static class CounterConfig {
         @Bean
+        org.springframework.boot.test.autoconfigure.web.servlet.MockMvcBuilderCustomizer recordApiCalls() {
+            return builder -> builder.alwaysDo(ApiCoverage::record);
+        }
+
+        @Bean
         QueryCounter queryCounter() {
             return new QueryCounter();
         }
@@ -139,6 +144,123 @@ class ApiIntegrationTest {
     }
 
     /* ===================== 登录与权限 ===================== */
+
+    private String loginAdmin() throws Exception {
+        jdbc.update("UPDATE t_user SET role='admin' WHERE username='T0012'");
+        return login("T0012");
+    }
+
+    @Test
+    void teacherCannotManageSchoolRecordsOrReadUnassignedStudents() throws Exception {
+        String t = login("T0012");
+        call(json(post("/api/classes"), t, obj("name", "越权班级")), 403);
+        call(json(patch("/api/students/20230101/enrollment"), t, obj("major", "数学", "reason", "测试")), 403);
+        call(auth(get("/api/status-changes"), t), 403);
+        call(auth(get("/api/students/unassigned"), t), 403);
+        call(json(post(BATCH + "/members", KLASS), t, obj("nos", java.util.Arrays.asList("20230110"))), 403);
+        JsonNode data = call(auth(get("/api/teacher/bootstrap"), t), 200).path("data");
+        assertEquals(0, data.path("unassigned").size());
+        assertEquals(0, data.path("statusChanges").size());
+        assertTrue(data.path("classes").size() > 0);
+    }
+
+    @org.junit.jupiter.api.AfterAll
+    static void reportCoverage(@Autowired org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping mappings) throws Exception {
+        ApiCoverage.report(mappings);
+    }
+
+    @Test
+    void adminCanCreateRenameAndListClasses() throws Exception {
+        String t = loginAdmin();
+        call(json(post("/api/classes"), t, obj("name", "测试一班")), 201);
+        call(json(post("/api/classes"), t, obj("name", "测试一班")), 409);
+        JsonNode renamed = call(json(patch("/api/classes/{name}", "测试一班"), t, obj("name", "测试二班")), 200);
+        assertEquals("测试二班", renamed.path("data").path("name").asText());
+        JsonNode classes = call(auth(get("/api/classes"), t), 200).path("data");
+        assertTrue(classes.path("classes").toString().contains("测试二班"));
+        assertEquals(classes.path("unassigned"), call(auth(get("/api/students/unassigned"), t), 200).path("data"));
+    }
+
+    @Test
+    void teacherOverviewAndStudentSemestersArePopulated() throws Exception {
+        String t = login("T0012");
+        assertTrue(call(auth(get("/api/teacher/overview"), t), 200).path("data").path("courses").size() > 0);
+        String s = login("20230101");
+        assertTrue(call(auth(get("/api/semesters"), s), 200).path("data").size() > 1);
+        call(auth(get("/api/teacher/overview"), s), 403);
+    }
+
+    @Test
+    void removeDraftMemberUpdatesRosterAndVersion() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        String no = b.path("grades").get(0).path("no").asText();
+        call(auth(delete(BATCH + "/members/{no}", KLASS, no), t), 200);
+        assertEquals(b.path("grades").size() - 1, batch(t).path("grades").size());
+        assertEquals(version(b) + 1, dbVersion());
+    }
+
+    @Test
+    void onlyAdminCanUnlockAndResetStudentAccount() throws Exception {
+        String unlock = "/api/admin/users/20230101/unlock";
+        String reset = "/api/admin/users/20230101/reset-password";
+        String teacher = login("T0012");
+        String student = login("20230101");
+        call(auth(post(unlock), teacher), 403);
+        call(json(post(reset), teacher, obj("password", "temp-998", "reason", "测试")), 403);
+        String admin = loginAdmin();
+        call(auth(post(unlock), admin), 200);
+        call(json(post(reset), admin, obj("password", "temp-998", "reason", "测试")), 200);
+        call(auth(get("/api/auth/me"), student), 401);
+        assertTrue(call(loginRequest("20230101", "temp-998"), 200).path("data").path("mustChangePassword").asBoolean());
+    }
+
+    @Test
+    void transcriptExportsOnlyOwnPublishedGradesAcrossSemesters() throws Exception {
+        String token = login("20230101");
+        MvcResult result = mvc.perform(auth(get("/api/student/transcript.csv")
+                .param("student", "20230102"), token))
+                .andExpect(status().isOk()).andReturn();
+        assertTrue(result.getResponse().getContentType().startsWith("text/csv"));
+        String disposition = result.getResponse().getHeader("Content-Disposition");
+        assertTrue(disposition.startsWith("attachment") && disposition.contains("20230101.csv"));
+        String csv = new String(result.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
+        String[] rows = csv.split("\r\n");
+        assertTrue(rows[0].startsWith("\uFEFF学号,姓名,班级,学期,课程代码,"));
+        boolean draft = false, published = false;
+        for (int i = 1; i < rows.length; i++) {
+            // The fixture has no embedded delimiters.
+            String[] fields = rows[i].split(",", -1);
+            assertEquals(12, fields.length);
+            assertEquals("20230101", fields[0]);
+            assertEquals("李明", fields[1]);
+            if ("未公布".equals(fields[11])) {
+                assertEquals("", fields[8]);
+                assertEquals("", fields[9]);
+                if ("CS101".equals(fields[4])) draft = true;
+            }
+            if ("SE301".equals(fields[4])) {
+                assertEquals("已公布", fields[11]);
+                assertEquals("86", fields[8]);
+                assertEquals("3", fields[9]);
+                published = true;
+            }
+        }
+        assertTrue(draft && published);
+    }
+
+    @Test
+    void transcriptRejectsAnonymousAndStaffRequests() throws Exception {
+        String path = "/api/student/transcript.csv";
+        call(get(path), 401);
+        call(auth(get(path), login("T0012")), 403);
+        call(auth(get(path), loginAdmin()), 403);
+    }
+
+    @Test
+    void healthIsReady() throws Exception {
+        assertEquals("UP", call(get("/api/health"), 200).path("data").path("status").asText());
+    }
 
     @Test
     void teacherLoginSucceeds() throws Exception {
@@ -274,17 +396,19 @@ class ApiIntegrationTest {
 
     @Test
     void newStudentsAreAskedToChangeTheInitialPassword() throws Exception {
-        String t = login("T0012");
-        call(auth(post("/api/classes/{name}/students", KLASS), t).contentType(MediaType.APPLICATION_JSON)
+        String t = loginAdmin();
+        JsonNode created = call(auth(post("/api/classes/{name}/students", KLASS), t).contentType(MediaType.APPLICATION_JSON)
                 .content(om.writeValueAsBytes(obj("no", "20239901", "name", "新同学"))), 201);
 
-        JsonNode first = call(loginRequest("20239901", "123456"), 200).path("data");
+        String initial = created.path("data").path("initialPassword").asText();
+        assertFalse(initial.isEmpty());
+        JsonNode first = call(loginRequest("20239901", initial), 200).path("data");
         assertTrue(first.path("mustChangePassword").asBoolean());
         String s = first.path("token").asText();
         assertTrue(call(auth(get("/api/auth/me"), s), 200).path("data").path("mustChangePassword").asBoolean());
 
         assertEquals("PASSWORD_CHANGE_REQUIRED", call(auth(get("/api/student/grades"), s), 403).path("code").asText());
-        String fresh = call(changePassword(s, "123456", "n3w-Pass"), 200).path("data").path("token").asText();
+        String fresh = call(changePassword(s, initial, "n3w-Pass"), 200).path("data").path("token").asText();
         call(auth(get("/api/student/grades"), fresh), 200);
         assertFalse(call(auth(get("/api/auth/me"), fresh), 200).path("data").path("mustChangePassword").asBoolean());
         // 种子账号不强制提示
@@ -444,7 +568,7 @@ class ApiIntegrationTest {
 
     @Test
     void addingMemberToConfirmedBatchReturnsItToDraft() throws Exception {
-        String t = login("T0012");
+        String t = loginAdmin();
         fillAll(t, 80);
         confirm(t, 200);
 
@@ -491,7 +615,7 @@ class ApiIntegrationTest {
 
     @Test
     void renamingStudentUpdatesGradeRows() throws Exception {
-        String t = login("T0012");
+        String t = loginAdmin();
         call(auth(patch("/api/students/{no}", "20230101"), t)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(om.writeValueAsBytes(obj("name", "李明新"))), 200);
@@ -500,7 +624,7 @@ class ApiIntegrationTest {
 
     @Test
     void deletingClassKeepsStudentsGradesAndBatchesAndLogsOnce() throws Exception {
-        String t = login("T0012");
+        String t = loginAdmin();
         int studentsInClass = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM t_student s JOIN t_class c ON s.class_id = c.id WHERE c.name = ?",
                 Integer.class, KLASS);
@@ -560,7 +684,7 @@ class ApiIntegrationTest {
     void changePagesCoverEveryRecordExactlyOnce() throws Exception {
         String t = login("T0012");
         fillAll(t, 80);                       // 多造几条记录
-        int total = jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class);
+        int total = jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE course_owner='T0012'", Integer.class);
         assertTrue(total > 3);
 
         java.util.Set<Long> seen = new java.util.HashSet<Long>();
@@ -595,14 +719,14 @@ class ApiIntegrationTest {
 
         JsonNode kw = call(auth(get("/api/changes/page").param("keyword", "阶段性保存"), t), 200).path("data");
         assertTrue(kw.path("total").asInt() > 0);
-        assertTrue(kw.path("total").asInt() < jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class));
+        assertTrue(kw.path("total").asInt() < jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE course_owner='T0012'", Integer.class));
         for (JsonNode c : kw.path("items")) {
             String text = c.path("target").asText() + c.path("change").asText() + c.path("reason").asText() + c.path("who").asText();
             assertTrue(text.contains("阶段性保存"), text);
         }
 
         String today = java.time.LocalDate.now().toString();
-        int todayCount = jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE created_at LIKE ?", Integer.class, today + "%");
+        int todayCount = jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE course_owner='T0012' AND created_at LIKE ?", Integer.class, today + "%");
         assertTrue(todayCount > 0);
         assertEquals(todayCount, call(auth(get("/api/changes/page?from=" + today + "&to=" + today), t), 200)
                 .path("data").path("total").asInt());
@@ -629,8 +753,9 @@ class ApiIntegrationTest {
         byte[] bytes = r.getResponse().getContentAsByteArray();
         assertEquals((byte) 0xEF, bytes[0]);
         String[] lines = new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8).split("\r\n");
-        assertEquals("学号,姓名,成绩", lines[0]);
-        assertEquals(b.path("grades").size() + 1, lines.length);
+        assertEquals(CSV_ID.trim(), lines[0]);
+        assertEquals("学号,姓名,成绩", lines[1]);
+        assertEquals(b.path("grades").size() + 2, lines.length);
         boolean found = false;
         for (String line : lines) {
             if (line.startsWith(no + ",")) {
@@ -651,7 +776,7 @@ class ApiIntegrationTest {
         String csv = new String(exported, StandardCharsets.UTF_8).replaceFirst("(?m)^(" + no + ",[^,\\r\\n]*),[^\\r\\n]*", "$1,93");
 
         int changesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE reason = 'CSV 导入'", Integer.class);
-        JsonNode data = importCsv(t, version(b), csv.getBytes(StandardCharsets.UTF_8), 200).path("data");
+        JsonNode data = importRawCsv(t, version(b), csv.getBytes(StandardCharsets.UTF_8), 200).path("data");
         assertEquals(1, data.path("changed").asInt());
         assertEquals(Integer.valueOf(93), dbScore(no));
         assertEquals(version(b) + 1, dbVersion());
@@ -768,11 +893,11 @@ class ApiIntegrationTest {
     @Test
     void renamingACourseUpdatesTheCurrentSemesterOnly() throws Exception {
         String t = login("T0012");
-        int changesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class);
+        int changesBefore = jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE course_owner='T0012'", Integer.class);
         call(json(patch("/api/courses/CS101"), t, obj("name", "程序设计（新版）")), 200);
         assertEquals("程序设计（新版）", call(auth(get("/api/courses/CS101"), t), 200).path("data").path("name").asText());
         assertEquals("程序设计（新版）", studentRow(login("20230101"), "CS101").path("name").asText());
-        assertEquals(changesBefore + 1, (int) jdbc.queryForObject("SELECT COUNT(*) FROM t_change", Integer.class));
+        assertEquals(changesBefore + 1, (int) jdbc.queryForObject("SELECT COUNT(*) FROM t_change WHERE course_owner='T0012'", Integer.class));
 
         call(json(patch("/api/courses/CS101"), t, obj("name", "  ")), 400);
         call(json(patch("/api/courses/CS101"), login("20230101"), obj("name", "x")), 403);
@@ -816,12 +941,91 @@ class ApiIntegrationTest {
         call(auth(get("/api/courses/CS101/stats"), teacher), 404);
         call(auth(get(BATCH, KLASS), teacher), 404);
         call(auth(get("/api/changes").param("course", "CS101"), teacher), 404);
-        call(auth(get("/api/classes/{name}/students", KLASS), teacher), 200);
+        call(auth(get("/api/classes/{name}/students", KLASS), teacher), 404);
+        assertEquals(0, call(auth(get("/api/teacher/bootstrap"), teacher), 200).path("data").path("classes").size());
+        call(json(post("/api/courses"), teacher, obj("code", "TT910", "name", "测试课程")), 201);
+        call(json(post("/api/courses/TT910/batches"), teacher, obj("klass", KLASS)), 404);
+    }
+
+    @Test
+    void enrollmentUpdateRecordsEachChangedField() throws Exception {
+        String t = loginAdmin();
+        JsonNode data = call(json(patch("/api/students/20230101/enrollment"), t,
+                obj("major", "数据科学", "status", "suspended", "reason", "学籍核验")), 200).path("data");
+        assertEquals(2, data.path("changed").asInt());
+        assertEquals("suspended", jdbc.queryForObject(
+                "SELECT status FROM t_student WHERE student_no='20230101'", String.class));
+        JsonNode rows = call(auth(get("/api/status-changes").param("student", "20230101")
+                .param("limit", "2"), t), 200).path("data");
+        assertEquals(2, rows.size());
+        assertEquals("status", rows.get(0).path("type").asText());
+        assertEquals("major", rows.get(1).path("type").asText());
+        assertEquals("数据科学", rows.get(1).path("to").asText());
+        for (JsonNode row : rows) {
+            assertEquals("20230101", row.path("no").asText());
+            assertEquals("学籍核验", row.path("reason").asText());
+        }
+    }
+
+    @Test
+    void enrollmentRejectsInvalidChangesWithoutHistory() throws Exception {
+        String t = loginAdmin();
+        String path = "/api/students/20230101/enrollment";
+        int before = jdbc.queryForObject("SELECT COUNT(*) FROM t_status_change", Integer.class);
+        assertEquals("INVALID_STATUS", call(json(patch(path), t,
+                obj("status", "unknown", "reason", "测试")), 400).path("code").asText());
+        call(json(patch(path), t, obj("major", "数据科学", "reason", "  ")), 400);
+        assertEquals(before, (int) jdbc.queryForObject("SELECT COUNT(*) FROM t_status_change", Integer.class));
+    }
+
+    @Test
+    void studentsCannotEditEnrollmentOrReadStatusChanges() throws Exception {
+        String s = login("20230101");
+        call(json(patch("/api/students/20230101/enrollment"), s,
+                obj("status", "suspended", "reason", "测试")), 403);
+        call(auth(get("/api/status-changes"), s), 403);
+    }
+
+    @Test
+    void csvPreservesRemarkUntilExplicitlyCleared() throws Exception {
+        String t = login("T0012");
+        JsonNode b = batch(t);
+        JsonNode row = b.path("grades").get(0);
+        String no = row.path("no").asText();
+        saveGrades(t, version(b), 200, gradeItem(no, 80.0).put("remark", "复核通过"));
+        JsonNode bootstrap = call(auth(get("/api/teacher/bootstrap"), t), 200).path("data");
+        assertEquals("复核通过", bootstrap.path("courses").get(0).path("batches").get(0).path("grades").get(0).path("remark").asText());
+        String csv = no + "," + row.path("name").asText() + ",86\n";
+        importCsv(t, dbVersion(), csv.getBytes(StandardCharsets.UTF_8), 200);
+        assertEquals(Integer.valueOf(86), dbScore(no));
+        assertEquals("复核通过", batch(t).path("grades").get(0).path("remark").asText());
+        saveGrades(t, dbVersion(), 200, gradeItem(no, 86.0).put("remark", ""));
+        assertEquals("", batch(t).path("grades").get(0).path("remark").asText());
+    }
+
+    @Test
+    void transferToPublishedClassOnlyShowsOriginalMembership() throws Exception {
+        String teacher = loginAdmin();
+        jdbc.update("UPDATE t_batch SET status='confirmed' WHERE id IN (3001,3002)");
+        call(json(post("/api/students/20230101/transfer"), teacher, obj("toClass", "计算机2102")), 200);
+        String student = login("20230101");
+        JsonNode data = call(auth(get("/api/student/grades").param("semester", "2026-1"), student), 200).path("data");
+        assertEquals("计算机2102", data.path("student").path("klass").asText());
+        int count = 0;
+        for (JsonNode row : data.path("grades")) {
+            if ("published".equals(row.path("status").asText())) assertTrue(row.path("score").isNumber());
+            if (!"CS101".equals(row.path("code").asText())) continue;
+            count++;
+            assertEquals("3001", row.path("batchId").asText());
+            assertEquals("计算机2101", row.path("klass").asText());
+            assertEquals(88, row.path("score").asInt());
+        }
+        assertEquals(1, count);
     }
 
     @Test
     void transferKeepsGradesInTheOldBatches() throws Exception {
-        String t = login("T0012");
+        String t = loginAdmin();
         JsonNode b = batch(t);
         String no = b.path("grades").get(0).path("no").asText();
         saveGrades(t, version(b), 200, gradeItem(no, 88.0));
@@ -932,7 +1136,7 @@ class ApiIntegrationTest {
         int v = dbVersion();
         byte[] csv = (prefix + "60\n").getBytes(StandardCharsets.UTF_8);
         JsonNode review = call(auth(post(BATCH + "/grades/preview", KLASS), t).param("version", String.valueOf(v))
-                .contentType("text/csv").content(csv), 200).path("data");
+                .contentType("text/csv").content(withBatch(csv)), 200).path("data");
         assertEquals(1, review.path("crossed").asInt());
         assertEquals(59, review.path("changes").get(0).path("from").asInt());
         assertEquals("ROSTER_MISMATCH", importCsv(t, v, (no + ",错名,90").getBytes(StandardCharsets.UTF_8), 400).path("code").asText());
@@ -944,7 +1148,34 @@ class ApiIntegrationTest {
         assertEquals(Integer.valueOf(77), dbScore(no));
     }
 
+    private static final String CSV_ID = "XJT:2026-1,course:CS101,batch:3001\n";
+
+    private byte[] withBatch(byte[] csv) {
+        byte[] prefix = CSV_ID.getBytes(StandardCharsets.US_ASCII);
+        byte[] out = java.util.Arrays.copyOf(prefix, prefix.length + csv.length);
+        System.arraycopy(csv, 0, out, prefix.length, csv.length);
+        return out;
+    }
+
+    @Test
+    void csvRequiresMatchingSemesterCourseAndBatchEvenForSameRoster() throws Exception {
+        String t = login("T0012");
+        int v = dbVersion();
+        for (String id : new String[]{"", CSV_ID.replace("2026", "2025"), CSV_ID.replace("CS101", "CS102"), CSV_ID.replace("3001", "3002")}) {
+            byte[] csv = (id + "20230101,李明,67\n").getBytes(StandardCharsets.UTF_8);
+            assertEquals("CSV_BATCH_MISMATCH", importRawCsv(t, v, csv, 400).path("code").asText());
+            assertEquals("CSV_BATCH_MISMATCH", call(auth(post(BATCH + "/grades/preview", KLASS), t)
+                    .param("version", String.valueOf(v)).contentType("text/csv").content(csv), 400).path("code").asText());
+        }
+        assertEquals(v, dbVersion());
+        assertEquals(Integer.valueOf(88), dbScore("20230101"));
+    }
+
     private JsonNode importCsv(String t, int version, byte[] csv, int expectedStatus) throws Exception {
+        return importRawCsv(t, version, csv.length == 0 ? csv : withBatch(csv), expectedStatus);
+    }
+
+    private JsonNode importRawCsv(String t, int version, byte[] csv, int expectedStatus) throws Exception {
         return call(auth(post(BATCH + "/grades/import", KLASS), t).param("version", String.valueOf(version))
                 .contentType("text/csv").content(csv), expectedStatus);
     }

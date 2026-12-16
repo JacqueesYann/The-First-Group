@@ -161,7 +161,7 @@ public class CourseService {
                 List<Map<String, Object>> gradeRows = new ArrayList<Map<String, Object>>();
                 for (Grade g : gs) {
                     gradeRows.add(ApiResponse.map("no", g.getStudentNo(), "name", g.getStudentName(),
-                            "score", g.getScore()));
+                            "score", g.getScore(), "remark", g.getRemark() == null ? "" : g.getRemark()));
                 }
                 view.put("grades", gradeRows);
                 rows.add(view);
@@ -239,7 +239,7 @@ public class CourseService {
             throw ApiException.badRequest("课程代码不能为空");
         }
         Course c = courseMapper.selectOne(new QueryWrapper<Course>().eq("code", code.trim().toUpperCase()));
-        if (c == null || !c.getTeacherNo().equals(AuthContext.username()) || !"teacher".equals(AuthContext.role())) {
+        if (c == null || !c.getTeacherNo().equals(AuthContext.username()) || !("teacher".equals(AuthContext.role()) || com.xuejitai.common.Guards.isAdmin())) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "课程不存在");
         }
         return c;

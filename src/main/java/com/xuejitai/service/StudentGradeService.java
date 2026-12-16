@@ -180,6 +180,15 @@ public class StudentGradeService {
         }
 
         List<Map<String, Object>> out = new ArrayList<>();
+        Map<Long, List<Integer>> publishedScores = new HashMap<>();
+        for (Batch b : batches) {
+            if ("confirmed".equals(b.getStatus())) publishedScores.put(b.getId(), new ArrayList<>());
+        }
+        if (!publishedScores.isEmpty()) {
+            for (Grade member : gradeMapper.selectList(new QueryWrapper<Grade>().in("batch_id", publishedScores.keySet()))) {
+                if (ScoreUtil.isValid(member.getScore())) publishedScores.get(member.getBatchId()).add(member.getScore());
+            }
+        }
         for (Batch batch : batches) {
             Course course = courses.get(batch.getCourseId());
             if (course == null) continue;
@@ -187,10 +196,7 @@ public class StudentGradeService {
             boolean published = "confirmed".equals(batch.getStatus()) && ScoreUtil.isValid(score);
             codes.add(course.getCode());
 
-            List<Integer> classScores = new ArrayList<Integer>();
-            for (Grade member : gradeMapper.selectList(new QueryWrapper<Grade>().eq("batch_id", batch.getId()))) {
-                if (ScoreUtil.isValid(member.getScore())) classScores.add(member.getScore());
-            }
+            List<Integer> classScores = published ? publishedScores.get(batch.getId()) : Collections.emptyList();
             Double classAvg = null;
             Integer rank = null;
             if (!classScores.isEmpty()) {

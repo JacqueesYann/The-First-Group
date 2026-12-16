@@ -25,9 +25,9 @@ CREATE TABLE IF NOT EXISTS t_class (
   name VARCHAR(50) NOT NULL,
   archived_key BIGINT NOT NULL DEFAULT 0,
   tone VARCHAR(16) NOT NULL,
-  owner_no VARCHAR(32) NOT NULL DEFAULT 'T0012'
+  owner_no VARCHAR(32) NOT NULL DEFAULT ''
 );
-ALTER TABLE t_class ADD COLUMN IF NOT EXISTS owner_no VARCHAR(32) NOT NULL DEFAULT 'T0012';
+ALTER TABLE t_class ADD COLUMN IF NOT EXISTS owner_no VARCHAR(32) NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX IF NOT EXISTS uk_class_active_name ON t_class (name, archived_key);
 
 CREATE TABLE IF NOT EXISTS t_student (
@@ -36,9 +36,9 @@ CREATE TABLE IF NOT EXISTS t_student (
   name         VARCHAR(50) NOT NULL,
   class_id     BIGINT,
   former_class VARCHAR(50),
-  owner_no     VARCHAR(32) NOT NULL DEFAULT 'T0012'
+  owner_no     VARCHAR(32) NOT NULL DEFAULT ''
 );
-ALTER TABLE t_student ADD COLUMN IF NOT EXISTS owner_no VARCHAR(32) NOT NULL DEFAULT 'T0012';
+ALTER TABLE t_student ADD COLUMN IF NOT EXISTS owner_no VARCHAR(32) NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX IF NOT EXISTS uk_student_no ON t_student (student_no);
 CREATE INDEX IF NOT EXISTS idx_student_class ON t_student (class_id);
 

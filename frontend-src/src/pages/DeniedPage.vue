@@ -14,14 +14,14 @@ const PAGE_LABEL = {
 
 const roleLine = computed(() => {
   if (!store.session) return '未登录'
-  return store.session.role === 'teacher' ? `教师 · ${store.session.displayName}` : `学生 · ${store.session.displayName}`
+  return store.session.role !== 'student' ? `教师 · ${store.session.displayName}` : `学生 · ${store.session.displayName}`
 })
 
 const target = computed(() => PAGE_LABEL[props.query.from] || '受保护页面')
 
 function home() {
   if (!store.session) return 'login'
-  return store.session.role === 'teacher' ? 'teacher-home' : 'my-grades'
+  return store.session.role !== 'student' ? 'teacher-home' : 'my-grades'
 }
 
 async function logout() {
