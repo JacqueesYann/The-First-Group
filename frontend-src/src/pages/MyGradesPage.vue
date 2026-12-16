@@ -111,7 +111,7 @@ function toggleSort(key) {
 }
 
 function barColor(g) {
-  return g.score >= PASS_LINE ? '#4f7cf7' : '#e5534b'
+  return g.score >= PASS_LINE ? 'var(--primary)' : 'var(--error)'
 }
 
 function scoreClass(g) {
@@ -240,8 +240,8 @@ async function logout() {
           <div class="panel-head">
             <h2 class="panel-title bar-primary">已公布成绩对比</h2>
             <span class="spacer" />
-            <span class="legend"><i class="legend-bar" :style="{ background: '#4f7cf7' }" />及格</span>
-            <span class="legend"><i class="legend-bar" :style="{ background: '#e5534b' }" />不及格</span>
+            <span class="legend"><i class="legend-bar" :style="{ background: 'var(--primary)' }" />及格</span>
+            <span class="legend"><i class="legend-bar" :style="{ background: 'var(--error)' }" />不及格</span>
             <span class="legend"><i class="legend-line" />及格线 {{ PASS_LINE }}</span>
           </div>
 

@@ -1,0 +1,157 @@
+/* Local to TeacherHomePage. Layout responds to the actual space after navigation. */
+.teaching {
+  container-type: inline-size;
+  --rail: clamp(324px, 32%, 408px);
+  --pad: var(--space-5);
+  font-variant-numeric: tabular-nums;
+}
+.overview, .details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--rail);
+}
+.overview { grid-template-areas: "metrics queue" "chart queue"; grid-template-rows: auto 1fr }
+.metrics {
+  grid-area: metrics;
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  margin: 0 var(--pad);
+  padding-block: var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+.metrics > div + div { border-left: 1px solid var(--line); padding-left: var(--pad) }
+dt, dd small, .todo-card p, .peaks { color: var(--muted) }
+dd { margin: 4px 0 0; font-size: var(--fs-stat); line-height: 40px; font-weight: 650 }
+dd.has-gaps { font-size: 38px; color: var(--signal-ink) }
+dd small { font-size: var(--fs-section); font-weight: 500 }
+.queue { grid-area: queue; background: #FAF9F4; border-radius: 0 var(--radius-lg) var(--radius-lg) 0; padding: var(--pad); border-left: 1px solid var(--line) }
+.row-title, .comparisons, .peaks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+h2 { font-size: var(--fs-section) }
+h2 span { margin-left: 4px; font-size: var(--fs-card); color: var(--signal-ink) }
+.todo-card { padding-block: 24px; overflow-wrap: anywhere }
+.todo-card + .todo-card { border-top: 1px solid var(--line) }
+.todo-card button { flex: none }
+.todo-card h3 { font-size: var(--fs-card); font-weight: 600 }
+.todo-card small { font-size: var(--fs-base); font-weight: 500; color: var(--ink-2) }
+.todo-card p { margin-top: 8px; font-size: var(--fs-xs) }
+.todo-card p span {
+  display: inline-block;
+  padding: 1px 6px;
+  margin-right: 8px;
+  border-radius: var(--radius-sm);
+  color: var(--primary-600);
+  background: var(--primary-50);
+}
+.accent-amber p span { background: var(--amber-50); color: var(--warning-ink) }
+.accent-lavender p span { background: var(--lavender-50); color: var(--lavender) }
+
+.distribution { grid-area: chart; padding: var(--pad); min-width: 0 }
+.comparisons { justify-content: flex-start; overflow-wrap: anywhere }
+.legend i { flex: none }
+.legend + .legend { margin: 0 }
+.plot {
+  display: flex;
+  position: relative;
+  height: 144px;
+  margin: 36px 0 40px 44px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.tick {
+  position: absolute;
+  inset-inline: -44px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transform: translateY(50%);
+}
+.tick::after { content: ""; flex: 1; border-top: 1px dashed var(--line) }
+.tick:nth-child(3)::after { border-top-style: solid }
+.band {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 4px;
+}
+.column { width: min(41%,44px); position: relative; border-radius: 2px 2px 0 0 }
+.column span, .band-label {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.column span { bottom: calc(100% + 2px); color: var(--ink-2) }
+.band-label { top: calc(100% + 8px) }
+.peaks { margin-top: 4px; font-size: var(--fs-xs); justify-content: flex-start }
+
+.details { margin-top: var(--gap); gap: var(--gap); align-items: start }
+.details > section { min-width: 0 }
+.batches .pg-header, .batches .pg-row {
+  grid-template-columns: minmax(96px,1fr) 48px minmax(108px,1.6fr) 48px 48px 84px;
+  gap: 8px;
+  padding-inline: 8px;
+}
+.pg-bar .num { min-width: 0; white-space: nowrap }
+.pg-course { padding-inline: 8px }
+.pg-row { min-height: 44px }
+.pg-go { font-size: var(--fs-xs) }
+.activity .record-grid { grid-template-columns: minmax(0,1fr); gap: 0 }
+.record { border: none; border-radius: 0; padding: 16px 0; flex-direction: row-reverse; align-items: start }
+.record + .record { border-top: 1px solid var(--line) }
+.record-icon { flex: none; width: 28px; height: 28px }
+.record h4 { font-size: var(--fs-base); font-weight: 600 }
+.record-body { overflow-wrap: anywhere }
+
+@container (max-width: 1010px) {
+  .details { grid-template-columns: minmax(0,1fr) }
+  .activity .record-grid { grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 24px }
+  .record:nth-child(2) { border: 0 }
+}
+@container (max-width: 940px) {
+  .overview {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-areas: "metrics" "queue" "chart";
+    grid-template-rows: auto;
+  }
+  .queue { border-radius: 0; border-left: 0; border-bottom: 1px solid var(--line); padding-block: 16px }
+  .todo-card { padding-block: 12px }
+  .todo-card > div { display: flex; gap: 4px 16px; align-items: center; flex-wrap: wrap }
+  .todo-card p { margin: 0 }
+}
+.compact-values { display: none }
+@media (max-width: 740px) {
+  .batches .pg-header { display: none }
+  .batches .pg-row { grid-template-columns: 1fr auto auto; padding-inline: 0 }
+}
+@container (max-width: 640px) {
+  .overview { --pad: 16px }
+  .activity .record-grid { grid-template-columns: minmax(0,1fr) }
+  .record:nth-child(2) { border-top: 1px solid var(--line) }
+  .metrics > div + div { padding-left: 8px }
+  dt { font-size: var(--fs-xs) }
+  dd, dd.has-gaps { font-size: 28px }
+  .batches .pg-row { grid-template-columns: 1fr auto auto; padding-inline: 0 }
+  .plot { margin-left: 32px; height: 120px }
+  .tick { inset-inline-start: -32px; gap: 4px }
+  .column span { display: none }
+  .plot { margin-bottom: 80px }
+  .band-label { font-size: 11px }
+  .compact-values { display: grid; position: absolute; top: calc(100% + 28px); text-align: center }
+  .compact-values span:first-child { color: var(--signal-ink); font-weight: 600 }
+}
+
+.queue .todo-card:nth-child(2) button {
+  background: var(--graphite);
+  color: var(--surface);
+  border-color: var(--graphite);
+}
+.queue .todo-card:nth-child(2) button:hover { background: var(--primary-600) }
+.queue .todo-card:nth-child(2) button:active { background: var(--primary-700) }
+

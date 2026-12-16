@@ -1,60 +1,99 @@
+@font-face {
+  font-family: Geist;
+  src: url('../assets/geist/geist-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212;
+}
+
 :root {
   color-scheme: light;
+  --bg: #F4F2EC;
+  --surface: #FFFEFA;
+  --surface-2: #F3F1EB;
+  --signal: #FA652F;
+  --signal-ink: #B33B0E;
+  --signal-soft: #FCE9DC;
+  --graphite: #242621;
+  --comparison: #B6B8AF;
+  --focus: #BF4618;
+  --ink: #22231F;
+  --ink-2: #42443E;
+  --muted: #65665F;
+  --faint: #878980;
+  --line: #DEDDD5;
+  --line-strong: #C9C9C0;
+  --primary: var(--graphite);
+  --primary-600: #41433C;
+  --primary-700: #11130F;
+  --primary-50: #EEEDE6;
+  --primary-100: #E1E0D7;
+  --success: #228060;
+  --warning: #BC771E;
+  --error: #C43E37;
+  --success-ink: #146748;
+  --warning-ink: #8D5109;
+  --error-ink: #A52D27;
 
-  --bg: #f3f6fa;
-  --surface: #ffffff;
-  --surface-2: #f8f9fc;
-  --line: #eceef3;
-  --line-strong: #dfe3ea;
+  /* Existing status and course tone names */
+  --mint: var(--success);
+  --amber: var(--warning);
+  --rose: var(--error);
+  --mint-50: #EAF8F2;
+  --amber-50: #FFF6E5;
+  --rose-50: #FEF0F0;
+  --lavender: #665E74;
+  --lavender-50: #EFECF2;
+  --peach: #AE6037;
+  --peach-50: #FFF2E9;
+  --sky: #4D605F;
+  --sky-50: #E8EEEC;
 
-  --ink: #1e2433;
-  --ink-2: #4a5163;
-  --muted: #637084;
-  --faint: #717f92;
-
-  --primary: #305dcc;
-  --primary-600: #2449a5;
-  --primary-50: #eef3ff;
-  --primary-100: #dfe8ff;
-
-  --lavender: #8b7cf6;
-  --lavender-50: #f1efff;
-  --mint: #34b083;
-  --mint-50: #e6f6ef;
-  --peach: #f2995e;
-  --peach-50: #fef1e8;
-  --sky: #3fa9e8;
-  --sky-50: #e8f5fd;
-  --rose: #e5534b;
-  --rose-50: #fdeceb;
-  --amber: #d99a2b;
-  --amber-50: #fdf4e2;
-
-  --radius-xl: 20px;
-  --radius-lg: 16px;
-  --radius: 12px;
-  --radius-sm: 8px;
-
-  --shadow: 0 2px 5px rgba(28, 48, 77, .045), 0 0 0 1px rgba(39, 65, 105, .055);
-  --shadow-hover: 0 10px 30px rgba(31, 42, 84, 0.1);
-  --shadow-pop: 0 18px 48px rgba(31, 42, 84, 0.16);
-
-  --font: "Inter", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
-
+  --font: Geist, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-num: Geist, var(--font);
+  --fs-page: 28px;
+  --fs-section: 18px;
+  --fs-card: 15px;
+  --fs-base: 14px;
+  --fs-sm: var(--fs-base);
+  --fs-xs: 12px;
+  --fs-stat: 32px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --shadow-pop: 0 12px 40px #22231F1A, 0 2px 8px #22231F0A;
+  --ease: cubic-bezier(.2, .7, .25, 1);
+  --motion-control: 150ms;
+  --motion-panel: 200ms;
+  --motion-page: 220ms;
+  --control-height: 40px;
+  --control-small: 36px;
   --topbar-h: 64px;
   --sidebar-w: 232px;
-
-  --page-pad-y: 28px;
-  --page-pad-x: 32px;
   --content-max: 1440px;
-  --gap: 20px;
-  --gap-sm: 14px;
-  --card-pad-y: 22px;
-  --card-pad-x: 24px;
-  --cell-pad-y: 11px;
-  --cell-pad-x: 16px;
+  --page-pad-y: var(--space-6);
+  --page-pad-x: var(--space-6);
+  --gap: var(--space-5);
+  --gap-sm: var(--space-4);
+  --card-pad-y: var(--space-5);
+  --card-pad-x: var(--space-5);
+  --cell-pad-y: var(--space-3);
+  --cell-pad-x: var(--space-4);
+}
 
-  --fs-base: 14px;
-  --fs-sm: 13px;
-  --fs-xs: 12px;
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-control: 0ms;
+    --motion-panel: 0ms;
+    --motion-page: 0ms;
+  }
 }

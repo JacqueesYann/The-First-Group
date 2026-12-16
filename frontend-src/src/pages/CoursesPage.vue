@@ -28,11 +28,55 @@ async function submitCourse() {
   } finally { saving.value = false }
 }
 
-const DOT = { confirmed: 'var(--mint)', draft: 'var(--amber)', empty: 'var(--faint)' }
+const query = ref('')
+const detail = ref(null)
+const detailDialog = ref(null)
+const createdInPreview = ref([])
+const semester = computed(() => store.mode === 'api'
+  ? store.teacherSemesters.find(term => term.id === store.teacherSemester)?.label
+  : store.data.semesters.find(term => term.current)?.label)
+
+const badges = {
+  confirmed: { cls: 'pill-ok', label: '已确认' },
+  draft: { cls: 'pill-draft', label: '草稿' },
+  empty: { cls: 'pill-muted', label: '暂无学生' },
+}
+
+function courseBadge(course) {
+  if (!course.batches.length) return { cls: 'pill-muted', label: '待分班' }
+  if (!memberCount(course)) return { cls: 'pill-muted', label: '待加成员' }
+  if (allDone(course)) return { cls: 'pill-ok', label: '全部已确认' }
+  if (course.batches.some(b => b.status === 'empty')) return { cls: 'pill-draft', label: '待补成员' }
+  if (course.batches.some(b => b.status === 'draft' && batchStats(b).missing)) {
+    return { cls: 'pill-draft', label: '待录入' }
+  }
+  return { cls: 'pill-draft', label: '待确认' }
+}
+
+function resetSearch() {
+  query.value = ''
+  filter.value = 'all'
+}
+
+async function showDetails(course) {
+  detail.value = course
+  await nextTick()
+  detailDialog.value?.showModal()
+}
+
+function openBatch(course, batch) {
+  go('workspace', { course: course.code, klass: batch.klass, focus: batch.status === 'empty' ? 'members' : 'grades' })
+}
+
+watch(() => store.teacherSemester, () => {
+  resetSearch()
+  banner.value = null
+  detailDialog.value?.close()
+})
 
 /** alldone 只影响展示：把非空批次视为已确认，不改写共享数据 */
 const viewCourses = computed(() => {
-  if (variant.value === 'empty') return []
+  if (variant.value === 'empty') return courses().filter(c => createdInPreview.value.includes(c.code))
   const list = courses()
   if (variant.value !== 'alldone') return list
   return list.map((c) => ({
@@ -41,17 +85,28 @@ const viewCourses = computed(() => {
   }))
 })
 
-const counts = computed(() => ({
-  all: viewCourses.value.length,
-  draft: viewCourses.value.filter((c) => c.batches.some((b) => b.status !== 'confirmed')).length,
-  done: viewCourses.value.filter((c) => c.batches.length && c.batches.every((b) => b.status === 'confirmed')).length,
-}))
+const matches = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  return viewCourses.value.filter(c => !q || [c.name, c.code, ...c.batches.map(b => b.klass)]
+    .some(value => value.toLowerCase().includes(q)))
+})
 
-const visible = computed(() => viewCourses.value.filter((c) => {
-  if (filter.value === 'done') return c.batches.length && c.batches.every((b) => b.status === 'confirmed')
-  if (filter.value === 'draft') return c.batches.some((b) => b.status !== 'confirmed')
-  return true
-}))
+// Keep empty batches in the original pending group. A course without any
+// batches is a separate case and must never count as fully confirmed.
+const filters = computed(() => [
+  { id: 'all', label: '全部', test: () => true },
+  { id: 'draft', label: '未全部确认', test: c => c.batches.some(b => b.status !== 'confirmed') },
+  { id: 'done', label: '全部已确认', test: allDone },
+  ...(viewCourses.value.some(c => !c.batches.length)
+    ? [{ id: 'unassigned', label: '待分班', test: c => !c.batches.length }] : []),
+])
+const counts = computed(() => Object.fromEntries(filters.value.map(item =>
+  [item.id, matches.value.filter(item.test).length]
+)))
+const visible = computed(() => {
+  const active = filters.value.find(item => item.id === filter.value)
+  return active ? matches.value.filter(active.test) : matches.value
+})
 
 const summary = computed(() => {
   const batches = viewCourses.value.flatMap((c) => c.batches)
@@ -61,11 +116,6 @@ const summary = computed(() => {
     confirmed: batches.filter((b) => b.status === 'confirmed').length,
   }
 })
-
-function percent(course) {
-  if (!course.batches.length) return 0
-  return Math.round((course.batches.filter((b) => b.status === 'confirmed').length / course.batches.length) * 100)
-}
 
 function allDone(course) {
   return course.batches.length > 0 && course.batches.every((b) => b.status === 'confirmed')
@@ -79,6 +129,9 @@ watch(() => props.state, () => apply(), { immediate: true })
 
 function apply() {
   const v = variant.value
+  createdInPreview.value = []
+  query.value = ''
+  detailDialog.value?.close()
   error.value = ''
   loading.value = false
   banner.value = null
@@ -152,7 +205,8 @@ async function saveNew() {
   const added = { code, name, tone: 'sky', teacher: store.session?.displayName || '王建国', batches: [] }
   courses().push(added)
   if (store.mode === 'api') store.teacherCourses.push(added)
-  filter.value = 'all'
+  if (variant.value === 'empty') createdInPreview.value.push(code)
+  resetSearch()
   banner.value = { tone: 'ok', text: `已创建课程 <b>${code} · ${name}</b>；还没有班级批次，进入工作台后可加入班级与成员。` }
   notify(`已创建课程 ${code}`, 'ok')
   closeDialog()
@@ -168,6 +222,7 @@ async function saveEdit() {
   const ok = await push(() => renameCourse(code, name))
   if (!ok) return
   if (target) target.name = name
+  query.value = ''
   const original = store.teacherCourses.find(c => c.code === code)
   if (original) original.name = name
   banner.value = { tone: 'ok', text: `已更新课程 <b>${code}</b> 的名称为「${name}」；课程代码作为引用键保持不变。` }
@@ -191,35 +246,35 @@ onUnmounted(() => window.removeEventListener('keydown', onEsc))
 
 <template>
   <AppShell role="teacher" nav="courses">
-    <div class="page-head">
+    <div class="page-head catalog-head">
       <div>
         <h1 class="page-title">我的课程</h1>
-        <p class="page-sub">共 {{ summary.courses }} 门课程 · {{ summary.batches }} 个班 · 已确认 {{ summary.confirmed }} 个</p>
+        <p v-if="!loading && !error" class="page-sub"><span>{{ semester || '当前学期' }}　·　</span>{{ summary.courses }} 门课程　·　{{ summary.batches ? '已确认 ' + summary.confirmed + ' / ' + summary.batches + ' 个批次' : '暂无班级批次' }}</p>
       </div>
-      <div class="head-actions">
+      <div v-if="loading || error || viewCourses.length" class="head-actions">
         <button class="btn btn-primary" type="button" @click="openNew"><Icon name="plus" :size="16" />新建课程</button>
       </div>
     </div>
 
     <!-- 加载中 -->
     <template v-if="loading && !error">
-      <div class="toolbar"><span class="sk sk-line" style="width: 280px; height: 32px" /><span class="sk sk-line" style="width: 200px" /></div>
-      <div class="course-grid">
+      <div class="catalog-tools"><span class="sk sk-line" style="width:min(100%,320px);height:38px" /></div>
+      <div class="course-grid catalog" aria-busy="true">
         <article v-for="i in 4" :key="i" class="card course-card">
-          <div class="cc-top"><span class="sk sk-circle" /><div class="sk-stack" style="flex:1"><span class="sk sk-line w25" /><span class="sk sk-line lg" style="width:60%" /></div></div>
+          <div class="cc-top"><div class="sk-stack" style="flex:1"><span class="sk sk-line w25" /><span class="sk sk-line lg" style="width:60%" /></div></div>
           <div class="sk-stack"><span class="sk sk-line" style="height: 48px" /><span class="sk sk-line" style="height: 6px" /></div>
           <div class="sk-stack"><span class="sk sk-line w40" /></div>
           <div class="sk-stack"><span class="sk sk-line" style="height: 32px; width: 60%" /></div>
         </article>
       </div>
-      <p class="loading-note" style="justify-content:center;display:flex;margin-top:16px"><span class="spinner" />正在加载课程列表…</p>
+      <p role="status" class="loading-note" style="justify-content:center;display:flex;margin-top:16px"><span class="spinner" />正在加载课程列表…</p>
     </template>
 
     <!-- 加载失败 -->
     <section v-else-if="error" class="card fail-panel fail-card">
       <span class="kpi-icon tone-rose"><Icon name="alert" :size="24" /></span>
       <h3>课程列表加载失败</h3>
-      <p>{{ error }} 这是「失败」，不是「没有课程」：页面不会把错误渲染成空列表，也不会显示逾期数据。</p>
+      <p>{{ error }} 请检查网络连接后重试。</p>
       <div class="fail-actions"><button class="btn btn-primary" type="button" @click="retry"><Icon name="refresh" :size="16" />重试</button></div>
     </section>
 
@@ -240,54 +295,52 @@ onUnmounted(() => window.removeEventListener('keydown', onEsc))
           <span class="notice-body">{{ plainText(banner.text) }}</span>
         </div>
 
-        <div class="toolbar">
-          <div class="chip-tabs">
-            <button type="button" :class="{ active: filter === 'all' }" @click="filter = 'all'">全部 {{ counts.all }}</button>
-            <button type="button" :class="{ active: filter === 'draft' }" @click="filter = 'draft'">有草稿 {{ counts.draft }}</button>
-            <button type="button" :class="{ active: filter === 'done' }" @click="filter = 'done'">全部已确认 {{ counts.done }}</button>
+        <div class="catalog-tools" role="search" aria-label="检索课程">
+          <div class="chip-tabs" aria-label="按课程状态筛选">
+            <button v-for="item in filters" :key="item.id" type="button" :aria-pressed="filter === item.id"
+              :class="{ active: filter === item.id }" @click="filter = item.id">
+              {{ item.label }} <span>{{ counts[item.id] }}</span>
+            </button>
           </div>
-          <span class="legend-group">
-            <span class="legend"><i style="background: var(--mint)" />已确认</span>
-            <span class="legend"><i style="background: var(--amber)" />草稿</span>
-            <span class="legend"><i style="background: var(--faint)" />暂无学生</span>
-          </span>
+          <label class="input course-search">
+            <Icon name="search" :size="16" />
+            <input v-model="query" type="search" aria-label="搜索课程名称、代码或班级" placeholder="搜索课程名称、代码或班级">
+          </label>
+        </div>
+        <div v-if="query.trim()" class="search-result" role="status">
+          找到 {{ visible.length }} 门课程
+          <button type="button" class="link-btn" @click="query = ''">清空搜索</button>
         </div>
 
-        <div v-if="visible.length" class="course-grid">
-          <article v-for="course in visible" :key="course.code" class="card course-card">
-            <div class="cc-top">
-              <span class="kpi-icon" :class="`tone-${course.tone}`"><Icon name="book" :size="20" /></span>
-              <div class="cc-title">
-                <span class="code-chip" :class="`tone-${course.tone}`">{{ course.code }}</span>
-                <h3>{{ course.name }}</h3>
+        <div v-if="visible.length" class="course-grid catalog">
+          <article v-for="course in visible" :key="course.code" class="card course-card"
+            :class="{ inspecting: detail?.code === course.code }">
+            <header class="course-heading">
+              <div>
+                <h2><button type="button" class="course-name" aria-haspopup="dialog" @click="showDetails(course)">
+                  {{ course.name }} <Icon name="chevronRight" :size="16" />
+                </button></h2>
               </div>
-              <button class="icon-btn" type="button" aria-label="修改课程" @click="openEdit(course)"><Icon name="edit" :size="16" /></button>
+              <span class="pill" :class="courseBadge(course).cls">{{ courseBadge(course).label }}</span>
+              <button class="icon-btn" type="button" aria-label="修改课程" :title="'修改课程 · ' + course.name" @click="openEdit(course)">
+                <Icon name="edit" :size="16" />
+              </button>
+            </header>
+            <p class="course-meta">{{ course.code }}　·　{{ semester || '当前学期' }}</p>
+            <div class="batch-summary">
+              <span><b>{{ course.batches.length }}</b> 个班级　·　<b>{{ memberCount(course) }}</b> 名成员</span>
+              <span v-if="course.batches.length">已确认 <b>{{ courseStats(course).confirmed }} / {{ course.batches.length }}</b></span>
             </div>
-
-            <div class="cc-stats">
-              <div><span class="kpi-note">班级数</span><b>{{ course.batches.length }}</b></div>
-              <div><span class="kpi-note">课程成员</span><b>{{ memberCount(course) }}</b></div>
-              <div><span class="kpi-note">已确认</span><b>{{ course.batches.filter((b) => b.status === 'confirmed').length }} / {{ course.batches.length }}</b></div>
+            <div v-if="course.batches.length" class="progress" aria-hidden="true"><span :style="{ width: courseStats(course).pct + '%', '--fill': allDone(course) ? 'var(--mint)' : 'var(--primary)' }" /></div>
+            <div v-if="course.batches.length" class="batch-links">
+              <button v-for="batch in course.batches" :key="batch.klass" type="button"
+                class="pill batch-link" :class="badges[batch.status].cls"
+                :title="batch.status === 'empty' ? '管理班级成员' : '查看班级成绩'" @click="openBatch(course, batch)">
+                {{ batch.klass }} · {{ badges[batch.status].label }}
+              </button>
             </div>
-
-            <div class="progress"><span :style="{ width: `${percent(course)}%`, '--fill': allDone(course) ? 'var(--mint)' : 'var(--primary)' }" /></div>
-
-            <div class="cc-batches">
-              <span v-for="b in course.batches" :key="b.klass" class="tag">
-                <i class="dot" :style="{ background: DOT[b.status] }" />{{ b.klass }}<template v-if="!b.grades.length"> · 0 人</template>
-              </span>
-              <span v-if="!course.batches.length" class="tag">尚未加入班级</span>
-            </div>
-
-            <div v-if="!course.batches.length" class="notice">
-              <Icon name="info" :size="16" />
-              <span>该课程还没有班级批次：先加入班级，成绩录入才有可录学生。</span>
-            </div>
-            <div v-else-if="!memberCount(course)" class="notice warn">
-              <Icon name="alert" :size="16" />
-              <span>课程暂无成员：批次存在但人数为 0，进度不会凭空显示百分比。</span>
-            </div>
-
+            <p v-else class="setup-tip">尚未加入班级。进入工作台，添加首个班级批次。</p>
+            <p v-if="course.batches.length && !memberCount(course)" class="setup-tip">课程暂无成员，点击班级即可添加。</p>
             <div class="cc-actions">
               <button class="btn btn-ghost btn-sm" type="button" @click="openWorkspace(course, 'members')"><Icon name="users" :size="14" />成员</button>
               <button class="btn btn-ghost btn-sm" type="button" @click="openWorkspace(course, 'grades')"><Icon name="edit" :size="14" />成绩</button>
@@ -300,18 +353,44 @@ onUnmounted(() => window.removeEventListener('keydown', onEsc))
         <div v-else class="course-empty card panel">
           <div class="empty-block tight">
             <span class="kpi-icon tone-sky"><Icon name="filter" :size="22" /></span>
-            <b>{{ filter === 'done' ? '还没有全部确认的课程' : '当前筛选下没有课程' }}</b>
-            <p>{{ filter === 'done' ? '所有课程都还有草稿批次；把每个班级都最终确认后才会出现在这里。' : '切换到「全部」可以看到完整课程列表。' }}</p>
-            <button class="btn btn-ghost btn-sm" type="button" @click="filter = 'all'">查看全部课程</button>
+            <b>{{ query.trim() ? '没有匹配的课程' : '当前筛选下没有课程' }}</b>
+            <p>{{ query.trim() ? '请检查课程名称、代码或班级，或切换课程状态。' : '切换到全部课程查看其他状态。' }}</p>
+            <button class="btn btn-ghost btn-sm" type="button" @click="resetSearch">查看全部课程</button>
           </div>
         </div>
       </template>
 
-      <div class="notice course-note">
-        <Icon name="shield" :size="16" />
-        <span><b>只看得到自己的课程：</b>服务端按登录凭据过滤，他人课程不会出现在列表里，而不是「显示了但点不动」。</span>
-      </div>
+      <p v-if="viewCourses.length" class="catalog-help"><Icon name="info" :size="14" />仅显示本人任教的课程。点击课程名查看详情，点击班级进入对应批次。</p>
     </template>
+
+    <dialog v-if="detail" ref="detailDialog" class="dialog-backdrop course-detail"
+      aria-labelledby="detail-title" @close="detail = null" @click.self="detailDialog.close()">
+      <section class="detail-body">
+        <header class="course-heading">
+          <div>
+            <h2 id="detail-title">{{ detail.name }}</h2>
+            <p>{{ detail.code }}　·　{{ semester || '当前学期' }}</p>
+          </div>
+          <button type="button" class="icon-btn" aria-label="关闭课程详情" @click="detailDialog.close()"><Icon name="x" :size="16" /></button>
+        </header>
+        <p class="detail-meta">任课教师 {{ detail.teacher || store.session?.displayName }}　·　{{ memberCount(detail) }} 名成员</p>
+        <h3>班级批次 · {{ detail.batches.length }}</h3>
+        <button v-for="batch in detail.batches" :key="batch.klass" type="button" class="batch-row" @click="openBatch(detail, batch)">
+          <span>
+            <strong>{{ batch.klass }}</strong>
+            <small v-if="batch.grades.length">已录入 {{ batchStats(batch).entered }} / {{ batch.grades.length }} 人　·　未录入 {{ batchStats(batch).missing }} 人</small>
+            <small v-else>添加课程成员</small>
+          </span>
+          <span class="pill" :class="badges[batch.status].cls">{{ badges[batch.status].label }}</span>
+          <Icon name="chevronRight" :size="16" />
+        </button>
+        <p v-if="!detail.batches.length" class="setup-tip">尚未加入班级，可在工作台创建批次。</p>
+        <div class="dialog-actions">
+          <button class="btn btn-ghost" type="button" @click="openWorkspace(detail, 'stats')">课程统计</button>
+          <button class="btn btn-primary" type="button" @click="openWorkspace(detail)">进入工作台 <Icon name="arrowRight" :size="14" /></button>
+        </div>
+      </section>
+    </dialog>
 
     <!-- 新建 / 修改课程弹窗 -->
     <div v-if="dialog.open" class="dialog-backdrop" @click.self="!saving && closeDialog()">
@@ -339,3 +418,5 @@ onUnmounted(() => window.removeEventListener('keydown', onEsc))
     </div>
   </AppShell>
 </template>
+
+<style scoped src="../styles/courses.css"></style>

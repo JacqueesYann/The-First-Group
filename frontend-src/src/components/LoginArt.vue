@@ -18,43 +18,36 @@ function draw() {
   if (!width || !height || !context) return
   const ctx = context
   ctx.clearRect(0, 0, width, height)
-  const cx = width * 0.50
-  const cy = height * 0.47
-  const radius = Math.min(width * 0.30, height * 0.38)
-  const band = radius * 0.47
-  const tilt = -0.44 + position.x * 0.21
-  const skew = position.y * 0.19
-  const bend = Math.sin(phase * 0.65) * 0.23
-  const cos = Math.cos(tilt)
-  const sin = Math.sin(tilt)
-  const tau = 2 * Math.PI
-  const light = ctx.createLinearGradient(cx - radius, cy - radius, cx + radius, cy + radius)
-  light.addColorStop(0, '#567c78')
-  light.addColorStop(0.30, '#aae1c4')
-  light.addColorStop(0.55, '#fff2ce')
-  light.addColorStop(0.76, '#f5af82')
-  light.addColorStop(1, '#bd655b')
-
-  ctx.lineWidth = 0.75
-  ctx.strokeStyle = light
-  for (let i = 0; i < 49; i += 1) {
-    const offset = (i / 48) * 2 - 1
-    ctx.globalAlpha = 0.38 + 0.37 * (1 - Math.abs(offset))
-    ctx.beginPath()
-    for (let step = 0; step <= 190; step += 1) {
-      const t = step / 190 * tau
-      const twist = 2 * t + phase * 0.24 + 0.33
-      const distance = radius * (1 + 0.09 * Math.cos(3 * t + bend)) + band * offset * Math.cos(twist)
-      const x = distance * Math.cos(t)
-      const y = 0.57 * distance * Math.sin(t) + 0.86 * band * offset * Math.sin(twist)
-      const px = cx + x * cos - y * sin + radius * 0.11 * position.x
-      const py = cy + x * sin + y * cos + skew * x + radius * 0.10 * position.y
-      if (step === 0) ctx.moveTo(px, py)
-      else ctx.lineTo(px, py)
+  // Three folded sheets share the angles and colors of the brand mark.
+  const size = Math.min(width / 410, height / 340)
+  ctx.save()
+  ctx.translate(width * .5 + position.x * 12, height * .47 + position.y * 10)
+  ctx.scale(size, size)
+  ctx.transform(1, position.y * .045, position.x * .055, 1, 0, 0)
+  const sheet = new Path2D('M-146 -18L-22 40L146 -44L146 38L-22 122L-146 64Z')
+  const fold = new Path2D('M-146 -18L-22 40V122L-146 64Z')
+  const colors = ['#7F8279', '#FFFEFA', '#FA652F']
+  for (let i = 0; i < colors.length; i++) {
+    ctx.save()
+    ctx.translate(0, 21 - i * 60 + Math.sin(phase * .9 + i * .8) * 6)
+    ctx.fillStyle = colors[i]
+    ctx.fill(sheet)
+    ctx.fillStyle = 'rgb(36 38 33 / 21%)'
+    ctx.fill(fold)
+    ctx.strokeStyle = '#242621'
+    ctx.lineWidth = 3
+    ctx.stroke(sheet)
+    ctx.clip(fold)
+    ctx.lineWidth = 1
+    for (let x = -240; x < 0; x += 6) {
+      ctx.beginPath()
+      ctx.moveTo(x, 128)
+      ctx.lineTo(x + 96, -24)
+      ctx.stroke()
     }
-    ctx.stroke()
+    ctx.restore()
   }
-  ctx.globalAlpha = 1
+  ctx.restore()
 }
 
 function tick(time) {
@@ -136,7 +129,7 @@ onUnmounted(() => {
 
 <template>
   <div class="login-art" @pointermove="track" @pointerleave="center">
-    <canvas ref="canvas" class="login-ribbon" aria-hidden="true" />
+    <canvas ref="canvas" class="login-pages" aria-hidden="true" />
     <button
       type="button"
       class="login-motion"

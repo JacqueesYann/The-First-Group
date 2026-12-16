@@ -21,7 +21,7 @@ const studentName = computed(() => store.session?.displayName || '李明')
 const studentNo = computed(() => store.session?.username || '20230101')
 
 const NAV = [
-  { id: 'home', page: 'teacher-home', label: '首页', icon: 'home' },
+  { id: 'home', page: 'teacher-home', label: '首页', icon: 'grid' },
   { id: 'classes', page: 'classes', label: '班级与学生', icon: 'users' },
   { id: 'courses', page: 'courses', label: '我的课程', icon: 'book' },
 ]
@@ -48,7 +48,7 @@ async function logout() {
 </script>
 
 <template>
-  <div class="app" :class="{ 'no-side': isStudent, 'student-shell': isStudent, 'workspace-shell': nav === 'workspace' }">
+  <div class="app shell" :class="{ 'no-side': isStudent, 'student-shell': isStudent, 'workspace-shell': nav === 'workspace' }">
     <header class="topbar">
       <a
         class="brand"
@@ -57,6 +57,13 @@ async function logout() {
       >
         <BrandMark />学绩台
       </a>
+
+      <nav class="location" aria-label="面包屑">
+        <a v-if="nav === 'workspace'" href="#" @click.prevent="navigate('courses')">我的课程</a>
+        <span v-else>{{ isStudent ? '学生端' : '教师端' }}</span>
+        <span aria-hidden="true">/</span>
+        <strong aria-current="page">{{ isStudent ? '我的成绩' : nav === 'workspace' ? course : NAV.find(item => item.id === nav)?.label }}</strong>
+      </nav>
 
       <QuickFind v-if="!isStudent" @choose="navigate" />
 
@@ -67,12 +74,12 @@ async function logout() {
         </select>
         <NotificationPanel :before-navigate="beforeNavigate" />
         <span class="top-divider"></span>
-        <div class="top-user">
+        <div class="top-user" :title="isStudent ? studentName + ' · ' + studentNo : teacherName + ' · ' + store.session?.username">
           <div class="meta">
             <div class="name">{{ isStudent ? studentName : teacherName }}</div>
             <div class="role">{{ isStudent ? `学生 · ${studentNo}` : '教师 · ' + store.session?.username }}</div>
           </div>
-          <span class="avatar" :class="{ blue: isStudent }">{{ (isStudent ? studentName : teacherName).slice(0, 1) }}</span>
+          <span class="avatar blue" aria-hidden="true">{{ (isStudent ? studentName : teacherName).slice(0, 1) }}</span>
         </div>
         <button v-if="isStudent" class="btn btn-ghost btn-sm top-logout" type="button" @click="logout">
           <Icon name="logout" :size="16" />退出登录
@@ -80,13 +87,14 @@ async function logout() {
       </div>
     </header>
 
-    <aside v-if="!isStudent" class="sidebar">
+    <nav v-if="!isStudent" class="sidebar" aria-label="教师工作区">
       <div class="nav-label">工作区</div>
       <a
         v-for="item in NAV"
         :key="item.id"
         class="nav-item"
-        :class="{ active: nav === item.id || (nav === 'workspace' && item.id === 'courses') }"
+        :aria-current="nav === item.id ? 'page' : undefined"
+        :class="{ active: nav === item.id, parent: nav === 'workspace' && item.id === 'courses' }"
         href="#"
         @click.prevent="navigate(item.page)"
       >
@@ -99,12 +107,15 @@ async function logout() {
       <a
         v-for="c in courses()"
         :key="c.code"
-        class="nav-course"
+        class="nav-course" :title="c.code + ' · ' + c.name"
+        :aria-current="nav === 'workspace' && course === c.code ? 'page' : undefined"
         :class="{ active: nav === 'workspace' && course === c.code }"
         href="#"
         @click.prevent="navigate('workspace', { course: c.code })"
       >
-        <span class="swatch" :style="{ background: `var(--${c.tone})` }" />{{ c.code }} · {{ c.name.replace(/（.*）/, '') }}
+        <span class="swatch" />
+        <span class="course-code">{{ c.code }}</span>
+        <span class="course-label">{{ c.name.replace(/（.*）/, '') }}</span>
       </a>
 
       <div class="sidebar-foot">
@@ -112,7 +123,7 @@ async function logout() {
         <p>阶段性保存只存草稿，学生看不到；按「课程 × 班级」最终确认后才公布。</p>
       </div>
       <a class="nav-logout" href="#" @click.prevent="logout"><Icon name="logout" :size="18" />退出登录</a>
-    </aside>
+    </nav>
 
     <main class="main">
       <div class="main-inner">

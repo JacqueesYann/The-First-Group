@@ -1,0 +1,118 @@
+/* Shared frame. The document owns vertical scrolling and route restoration. */
+.app.shell {
+  --sidebar-w: clamp(196px, 16vw, 240px);
+  --page-pad-x: clamp(24px, 2.4vw, 40px);
+  --page-pad-y: clamp(24px, 2.4vw, 32px);
+  --gutter: max(var(--page-pad-x), (100% - var(--sidebar-w) - var(--content-max)) / 2);
+  min-height: 100dvh;
+}
+.shell.no-side { --sidebar-w: 0px }
+.shell .topbar {
+  gap: var(--space-4);
+  padding-inline: 0 var(--gutter);
+  justify-content: flex-start;
+}
+.shell .brand {
+  flex: none;
+  width: var(--sidebar-w);
+  padding-left: var(--space-5);
+  height: 100%;
+  border-right: 1px solid var(--line);
+  margin-right: calc(var(--gutter) - var(--space-4));
+  gap: var(--space-2);
+}
+.shell.no-side .topbar { padding-left: var(--gutter) }
+.shell.no-side .brand {
+  width: auto;
+  height: 28px;
+  margin: 0;
+  padding-inline: 0 var(--space-4);
+}
+.shell .location {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.shell .location a:hover { color: var(--primary) }
+.shell .location [aria-hidden] { color: var(--faint) }
+.shell .location strong { color: var(--ink-2); font-weight: 600 }
+.shell :is(.location strong,.course-label,.course-code,.top-user .name,.top-user .role) {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell .quick-open { margin-left: auto; width: clamp(232px,20vw,312px); border-color: var(--line) }
+.shell .quick-open ~ .top-actions { margin-left: 0 }
+.shell .semester-select { padding-right: var(--space-2); max-width: 260px; border-color: var(--line) }
+.shell .sem-select { width: 312px }
+.shell .icon-btn .dot { top: -2px; right: 0 }
+.shell .icon-btn { border-color: transparent; color: var(--muted) }
+.shell .top-divider { background: var(--line) }
+.shell .top-user { flex-direction: row-reverse; gap: var(--space-2) }
+.shell .top-user .meta { text-align: left; max-width: 144px }
+.shell .top-user .role { margin-top: 2px }
+.shell .notif-panel { max-height: calc(100dvh - var(--topbar-h) - 16px); overflow-y: auto }
+.shell .quick-find { max-height: 84dvh; overflow-y: auto }
+
+.shell .sidebar { scrollbar-width: thin; overscroll-behavior: contain }
+.shell .nav-item .ic,.shell .nav-logout .ic { stroke-width: 1.7 }
+.shell .nav-item:not(.active) .ic { color: var(--muted) }
+.shell .nav-item .count { background: transparent; color: inherit; padding: 0 }
+.shell .nav-course { gap: var(--space-2) }
+.shell .course-code { font-size: var(--fs-xs); max-width: 44%; flex: none; color: var(--muted) }
+.shell .nav-course.active .course-code { color: inherit }
+.shell .sidebar-foot { background: transparent; padding: var(--space-5) var(--space-3) var(--space-3) }
+.shell .sidebar-foot p { color: var(--muted) }
+.shell .sidebar-foot h4 { font-size: var(--fs-xs); color: var(--ink-2) }
+@media (min-width:901px) {
+  .shell .sidebar { height: calc(100dvh - var(--topbar-h)); padding: var(--space-5) var(--space-3) var(--space-4) }
+  .shell .nav-label:not(:first-child) { border-top: 1px solid var(--line); padding-top: var(--space-5) }
+  .shell .nav-logout { border-top: 1px solid var(--line); border-radius: 0; padding-top: var(--space-2) }
+}
+
+/* Keep each group of metrics on one surface, including two-row layouts. */
+.shell .kpi-row:has(> .kpi) {
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  gap: 1px;
+  overflow: clip;
+}
+.shell .kpi-row > .kpi { border: 0; border-radius: 0; background: var(--surface) }
+.shell .page-head { align-items: center; gap: var(--space-4); margin-bottom: var(--gap) }
+.shell .page-head > * { min-width: 0; max-width: 100% }
+.shell .page-title { text-wrap: balance }
+.shell .head-actions { gap: var(--space-2) }
+.shell .main-inner > section:has(> table),.shell .master-detail > section { min-width: 0; overflow-x: auto }
+.shell .main-inner :is(.toolbar,.panel-head,.head-actions) > .input { max-width: 100% }
+
+@media (max-width:1150px) {
+  .shell .topbar { gap: var(--space-3) }
+  .shell .brand { margin-right: calc(var(--gutter) - var(--space-3)) }
+  .shell .quick-open { width: 36px; justify-content: center; padding: 0; flex: none }
+  .shell .quick-open :is(span,kbd) { display: none }
+  .shell .split { grid-template-columns: minmax(0,1fr) }
+}
+@media (max-width:900px) {
+  .app.shell { --sidebar-w: 0px }
+  .shell .topbar { padding-inline: var(--page-pad-x) }
+  .shell .topbar .brand { width: auto; height: 28px; margin: 0; padding-inline: 0 var(--space-3) }
+  .shell .sidebar { padding-inline: var(--page-pad-x); border-right: 0 }
+  .shell .semester-select { max-width: 32vw }
+  .shell .nav-item.parent { background: var(--primary-50); color: var(--primary-600); font-weight: 600 }
+  .shell .nav-item.parent .ic { color: inherit }
+  .shell .main { padding: var(--page-pad-y) var(--page-pad-x) var(--space-7) }
+  .shell :is(section[id],.master-detail > section,.score-input) { scroll-margin-top: calc(var(--topbar-h) + 72px) }
+}
+@media (max-width:740px) {
+  .app.shell { --page-pad-x: var(--space-3); --page-pad-y: var(--space-4) }
+  .shell .location { display: none }
+  .shell .topbar { gap: var(--space-2) }
+  .shell .topbar .brand { padding: 0; border: none }
+  .shell .semester-select { max-width: 39vw }
+  .shell .page-head { align-items: flex-start }
+  .shell .sem-select select { font-size: var(--fs-xs) }
+}

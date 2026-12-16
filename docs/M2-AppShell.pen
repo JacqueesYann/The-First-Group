@@ -1,0 +1,1234 @@
+{
+  "version": "2.28",
+  "children": [
+    {
+      "type": "page",
+      "id": "page",
+      "name": "页面 1",
+      "children": [
+        {
+          "type": "frame",
+          "id": "YEllR",
+          "x": 0,
+          "y": 0,
+          "name": "教师 · 工作区",
+          "width": 1120,
+          "height": 580,
+          "fill": "#F7F8FA",
+          "gap": 1,
+          "alignItems": "center",
+          "clip": true,
+          "children": [
+            {
+              "type": "frame",
+              "id": "blWVm",
+              "name": "侧栏",
+              "width": 212,
+              "height": "fill_container",
+              "fill": "#FFFFFF",
+              "layout": "vertical",
+              "gap": 4,
+              "padding": [
+                0,
+                16,
+                16,
+                16
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "eFkDs",
+                  "name": "学绩台",
+                  "width": 156,
+                  "height": 64,
+                  "gap": 10,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "PQmaE",
+                      "name": "标识",
+                      "width": 30,
+                      "height": 30,
+                      "fill": "#2563EB",
+                      "cornerRadius": 8,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "apaTT",
+                          "name": "学",
+                          "fill": "#FFFFFF",
+                          "fontFamily": "Inter",
+                          "fontSize": 17,
+                          "fontWeight": "700",
+                          "content": "学"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "c24X7x",
+                      "name": "学绩台",
+                      "fill": "#171A21",
+                      "fontFamily": "Inter",
+                      "fontSize": 18,
+                      "fontWeight": "700",
+                      "content": "学绩台"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "bsXw7",
+                  "name": "工作区",
+                  "width": "fill_container",
+                  "height": 48,
+                  "cornerRadius": 10,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "LMVmk",
+                      "name": "工作区",
+                      "fill": "#667085",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "500",
+                      "content": "工作区"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rU0Lu",
+                  "name": "◫    首页",
+                  "width": "fill_container",
+                  "height": 40,
+                  "fill": "#EFF5FF",
+                  "cornerRadius": 10,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "RKajp",
+                      "name": "◫    首页",
+                      "fill": "#2563EB",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "600",
+                      "content": "◫    首页"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Z6hgL7",
+                  "name": "◎    班级与学生",
+                  "width": "fill_container",
+                  "height": 40,
+                  "cornerRadius": 10,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "prbyI",
+                      "name": "◎    班级与学生",
+                      "fill": "#171A21",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "content": "◎    班级与学生"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "UqNSH",
+                  "name": "▤    我的课程",
+                  "width": "fill_container",
+                  "height": 40,
+                  "cornerRadius": 10,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "FWjkt",
+                      "name": "▤    我的课程",
+                      "fill": "#171A21",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "content": "▤    我的课程"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "y7dOEs",
+                  "name": "课程工作台",
+                  "width": "fill_container",
+                  "height": 48,
+                  "cornerRadius": 10,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "MPuia",
+                      "name": "课程工作台",
+                      "fill": "#667085",
+                      "fontFamily": "Inter",
+                      "fontSize": 12,
+                      "fontWeight": "500",
+                      "content": "课程工作台"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "RVLnC",
+                  "name": "CS101    程序设计",
+                  "width": "fill_container",
+                  "height": 40,
+                  "cornerRadius": 10,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "JF41C",
+                      "name": "CS101    程序设计",
+                      "fill": "#171A21",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "content": "CS101    程序设计"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "UkLrz",
+                  "name": "CS102    数据结构",
+                  "width": "fill_container",
+                  "height": 40,
+                  "cornerRadius": 10,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "L3UUbh",
+                      "name": "CS102    数据结构",
+                      "fill": "#171A21",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "content": "CS102    数据结构"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "MwQ9Q",
+                  "name": "CS103    计算机网络",
+                  "width": "fill_container",
+                  "height": 40,
+                  "cornerRadius": 10,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "a4oT1",
+                      "name": "CS103    计算机网络",
+                      "fill": "#171A21",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "content": "CS103    计算机网络"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ohoWJ",
+                  "name": "留白",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "alignItems": "center"
+                },
+                {
+                  "type": "text",
+                  "id": "sYc5e",
+                  "name": "退出登录",
+                  "fill": "#667085",
+                  "fontFamily": "Inter",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "content": "退出登录"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "MDi97",
+              "name": "内容",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "IglgC",
+                  "name": "顶栏",
+                  "width": "fill_container",
+                  "height": 64,
+                  "fill": "#FFFFFF",
+                  "gap": 16,
+                  "padding": [
+                    0,
+                    32
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Vyh0u",
+                      "name": "教师端    /    首页",
+                      "fill": "#667085",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "content": "教师端    /    首页"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Z2ZYc",
+                      "name": "留白",
+                      "width": "fill_container",
+                      "height": 1,
+                      "alignItems": "center"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qioYs",
+                      "name": "搜索",
+                      "width": 200,
+                      "height": 36,
+                      "fill": "#F7F8FA",
+                      "cornerRadius": 10,
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Q4whY5",
+                          "name": "搜索课程、班级或学生",
+                          "fill": "#667085",
+                          "fontFamily": "Inter",
+                          "fontSize": 13,
+                          "fontWeight": "500",
+                          "content": "搜索课程、班级或学生"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "CRAIu",
+                      "name": "2026 春季学期  ﹀",
+                      "fill": "#171A21",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "content": "2026 春季学期  ﹀"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "eT6is",
+                      "name": "头像",
+                      "width": 32,
+                      "height": 32,
+                      "fill": "#EFF5FF",
+                      "cornerRadius": 18,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "g0T5lf",
+                          "name": "王",
+                          "fill": "#2563EB",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "content": "王"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "AZtpe",
+                      "name": "王建国",
+                      "fill": "#171A21",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "content": "王建国"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "UM3K2",
+                  "name": "主体",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": 24,
+                  "padding": 32,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "eWpp7",
+                      "name": "上午好，王建国",
+                      "fill": "#171A21",
+                      "fontFamily": "Inter",
+                      "fontSize": 28,
+                      "fontWeight": "700",
+                      "content": "上午好，王建国"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "der80",
+                      "name": "摘要",
+                      "width": "fill_container",
+                      "height": 104,
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 14,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "ZdMKZ",
+                          "name": "我的课程",
+                          "width": "fill_container",
+                          "height": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": [
+                            16,
+                            24
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "YCLcr",
+                              "name": "我的课程",
+                              "fill": "#667085",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "我的课程"
+                            },
+                            {
+                              "type": "text",
+                              "id": "zNovd",
+                              "name": "3",
+                              "fill": "#171A21",
+                              "fontFamily": "Inter",
+                              "fontSize": 32,
+                              "fontWeight": "600",
+                              "content": "3"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "PiNxE",
+                          "name": "教学班级",
+                          "width": "fill_container",
+                          "height": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": [
+                            16,
+                            24
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "y3uh7n",
+                              "name": "教学班级",
+                              "fill": "#667085",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "教学班级"
+                            },
+                            {
+                              "type": "text",
+                              "id": "EQ0Fq",
+                              "name": "6",
+                              "fill": "#171A21",
+                              "fontFamily": "Inter",
+                              "fontSize": 32,
+                              "fontWeight": "600",
+                              "content": "6"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "xtAjw",
+                          "name": "学生人数",
+                          "width": "fill_container",
+                          "height": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": [
+                            16,
+                            24
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "ByDCX",
+                              "name": "学生人数",
+                              "fill": "#667085",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "学生人数"
+                            },
+                            {
+                              "type": "text",
+                              "id": "pOUSW",
+                              "name": "128",
+                              "fill": "#171A21",
+                              "fontFamily": "Inter",
+                              "fontSize": 32,
+                              "fontWeight": "600",
+                              "content": "128"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "nWSOQ",
+                      "name": "明细",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 14,
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": 24,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "bWCrh",
+                          "name": "课程进度",
+                          "fill": "#171A21",
+                          "fontFamily": "Inter",
+                          "fontSize": 18,
+                          "fontWeight": "600",
+                          "content": "课程进度"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "QZVXg",
+                          "name": "分隔",
+                          "width": "fill_container",
+                          "height": 1,
+                          "fill": "#E7E9EE",
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "M5HTd4",
+                          "name": "程序设计",
+                          "width": "fill_container",
+                          "height": 32,
+                          "gap": 24,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Pwtq8",
+                              "name": "CS101",
+                              "fill": "#667085",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "CS101"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mYsXB",
+                              "name": "程序设计",
+                              "fill": "#171A21",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "程序设计"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "hQEPF",
+                              "name": "间隔",
+                              "width": "fill_container",
+                              "height": 1,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "EQ6FH",
+                              "name": "进入工作台  →",
+                              "fill": "#2563EB",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "进入工作台  →"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "UO25n",
+                          "name": "分隔",
+                          "width": "fill_container",
+                          "height": 1,
+                          "fill": "#E7E9EE",
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "kF5em",
+                          "name": "数据结构",
+                          "width": "fill_container",
+                          "height": 32,
+                          "gap": 24,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "CtGeA",
+                              "name": "CS102",
+                              "fill": "#667085",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "CS102"
+                            },
+                            {
+                              "type": "text",
+                              "id": "t248TS",
+                              "name": "数据结构",
+                              "fill": "#171A21",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "数据结构"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "pZkLJ",
+                              "name": "间隔",
+                              "width": "fill_container",
+                              "height": 1,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "ydbmC",
+                              "name": "进入工作台  →",
+                              "fill": "#2563EB",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "进入工作台  →"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "m2jyj",
+                          "name": "分隔",
+                          "width": "fill_container",
+                          "height": 1,
+                          "fill": "#E7E9EE",
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "ucRD6",
+                          "name": "计算机网络",
+                          "width": "fill_container",
+                          "height": 32,
+                          "gap": 24,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "tzzvi",
+                              "name": "CS103",
+                              "fill": "#667085",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "CS103"
+                            },
+                            {
+                              "type": "text",
+                              "id": "WNlwt",
+                              "name": "计算机网络",
+                              "fill": "#171A21",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "计算机网络"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "BTA2W",
+                              "name": "间隔",
+                              "width": "fill_container",
+                              "height": 1,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "M3sDvB",
+                              "name": "进入工作台  →",
+                              "fill": "#2563EB",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "进入工作台  →"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "AQl0E",
+          "x": 1184,
+          "y": 0,
+          "name": "学生 · 成绩",
+          "width": 1120,
+          "height": 580,
+          "fill": "#F7F8FA",
+          "gap": 1,
+          "alignItems": "center",
+          "clip": true,
+          "children": [
+            {
+              "type": "frame",
+              "id": "YeblK",
+              "name": "内容",
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "IkCWo",
+                  "name": "顶栏",
+                  "width": "fill_container",
+                  "height": 64,
+                  "fill": "#FFFFFF",
+                  "gap": 16,
+                  "padding": [
+                    0,
+                    32
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "NPsZP",
+                      "name": "学绩台",
+                      "width": 156,
+                      "height": 64,
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "IPpFt",
+                          "name": "标识",
+                          "width": 30,
+                          "height": 30,
+                          "fill": "#2563EB",
+                          "cornerRadius": 8,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "DsIGq",
+                              "name": "学",
+                              "fill": "#FFFFFF",
+                              "fontFamily": "Inter",
+                              "fontSize": 17,
+                              "fontWeight": "700",
+                              "content": "学"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "wm2Hw",
+                          "name": "学绩台",
+                          "fill": "#171A21",
+                          "fontFamily": "Inter",
+                          "fontSize": 18,
+                          "fontWeight": "700",
+                          "content": "学绩台"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "wMyVS",
+                      "name": "学生端    /    我的成绩",
+                      "fill": "#667085",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "content": "学生端    /    我的成绩"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "BDrrp",
+                      "name": "留白",
+                      "width": "fill_container",
+                      "height": 1,
+                      "alignItems": "center"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mX0Z7",
+                      "name": "头像",
+                      "width": 32,
+                      "height": 32,
+                      "fill": "#EFF5FF",
+                      "cornerRadius": 18,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ILinX",
+                          "name": "李",
+                          "fill": "#2563EB",
+                          "fontFamily": "Inter",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "content": "李"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "KTX1C",
+                      "name": "李明    退出登录",
+                      "fill": "#171A21",
+                      "fontFamily": "Inter",
+                      "fontSize": 14,
+                      "fontWeight": "500",
+                      "content": "李明    退出登录"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "fneQb",
+                  "name": "主体",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "layout": "vertical",
+                  "gap": 24,
+                  "padding": 32,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "azMTV",
+                      "name": "你好，李明",
+                      "fill": "#171A21",
+                      "fontFamily": "Inter",
+                      "fontSize": 28,
+                      "fontWeight": "700",
+                      "content": "你好，李明"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "wEPNQ",
+                      "name": "摘要",
+                      "width": "fill_container",
+                      "height": 104,
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 14,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "joi4k",
+                          "name": "课程",
+                          "width": "fill_container",
+                          "height": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": [
+                            16,
+                            24
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "s0OTR",
+                              "name": "课程",
+                              "fill": "#667085",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "课程"
+                            },
+                            {
+                              "type": "text",
+                              "id": "ogjIf",
+                              "name": "3",
+                              "fill": "#171A21",
+                              "fontFamily": "Inter",
+                              "fontSize": 32,
+                              "fontWeight": "600",
+                              "content": "3"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qmQXT",
+                          "name": "平均分",
+                          "width": "fill_container",
+                          "height": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": [
+                            16,
+                            24
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "zmxEG",
+                              "name": "平均分",
+                              "fill": "#667085",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "平均分"
+                            },
+                            {
+                              "type": "text",
+                              "id": "N1pIsi",
+                              "name": "88.3",
+                              "fill": "#171A21",
+                              "fontFamily": "Inter",
+                              "fontSize": 32,
+                              "fontWeight": "600",
+                              "content": "88.3"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "baQjA",
+                          "name": "最高分",
+                          "width": "fill_container",
+                          "height": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "padding": [
+                            16,
+                            24
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "X4nEE",
+                              "name": "最高分",
+                              "fill": "#667085",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "最高分"
+                            },
+                            {
+                              "type": "text",
+                              "id": "a5aeiv",
+                              "name": "92",
+                              "fill": "#171A21",
+                              "fontFamily": "Inter",
+                              "fontSize": 32,
+                              "fontWeight": "600",
+                              "content": "92"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "FrEjI",
+                      "name": "明细",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 14,
+                      "layout": "vertical",
+                      "gap": 12,
+                      "padding": 24,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ROhct",
+                          "name": "我的成绩",
+                          "fill": "#171A21",
+                          "fontFamily": "Inter",
+                          "fontSize": 18,
+                          "fontWeight": "600",
+                          "content": "我的成绩"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "bzzow",
+                          "name": "分隔",
+                          "width": "fill_container",
+                          "height": 1,
+                          "fill": "#E7E9EE",
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "C15Md",
+                          "name": "程序设计",
+                          "width": "fill_container",
+                          "height": 32,
+                          "gap": 24,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "yJPHk",
+                              "name": "CS101",
+                              "fill": "#667085",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "CS101"
+                            },
+                            {
+                              "type": "text",
+                              "id": "jrCks",
+                              "name": "程序设计",
+                              "fill": "#171A21",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "程序设计"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "NF9f1",
+                              "name": "间隔",
+                              "width": "fill_container",
+                              "height": 1,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "vVUvs",
+                              "name": "92",
+                              "fill": "#2563EB",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "92"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Y1DPiR",
+                          "name": "分隔",
+                          "width": "fill_container",
+                          "height": 1,
+                          "fill": "#E7E9EE",
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "fQh2v",
+                          "name": "数据结构",
+                          "width": "fill_container",
+                          "height": 32,
+                          "gap": 24,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "M8hwYw",
+                              "name": "CS102",
+                              "fill": "#667085",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "CS102"
+                            },
+                            {
+                              "type": "text",
+                              "id": "ttPo1",
+                              "name": "数据结构",
+                              "fill": "#171A21",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "数据结构"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "Yoxhn",
+                              "name": "间隔",
+                              "width": "fill_container",
+                              "height": 1,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "ZzdA4",
+                              "name": "85",
+                              "fill": "#2563EB",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "85"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "zoTo8",
+                          "name": "分隔",
+                          "width": "fill_container",
+                          "height": 1,
+                          "fill": "#E7E9EE",
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "G536FM",
+                          "name": "计算机网络",
+                          "width": "fill_container",
+                          "height": 32,
+                          "gap": 24,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qhccq",
+                              "name": "CS103",
+                              "fill": "#667085",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "CS103"
+                            },
+                            {
+                              "type": "text",
+                              "id": "du65x",
+                              "name": "计算机网络",
+                              "fill": "#171A21",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "计算机网络"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "r1SOcI",
+                              "name": "间隔",
+                              "width": "fill_container",
+                              "height": 1,
+                              "alignItems": "center"
+                            },
+                            {
+                              "type": "text",
+                              "id": "H6Grn1",
+                              "name": "88",
+                              "fill": "#2563EB",
+                              "fontFamily": "Inter",
+                              "fontSize": 14,
+                              "fontWeight": "500",
+                              "content": "88"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "fileToken": "ff70e849-7f52-4db6-92f3-a72a8492e622"
+}
