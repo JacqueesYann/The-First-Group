@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, defineAsyncComponent, ref, watch, nextTick } from 'vue'
 import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
 import { api } from '../services/api.js'
@@ -9,6 +9,7 @@ import { PASS_LINE, student } from '../data/mock.js'
 import { plainText } from '../services/text.js'
 import { downloadTranscript } from '../services/remote.js'
 
+const GradeCharts = defineAsyncComponent(() => import('../components/GradeCharts.vue'))
 const props = defineProps({ state: { type: Object, default: null } })
 
 const variant = computed(() => props.state?.preset?.variant || 'default')
@@ -40,9 +41,22 @@ const list = computed(() => {
 const isPub = (g) => g.status === 'published'
 const published = computed(() => list.value.filter(isPub))
 const pending = computed(() => list.value.filter((g) => !isPub(g)))
-const failList = computed(() => published.value.filter((g) => g.score < PASS_LINE))
-const failCount = computed(() => failList.value.length)
-const goodCourses = computed(() => published.value.filter((g) => g.score >= PASS_LINE).sort((a, b) => b.score - a.score))
+const passed = computed(() => published.value.filter(g => g.score >= PASS_LINE).length)
+const passRate = computed(() => published.value.length
+  ? Math.round(passed.value * 1000 / published.value.length) / 10 + '%' : '—')
+const chartCourses = computed(() => published.value.map(g => ({ ...g, grade: gradeOf(g) }))
+  .sort((a, b) => b.score - a.score))
+const rows = ref([])
+
+async function showCourse(course) {
+  clearFilters()
+  await nextTick()
+  const row = rows.value.find(el => el.dataset.course === String(course.batchId || course.code))
+  if (!row) return
+  row.open = true
+  row.querySelector('summary').focus({ preventScroll: true })
+  row.scrollIntoView({ block: 'center' })
+}
 
 const avgNumber = computed(() => {
   if (!published.value.length) return null
@@ -242,25 +256,28 @@ async function logout() {
             <strong>{{ avg }}</strong>
             <small>{{ published.length ? '仅计已公布的 ' + published.length + ' 门' : '暂无已公布成绩' }}</small>
           </div>
-          <div class="publication">
-            <div>成绩公布进度 <b>{{ published.length }} / {{ list.length }} 门</b></div>
-            <div class="track" aria-hidden="true"><i :style="{width: published.length / list.length * 100 + '%'}"/></div>
-            <div class="counts">
-              <button @click="setFilter('published')">已公布 <b>{{ published.length }}</b></button>
-              <button @click="setFilter('pending')">待公布 <b>{{ pending.length }}</b></button>
-            </div>
+          <div class="gpa-line">
+            <span>本学期 GPA</span>
+            <b>{{ gpa }}</b>
+            <small>满分 4.0</small>
           </div>
-          <div class="outcomes">
+          <div>
             <span>已公布课程</span>
-            <button @click="setFilter('pass')">及格 <b>{{ goodCourses.length }}</b></button>
-            <button :class="{ low: failCount }" @click="setFilter('fail')">不及格 <b>{{ failCount }}</b></button>
+            <strong>{{ published.length }}<span> / {{ list.length }}</span></strong>
+            <small>待公布 {{ pending.length }} 门</small>
+          </div>
+          <div>
+            <span>及格率</span>
+            <strong>{{ passRate }}</strong>
+            <small>及格 {{ passed }} 门</small>
           </div>
         </section>
-        <div class="simulation">
-          <span class="gpa-line">本学期 GPA <b>{{ gpa }}</b></span>
-          <span v-if="classDelta !== null" class="compare-line">　班级平均 {{ classAverage }} 分 · {{ classDelta === 0 ? '与班均持平' : (classDelta > 0 ? '低于' : '高于') + '班均 ' + Math.abs(classDelta) + ' 分' }}</span>
+        <div v-if="classDelta !== null || store.mode === 'mock'" class="simulation">
+          <span v-if="classDelta !== null" class="compare-line">班级平均 {{ classAverage }} 分 · {{ classDelta === 0 ? '与班均持平' : (classDelta > 0 ? '低于' : '高于') + '班均 ' + Math.abs(classDelta) + ' 分' }}</span>
           <span v-if="store.mode === 'mock'">（演示数据）</span>
         </div>
+        <GradeCharts v-if="published.length" :key="semesterId" :courses="chartCourses"
+          :passed="passed" :pending="pending.length" @select="showCourse" @filter="setFilter" />
         <p v-if="!published.length" class="notice block">课程成绩尚未公布。公布后可在这里查看分数和学期平均分。</p>
         <p v-else-if="banner" class="notice block" :class="banner.tone">{{ plainText(banner.text) }}</p>
         <section id="grade-results" aria-label="课程成绩">
@@ -285,13 +302,9 @@ async function logout() {
             </label>
           </div>
           <div v-if="filtered.length" :key="semesterId" class="card course-list">
-            <details v-for="g in filtered" :key="g.batchId || g.code" :class="{ low: isPub(g) && g.score < PASS_LINE }">
+            <details v-for="g in filtered" ref="rows" :key="g.batchId || g.code" :data-course="g.batchId || g.code" :class="{ low: isPub(g) && g.score < PASS_LINE }">
               <summary>
                 <span class="subject"><b>{{ g.name }}</b><small>{{ g.code }} · {{ g.teacher }}<template v-if="g.klass"> · {{ g.klass }}</template></small></span>
-                <span class="micro" v-if="isPub(g)" aria-hidden="true">
-                  <i :style="{ width: g.score + '%' }"/><em :style="{left: PASS_LINE + '%'}"/>
-                </span>
-                <span v-else class="no-score"/>
                 <span class="state" :class="{ waiting: !isPub(g) }">{{ !isPub(g) ? '待公布' : g.score < PASS_LINE ? '已公布 · 不及格' : '已公布' }}</span>
                 <strong v-if="isPub(g)">{{ g.score }}<small> 分</small></strong>
                 <span v-else class="locked"><Icon name="lock" :size="17"/></span>
@@ -311,7 +324,7 @@ async function logout() {
             <b>没有匹配的课程</b><p>尝试其他关键词或查看本学期全部课程。</p>
             <button class="btn btn-ghost" @click="clearFilters">清除筛选条件</button>
           </div>
-          <p class="result-note" v-if="filtered.some(isPub)">满分 100 分 · 刻度为及格线 {{ PASS_LINE }} 分 · 待公布课程不计入平均分</p>
+          <p class="result-note" v-if="filtered.some(isPub)">满分 100 分 · {{ PASS_LINE }} 分及格 · 待公布课程不计入平均分和及格率</p>
         </section>
       </template>
     </div>
