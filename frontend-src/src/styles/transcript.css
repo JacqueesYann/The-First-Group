@@ -4,7 +4,7 @@
 }
 .transcript :is(button,select,summary) { cursor: pointer }
 .transcript button:not(.btn),.ordering select { color: inherit; background: transparent; border: 0; font: inherit }
-.term-head,.result-head,.result-tools,.counts,.publication > div:first-child,.outcomes button {
+.term-head,.result-head,.result-tools {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
 }
 .term-head p { margin-top: 4px }
@@ -12,20 +12,16 @@
 .transcript .term-picker { width: auto; max-width: 100%; min-width: 0; background: var(--surface) }
 .transcript small,.simulation,.result-note,dt { color: var(--muted); font-size: 12px; font-weight: 400 }
 .transcript .summary-band {
-  display: grid; grid-template-columns: 1fr 1.6fr 1fr; align-items: center;
-  padding: 24px 0; color: var(--ink-2); position: relative;
+  display: grid; grid-template-columns: repeat(4,1fr); padding: 20px 0; color: var(--ink-2);
 }
-.summary-band > div { padding-inline: clamp(16px,3vw,48px); display: grid; gap: 12px }
-.summary-band .publication { border-inline: 1px solid var(--line); gap: 16px }
+.summary-band > div { padding-inline: clamp(16px,3vw,40px); display: grid; gap: 7px }
+.summary-band > div + div { border-left: 1px solid var(--line) }
 .average { position: relative }
 .average::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--signal) }
-.average strong { font-size: 48px; line-height: 1; letter-spacing: -.04em; color: var(--ink) }
-.track,.micro { background: var(--primary-100); height: 8px; border-radius: 6px; position: relative }
-.track i,.micro i { display: block; height: 100%; border-radius: inherit; background: var(--graphite) }
-.counts button,.outcomes button { padding: 0; text-align: left }
-.counts b,.outcomes b { margin-left: 4px; font-size: 18px; font-weight: 600 }
-.summary-band button:hover { color: var(--signal-ink); text-decoration: underline; text-underline-offset: 4px }
-.transcript .low,.transcript .outcomes button.low { color: var(--error-ink) }
+.summary-band :is(strong,b) { font-size: clamp(28px,3vw,36px); font-weight: 700; line-height: 1.1; letter-spacing: -.04em; color: var(--ink) }
+.summary-band strong span { color: var(--muted); font-size: .6em; letter-spacing: 0 }
+.transcript .low { color: var(--error-ink) }
+#grade-results { scroll-margin-top: 80px }
 .simulation { margin: -12px 0 0 }
 .transcript .empty-block { padding: 48px 16px }
 .result-head .input { width: 264px; background: var(--surface) }
@@ -39,16 +35,13 @@
 .ordering button { font-size: 18px; padding: 4px 8px }
 .course-list details + details { border-top: 1px solid var(--line) }
 .course-list summary {
-  display: grid; grid-template-columns: minmax(0,1.6fr) minmax(80px,1fr) 136px 80px 16px;
+  display: grid; grid-template-columns: minmax(0,1fr) 136px 80px 16px;
   padding: 12px 24px; align-items: center; gap: 24px; list-style: none; border-radius: var(--radius);
 }
 summary::-webkit-details-marker { display: none }
 .course-list summary:hover,details[open] summary { background: var(--primary-50) }
 .subject { display: grid; gap: 4px; color: var(--ink); overflow-wrap: anywhere }
 .subject b { font-size: 16px; font-weight: 600 }
-.micro { height: 5px; background: var(--line) }
-.micro em { position: absolute; width: 1px; background: var(--muted); top: -3px; bottom: -3px; border-inline: 1px solid var(--surface); box-sizing: content-box }
-.low .micro i { background: var(--error) }
 .state { color: var(--success-ink); font-size: 13px; justify-self: end }
 .state::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 6px 2px 0; background: currentColor; border-radius: 50% }
 .low .state { color: inherit }
@@ -61,18 +54,13 @@ dd { margin: 4px 0 0; overflow-wrap: anywhere }
 .result-note { margin-top: 12px }
 @media(max-width:800px) {
   .course-list summary { grid-template-columns: minmax(0,1fr) 120px 68px 16px; gap: 12px; padding-inline: 16px }
-  .micro,.no-score { display: none }
   .summary-band > div { padding-inline: 16px }
 }
 @media(max-width:640px) {
   .transcript { gap: 16px }
   .transcript .term-picker,.result-head .input { width: 100% }
-  .transcript .summary-band { grid-template-columns: 41% 59%; padding: 16px 0 0; gap: 16px 0; font-size: 13px }
-  .summary-band .publication { border-right: 0; padding-inline: 12px }
-  .summary-band .outcomes { grid-column: 1/-1; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding-block: 12px }
-  .average strong { font-size: 36px }
-  .counts b,.outcomes b { font-size: 15px; margin: 0 }
-  .counts,.outcomes button { gap: 4px }
+  .transcript .summary-band { grid-template-columns: repeat(2,1fr); padding: 16px 0; gap: 20px 0; font-size: 13px }
+  .summary-band > div:nth-child(3) { border: 0 }
   .course-list summary { grid-template-columns: minmax(0,1fr) auto 16px; gap: 4px 8px }
   .subject { grid-row: 1/3 }
   .subject b { font-size: 15px }
