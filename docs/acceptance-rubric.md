@@ -1,5 +1,16 @@
 # 五维验收记录
 
+## 2026-12-17 并发负载与覆盖率补测
+
+| 检查 | 结果 |
+|---|---|
+| `mvn verify -DverifyApiCoverage=true` | 86 项测试通过，路由覆盖检查随 verify 执行，明细在 `target/api-coverage.txt`。 |
+| JaCoCo 覆盖率 | 行 1965/2117（92.8%）、分支 781/1058（73.8%）、方法 465/484（96.1%）；报告在 `target/site/jacoco`，CI 上传为 `jacoco-report` artifact。 |
+| `python tools/load-test.py`（隔离 H2，2000 名学生） | 建号 8.22 s；2000 行 CSV 导入 0.23 s（8708 行/s，`imported=2000`、`changed=2000`）；200 并发同版本保存：1 个 200、199 个 409、0 个其他状态，总耗时 0.74 s。 |
+| 边界 | 单机 H2 隔离库，未做 MySQL 与多实例压测；200 并发使用同一版本号，验证的是乐观锁冲突路径而非吞吐上限。 |
+
+明细与复跑命令见 [并发与负载压测记录](load-test-report.md) 与 [测试说明](testing.md)。
+
 ## 2026-12-16 v1.2 合并后发布核验
 
 使用 JDK 17、随包 JRE 和 Node.js，先构建并同步 Vue 静态资源。后续结果以本节为准。

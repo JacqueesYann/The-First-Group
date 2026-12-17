@@ -21,7 +21,7 @@
 | token | `config/TokenService` | 无状态 HMAC-SHA256 签名，载荷 `username|role|过期时间|token_version`，默认有效期 12 小时；验签使用常量时间比较 |
 | 吊销 | `AuthInterceptor` + `t_user.token_version` | 退出登录、改口令、管理员重置口令时版本 +1，该账号所有设备的旧 token 立即失效；无会话表 |
 | 停用账号 | `AuthInterceptor` | token 有效但账号 `disabled` 仍返回 401 |
-| 登录失败锁定 | `config/LoginAttemptService` | 同一登录名连续失败 5 次锁定 5 分钟（可配），锁定期间正确口令也拒绝，返回 429 `TOO_MANY_ATTEMPTS`；成功登录清零；失败次数与锁定时间持久化到 `t_user.failed_attempts / locked_until` |
+| 登录失败锁定 | `config/LoginAttemptService` | 同一登录名连续失败 5 次锁定 5 分钟（可配），锁定期间正确口令也拒绝，返回 429 `TOO_MANY_ATTEMPTS`；成功登录清零。已存在账号的失败次数与锁定时间以 `t_user.failed_attempts / locked_until` 为准并用原子递增 SQL 更新，多实例共享；登录名大小写不敏感 |
 | 防账号探测 | `LoginAttemptService` | 不存在的登录名同样计数与锁定；登录名统一小写，大小写不能绕过 |
 
 ## 2. 授权模型
@@ -79,7 +79,7 @@
 
 | 风险 | 现状说明 | 建议 |
 |---|---|---|
-| 登录限流的内存部分按进程保存 | 失败次数与锁定时间已持久化到库，但进程内 `ConcurrentHashMap` 用于快速判定；多实例部署时各实例内存不同步 | 单实例部署可接受；扩容前改为 Redis 等共享存储 |
+| 不存在账号的限流计数按进程保存 | 已存在账号全部走数据库共享状态；不存在的登录名没有账号行可写，仍用进程内 `ConcurrentHashMap` 计数，多实例下不共享 | 该场景只影响不存在的账号（无法登录），可接受；如需多实例完全一致可增加专用限流表 |
 | 按登录名锁定可被利用 | 他人故意输错可把某账号锁 5 分钟 | 教学系统可接受；需要时改用按 IP + 账号组合，或缩短锁定时长 |
 | 不区分设备吊销 | 退出/改密使该账号所有设备的 token 失效 | 需要单设备管理时引入会话表 |
 | token 有效期与密钥 | 默认 12 小时；`prod` 强制独立密钥，但未做密钥轮换 | 按学校策略缩短 TTL 或定期轮换并重新登录 |

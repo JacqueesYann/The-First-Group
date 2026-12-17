@@ -5,6 +5,23 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号为应用版本（`pom.xml` / `frontend-src/package.json`）。
 
+## 2026-12-17 工程增强（1.2.0 之后）
+
+### 新增
+
+- `tools/load-test.py`：隔离实例并发与负载压测脚本，可建 2000 名学生、导入 2000 行 CSV、发起 200 并发同版本保存，并输出 Markdown 报告；结果存于 [docs/load-test-report.md](docs/load-test-report.md)。
+- `jacoco-maven-plugin 0.8.12`：`mvn verify` 自动生成行/分支/方法覆盖率报告，CI 上传 `jacoco-report` artifact。
+
+### 变更
+
+- 登录失败锁定改为以 `t_user.failed_attempts / locked_until` 为唯一事实源，使用原子递增 SQL；多实例共享同一份状态，锁定到期后自动清零。进程内计数只用于不存在的登录名（防账号探测），登录名大小写不敏感。
+- CI 在 `mvn verify -DverifyApiCoverage=true` 后额外归档 JaCoCo 报告。
+
+### 验证
+
+- `mvn verify -DverifyApiCoverage=true`：86 项通过；JaCoCo 行覆盖 92.8%、分支覆盖 73.8%、方法覆盖 96.1%。
+- 隔离 H2 压测：2000 行 CSV 导入 0.23 s（8708 行/s），200 并发同版本保存 1×200 / 199×409 / 0 其他。
+
 ## [1.2.0] - 2026-12-16
 
 ### 新增

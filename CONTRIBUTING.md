@@ -50,7 +50,7 @@ npm run dev
 提交前在仓库根目录执行：
 
 ```powershell
-# Java 测试 + 接口路由覆盖检查
+# Java 测试 + 接口路由覆盖检查（同时生成 JaCoCo 报告 target/site/jacoco）
 mvn --batch-mode verify -DverifyApiCoverage=true
 
 # 前端单元测试与构建
@@ -63,7 +63,7 @@ npm --prefix frontend-src exec -- playwright install chromium
 node frontend-src/e2e.mjs app.jar
 ```
 
-重置本地 H2 数据：删除根目录 `data/` 后重新启动。`tools/api-smoke-test.py`、`tools/mysql-check.mjs` 会写入数据，只能对隔离实例执行。
+涉及并发或批量导入性能变化时，按 [docs/testing.md](docs/testing.md) 运行 `tools/load-test.py`（脚本自行启动并停止隔离实例）。重置本地 H2 数据：删除根目录 `data/` 后重新启动。`tools/api-smoke-test.py`、`tools/mysql-check.mjs` 会写入数据，只能对隔离实例执行。
 
 ## 6. 代码约定
 

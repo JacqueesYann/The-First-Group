@@ -17,13 +17,14 @@
 9. [`security.md`](security.md) — 安全机制、威胁与已知风险。
 10. [`deployment.md`](deployment.md) — 部署、配置、升级与运维。
 11. [`testing.md`](testing.md) — 测试策略、测试资产与复测方法。
-12. [`user-guide.md`](user-guide.md) — 教师、学生、管理员操作手册。
-13. [`demo-script.md`](demo-script.md) — 验收/答辩演示脚本。
-14. [`decisions.md`](decisions.md) — 关键决策记录（ADR）。
-15. [`risk-register.md`](risk-register.md) — 风险与假设登记。
-16. [`project-plan.md`](project-plan.md) — 里程碑与分工。
-17. [`acceptance-rubric.md`](acceptance-rubric.md) / [`grade-review.md`](grade-review.md) — 验收证据与复测路径。
-18. [`delivery-checklist.md`](delivery-checklist.md) — 交付清单。
+12. [`load-test-report.md`](load-test-report.md) — 2000 行 CSV 导入与 200 并发保存的实测记录。
+13. [`user-guide.md`](user-guide.md) — 教师、学生、管理员操作手册。
+14. [`demo-script.md`](demo-script.md) — 验收/答辩演示脚本。
+15. [`decisions.md`](decisions.md) — 关键决策记录（ADR）。
+16. [`risk-register.md`](risk-register.md) — 风险与假设登记。
+17. [`project-plan.md`](project-plan.md) — 里程碑与分工。
+18. [`acceptance-rubric.md`](acceptance-rubric.md) / [`grade-review.md`](grade-review.md) — 验收证据与复测路径。
+19. [`delivery-checklist.md`](delivery-checklist.md) — 交付清单。
 
 ## 2. 文档清单与权威级别
 
@@ -40,6 +41,7 @@
 | [security.md](security.md) | 认证鉴权、口令与 token、权限矩阵、已知风险 | 安全说明 | 开发、运维 |
 | [deployment.md](deployment.md) | 交付包、配置项、MySQL 切换、旧库升级、故障排查 | 部署操作手册 | 运维、交付 |
 | [testing.md](testing.md) | 测试分层、测试资产、运行方式与覆盖边界 | 测试说明 | 开发、测试 |
+| [load-test-report.md](load-test-report.md) | 2000 行 CSV 导入、200 并发保存的实测数据与边界 | 压测证据 | 开发、评审 |
 | [user-guide.md](user-guide.md) | 各角色操作手册 | 使用说明 | 教师、学生、管理员 |
 | [demo-script.md](demo-script.md) | 演示流程与预期现象 | 演示脚本 | 演示、验收 |
 | [decisions.md](decisions.md) | 关键取舍的背景、决策与后果 | 决策记录 | 开发、维护 |

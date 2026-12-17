@@ -50,7 +50,7 @@
 |---|---|
 | 产品与需求 | [产品调研](docs/product-research.md)、[需求规格](docs/requirements-spec.md)、[用户故事与验收标准](docs/user-stories.md) |
 | 接口与设计 | [接口契约（唯一事实源）](docs/api-contract.md)、[架构设计](docs/architecture.md)、[数据库设计](docs/database.md)、[关键决策记录](docs/decisions.md) |
-| 质量与验收 | [测试说明](docs/testing.md)、[五维验收记录](docs/acceptance-rubric.md)、[成绩复核说明](docs/grade-review.md)、[风险登记册](docs/risk-register.md) |
+| 质量与验收 | [测试说明](docs/testing.md)、[五维验收记录](docs/acceptance-rubric.md)、[并发负载压测记录](docs/load-test-report.md)、[成绩复核说明](docs/grade-review.md)、[风险登记册](docs/risk-register.md) |
 | 部署与使用 | [部署运维手册](docs/deployment.md)、[使用手册](docs/user-guide.md)、[演示脚本](docs/demo-script.md)、[交付清单](docs/delivery-checklist.md) |
 | 协作与治理 | [贡献指南](CONTRIBUTING.md)、[变更日志](CHANGELOG.md)、[项目计划](docs/project-plan.md)、[MIT License](LICENSE) |
 
@@ -412,3 +412,4 @@ Copy-Item -Force target\xuejitai-backend-1.2.0.jar app.jar
 | 40 | 2026-12-16 | 补齐工程文档并修正旧描述 | 新增工程文档集：`docs/README.md`（索引）、`architecture.md`、`database.md`、`deployment.md`、`security.md`、`testing.md`、`user-guide.md`、`decisions.md`、`requirements-spec.md`、`project-plan.md`、`risk-register.md`、`delivery-checklist.md`、`demo-script.md`，以及根目录 `LICENSE`、`CHANGELOG.md`、`CONTRIBUTING.md`；README 增加文档导航；更正 `docs/api-contract.md` 中初始口令、强制改密拦截与登录限流的过时表述（接口结构未变，版本仍为 v1.2）。 |
 | 41 | 2026-12-16 | M1–M3-4 设计系统与教师工作区 | 统一品牌、导航及组件，重构教师首页、班级与学生、我的课程和课程工作台，更新设计稿与交接包。 |
 | 42 | 2026-12-16 | M4–M5 学生端、登录与全局验收 | 重构学生成绩和登录页面，修复窄屏布局、键盘焦点与对比度问题，同步静态资源和启动包。详见[验收报告](docs/M5-acceptance.md)。 |
+| 43 | 2026-12-17 | 压测证据、覆盖率报告与多实例限流 | 新增 `tools/load-test.py` 与 `docs/load-test-report.md`：隔离 H2 上 2000 行 CSV 导入 0.23 s（8708 行/s）、200 并发同版本保存 1×200 / 199×409 / 0 其他（0.74 s）。`pom.xml` 接入 JaCoCo 0.8.12，CI 上传 `jacoco-report` artifact，行/分支/方法覆盖 92.8% / 73.8% / 96.1%。登录失败锁定改为以 `t_user` 表为唯一事实源、原子递增共享状态（不存在账号仍用进程内计数防探测）。86 项 Java 测试通过。 |
