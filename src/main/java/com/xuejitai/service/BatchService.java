@@ -41,6 +41,8 @@ import java.util.Map;
  */
 @Service
 public class BatchService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.jdbc.core.JdbcTemplate approvalDb;
 
     private final BatchMapper batchMapper;
     private final GradeMapper gradeMapper;
@@ -210,6 +212,12 @@ public class BatchService {
     @Transactional
     public Map<String, Object> confirm(String code, String klass, Integer version) {
         Batch batch = requireBatch(code, klass);
+        // Opt-in review. Once submitted, each new version needs an independent approval.
+        approvalDb.queryForObject("select id from t_batch where id=? for update",Long.class,batch.getId());
+        Integer submitted=approvalDb.queryForObject("select count(*) from t_request where kind='publish' and batch_id=?",Integer.class,batch.getId());
+        if (submitted>0 && approvalDb.queryForObject("select count(*) from t_request where kind='publish' and batch_id=? and revision=? and state='approved'",
+                Integer.class,batch.getId(),batch.getVersion())==0)
+            throw ApiException.conflict("REVIEW_REQUIRED","本批次已启用审核，当前版本需先通过审批");
         if ("confirmed".equals(batch.getStatus())) {
             return ApiResponse.map("batch", Stats.batchView(batch, gradesOf(batch.getId())));
         }

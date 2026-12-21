@@ -1,4 +1,5 @@
 <script setup>
+import BusinessCenter from './BusinessCenter.vue'
 import BrandMark from './BrandMark.vue'
 import { computed } from 'vue'
 import Icon from './Icon.vue'
@@ -68,6 +69,7 @@ async function logout() {
       <QuickFind v-if="!isStudent" @choose="navigate" />
 
       <div class="top-actions">
+        <BusinessCenter v-if="store.mode==='api' && store.session" />
         <select v-if="!isStudent && store.mode === 'api'" aria-label="教学学期"
           :value="store.teacherSemester" @change="changeSemester" class="semester-select">
           <option v-for="term in store.teacherSemesters" :key="term.id" :value="term.id">{{ term.label }}</option>

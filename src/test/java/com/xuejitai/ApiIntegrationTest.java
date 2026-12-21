@@ -161,6 +161,31 @@ class ApiIntegrationTest {
         call(json(post("/api/desk/compare?code=CS101&batch="+id),login("T0012"),java.util.Collections.emptyList()),200);
     }
 
+    @Test
+    void requestLifecycle() throws Exception {
+        String s=login("20230101");
+        call(auth(get("/api/requests"),s),200);
+        Object body=obj("kind","suspended","reason","申请测试");
+        String id=call(json(post("/api/requests"),s,body),200).at("/data/id").asText();
+        call(json(post("/api/requests"),s,body),409);
+        String path="/api/requests/"+id+"/decision";
+        Object decision=obj("state","approved","answer","同意");
+        call(json(post(path),s,decision),403);
+        String admin=loginAdmin();
+        call(json(post(path),admin,decision),200);
+        call(json(post(path),admin,decision),409);
+        assertEquals("suspended",jdbc.queryForObject("select status from t_student where student_no='20230101'",String.class));
+    }
+
+    @Test
+    void submittedBatchRequiresApproval() throws Exception {
+        String t=login("T0012");
+        String id=jdbc.queryForObject("select min(b.id) from t_batch b join t_course c on c.id=b.course_id where c.teacher_no='T0012' and b.status='draft'",String.class);
+        call(json(post("/api/requests"),t,obj("kind","publish","batch",id,"reason","审核")),200);
+        String code=jdbc.queryForObject("select c.code from t_batch b join t_course c on c.id=b.course_id where b.id=?",String.class,id);
+        call(json(post("/api/courses/"+code+"/batches/id-"+id+"/confirm"),t,obj("version",0)),409);
+    }
+
     /* ===================== 登录与权限 ===================== */
 
     private String loginAdmin() throws Exception {

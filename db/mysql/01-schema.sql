@@ -153,3 +153,11 @@ CREATE TABLE IF NOT EXISTS t_seen (
   event_key VARCHAR(80) NOT NULL,
   PRIMARY KEY(account,event_key)
 );
+
+CREATE TABLE IF NOT EXISTS t_request (
+ id VARCHAR(36) PRIMARY KEY, kind VARCHAR(20) NOT NULL, applicant VARCHAR(32) NOT NULL,
+ handler VARCHAR(32), batch_id BIGINT, revision INT, subject VARCHAR(80) NOT NULL,
+ reason VARCHAR(300) NOT NULL, state VARCHAR(20) NOT NULL, answer VARCHAR(300),
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, handled_at TIMESTAMP NULL,
+ pending_key VARCHAR(120) UNIQUE
+);
