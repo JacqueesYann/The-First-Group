@@ -10,6 +10,7 @@ import { changes, classes, findBatch, findClass, findCourse, notify, pushChange,
 import { PASS_LINE, batchStats } from '../data/mock.js'
 import { plainText } from '../services/text.js'
 import { reconcile } from '../services/review.js'
+import {post as comparePost} from '../services/http.js'
 import { readBatch, previewGradesCsv, loadTeacher } from '../services/remote.js'
 import {
   addMembers as addMembersApi, confirmBatch, createBatch as createBatchApi, push, removeMember as removeMemberApi, reopenBatch, saveGrades, downloadGradesCsv, uploadGradesCsv,
@@ -619,7 +620,8 @@ async function conflictReload() {
   const target = batch.value
   pending.value = true
   try {
-    const result = await readBatch(courseCode.value, klass.value)
+    const result = await comparePost('/api/desk/compare?code=' + encodeURIComponent(courseCode.value) + '&batch=' + target.id, target.grades)
+    if (result.data?.changed?.length) notify('服务器已变更 ' + result.data.changed.length + ' 条原有记录，请核对', 'info')
     if (target !== batch.value) return
     if (result.status !== 200) return notify(result.message || '刷新失败，已保留输入', 'error')
     const { batch: view, grades } = result.data

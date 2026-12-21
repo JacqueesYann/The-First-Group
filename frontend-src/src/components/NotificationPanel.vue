@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import Icon from './Icon.vue'
+import {desk, refreshDesk, seen} from '../services/desk.js'
 import { go } from '../services/router.js'
 import { listNotifications, markAllRead, markRead, unreadCount } from '../services/notifications.js'
 import { store } from '../services/store.js'
@@ -13,11 +14,11 @@ const tick = ref(0)
 
 const items = computed(() => {
   tick.value
-  return listNotifications()
+  return desk.value?.items ?? listNotifications()
 })
 const unread = computed(() => {
   tick.value
-  return unreadCount()
+  return desk.value ? items.value.filter(x => !x.read).length : unreadCount()
 })
 
 function refresh() {
@@ -26,6 +27,7 @@ function refresh() {
 
 function toggle() {
   open.value = !open.value
+  if (open.value) refreshDesk()
 }
 
 function close() {
@@ -33,13 +35,15 @@ function close() {
 }
 
 function onMarkAll() {
+  if (desk.value) return seen(items.value)
   markAllRead()
   refresh()
 }
 
 function openItem(item) {
   if (props.beforeNavigate && !props.beforeNavigate()) return
-  markRead(item.id)
+  if (desk.value) seen([item])
+  else markRead(item.id)
   refresh()
   close()
   if (item.params?.klass) {
@@ -64,6 +68,7 @@ function onKey(event) {
 }
 
 onMounted(() => {
+  refreshDesk()
   document.addEventListener('click', onDocClick)
   document.addEventListener('keydown', onKey)
 })

@@ -1,5 +1,5 @@
 -- 学绩台 · H2 schema（MySQL 兼容模式）
--- 全部使用 IF NOT EXISTS：应用重启不会报错，配合 data-h2.sql 的 MERGE 实现幂等初始化。
+-- 兼容已有表，先补列并建立新索引，再移除旧版唯一索引。
 -- 与 db/mysql/01-schema.sql 保持同构，字段含义见 docs/api-contract.md。
 
 CREATE TABLE IF NOT EXISTS t_user (
@@ -28,7 +28,9 @@ CREATE TABLE IF NOT EXISTS t_class (
   owner_no VARCHAR(32) NOT NULL DEFAULT ''
 );
 ALTER TABLE t_class ADD COLUMN IF NOT EXISTS owner_no VARCHAR(32) NOT NULL DEFAULT '';
+ALTER TABLE t_class ADD COLUMN IF NOT EXISTS archived_key BIGINT NOT NULL DEFAULT 0;
 CREATE UNIQUE INDEX IF NOT EXISTS uk_class_active_name ON t_class (name, archived_key);
+DROP INDEX IF EXISTS uk_class_name;
 
 CREATE TABLE IF NOT EXISTS t_student (
   id           BIGINT      NOT NULL PRIMARY KEY,
@@ -72,7 +74,6 @@ CREATE TABLE IF NOT EXISTS t_batch (
   confirmed_at VARCHAR(30)
 );
 CREATE INDEX IF NOT EXISTS idx_batch_course ON t_batch (course_id);
-CREATE UNIQUE INDEX IF NOT EXISTS uk_batch_course_class_term ON t_batch (course_id, class_id, semester_id);
 
 -- 成绩：score 为 NULL 表示「未录入」，0 是合法成绩
 CREATE TABLE IF NOT EXISTS t_grade (
@@ -101,6 +102,7 @@ CREATE TABLE IF NOT EXISTS t_change (
   operator    VARCHAR(50),
   created_at  VARCHAR(30)  NOT NULL
 );
+ALTER TABLE t_change ADD COLUMN IF NOT EXISTS course_owner VARCHAR(32);
 CREATE INDEX IF NOT EXISTS idx_change_course ON t_change (course_code);
 
 -- 学籍异动记录：只增不改，与 t_change 并行；t_change 负责全局动态，本表负责按学生追溯
@@ -126,6 +128,14 @@ CREATE TABLE IF NOT EXISTS t_semester (
   is_current INT         NOT NULL DEFAULT 0
 );
 
+-- 旧版批次只对应当前学期。没有唯一当前学期时停止升级，避免猜测历史归属。
+ALTER TABLE t_batch ADD COLUMN IF NOT EXISTS semester_id VARCHAR(16);
+UPDATE t_batch SET semester_id = (SELECT id FROM t_semester WHERE is_current = 1)
+WHERE semester_id IS NULL;
+ALTER TABLE t_batch ALTER COLUMN semester_id SET NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_batch_course_class_term ON t_batch (course_id, class_id, semester_id);
+DROP INDEX IF EXISTS uk_batch_course_class;
+
 -- 学生选课成绩（含历史学期与共同课）；当前学期若命中本系统课程，以批次状态为准
 CREATE TABLE IF NOT EXISTS t_student_course (
   id           BIGINT      NOT NULL PRIMARY KEY,
@@ -138,3 +148,34 @@ CREATE TABLE IF NOT EXISTS t_student_course (
   score        INT
 );
 CREATE INDEX IF NOT EXISTS idx_sc_student_semester ON t_student_course (student_no, semester_id);
+CREATE TABLE IF NOT EXISTS t_seen (
+  account VARCHAR(32) NOT NULL,
+  event_key VARCHAR(80) NOT NULL,
+  PRIMARY KEY(account,event_key)
+);
+
+CREATE TABLE IF NOT EXISTS t_request (
+ id VARCHAR(36) PRIMARY KEY, kind VARCHAR(20) NOT NULL, applicant VARCHAR(32) NOT NULL,
+ handler VARCHAR(32), batch_id BIGINT, revision INT, subject VARCHAR(80) NOT NULL,
+ reason VARCHAR(300) NOT NULL, state VARCHAR(20) NOT NULL, answer VARCHAR(300),
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, handled_at TIMESTAMP NULL,
+ pending_key VARCHAR(120) UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS t_offering (
+ batch_id BIGINT PRIMARY KEY, capacity INT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS t_exam (
+ batch_id BIGINT NOT NULL, student_no VARCHAR(32) NOT NULL, kind VARCHAR(20) NOT NULL,
+ original_score INT NOT NULL, result_score INT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(batch_id,student_no,kind)
+);
+CREATE TABLE IF NOT EXISTS t_elective (
+ batch_id BIGINT NOT NULL, student_no VARCHAR(32) NOT NULL, grade_id BIGINT NOT NULL,
+ PRIMARY KEY(batch_id,student_no)
+);
+
+CREATE TABLE IF NOT EXISTS t_support (
+ grade_id BIGINT PRIMARY KEY, plan_text VARCHAR(300) NOT NULL,
+ feedback VARCHAR(300), outcome VARCHAR(300), updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

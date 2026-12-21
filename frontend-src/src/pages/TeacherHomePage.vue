@@ -1,4 +1,5 @@
 <script setup>
+import {desk, refreshDesk} from '../services/desk.js'
 import { computed, onMounted, ref, watch } from 'vue'
 import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
@@ -93,6 +94,7 @@ const BANDS = [
 ]
 
 const distributions = computed(() => {
+  if (desk.value) return desk.value.distributions
   const out = []
   viewCourses.value.forEach((c) => c.batches.forEach((b) => {
     if (b.status !== 'confirmed') return
@@ -121,6 +123,7 @@ function peak(values) {
 }
 
 const todos = computed(() => {
+  if (desk.value) return desk.value.items
   const list = []
   viewCourses.value.forEach((c) => c.batches.forEach((b) => {
     const s = batchStats(b)
@@ -153,6 +156,7 @@ async function refresh() {
   try {
     if (store.mode === 'api') {
       const result = await loadTeacher()
+      await refreshDesk()
       if (result.status !== 200) return notify(result.message || '刷新失败，请重试', 'error')
     } else await api.load('概览', 'ok')
     notify('概览已刷新', 'ok')

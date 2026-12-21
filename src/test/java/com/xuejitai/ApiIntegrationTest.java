@@ -143,6 +143,105 @@ class ApiIntegrationTest {
         loginAttempts.clear();
     }
 
+    @Test
+    void deskReadIsPersistent() throws Exception {
+        String token = login("20230101");
+        String url = "/api/desk";
+        jdbc.update("update t_batch set status='confirmed' where id in (select batch_id from t_grade where student_no='20230101')");
+        JsonNode first = call(auth(get(url),token),200).at("/data/items/0");
+        assertTrue(first.has("id"));
+        for (int i=0;i<2;i++) call(json(post(url+"/read"),token,java.util.Collections.singletonList(first.get("id").asText())),200);
+        assertTrue(call(auth(get(url),token),200).at("/data/items/0/read").asBoolean());
+        call(auth(get(url+"?term=2026-1"),login("T0012")),200);
+    }
+
+    @Test
+    void compareChangedRoster() throws Exception {
+        Long id = jdbc.queryForObject("select min(b.id) from t_batch b join t_course c on b.course_id=c.id where c.code='CS101'",Long.class);
+        call(json(post("/api/desk/compare?code=CS101&batch="+id),login("T0012"),java.util.Collections.emptyList()),200);
+    }
+
+    @Test
+    void requestLifecycle() throws Exception {
+        String s=login("20230101");
+        call(auth(get("/api/requests"),s),200);
+        Object body=obj("kind","suspended","reason","申请测试");
+        String id=call(json(post("/api/requests"),s,body),200).at("/data/id").asText();
+        call(json(post("/api/requests"),s,body),409);
+        String path="/api/requests/"+id+"/decision";
+        Object decision=obj("state","approved","answer","同意");
+        call(json(post(path),s,decision),403);
+        String admin=loginAdmin();
+        call(json(post(path),admin,decision),200);
+        call(json(post(path),admin,decision),409);
+        assertEquals("suspended",jdbc.queryForObject("select status from t_student where student_no='20230101'",String.class));
+    }
+
+    @Test
+    void submittedBatchRequiresApproval() throws Exception {
+        String t=login("T0012");
+        String id=jdbc.queryForObject("select min(b.id) from t_batch b join t_course c on c.id=b.course_id where c.teacher_no='T0012' and b.status='draft'",String.class);
+        call(json(post("/api/requests"),t,obj("kind","publish","batch",id,"reason","审核")),200);
+        String code=jdbc.queryForObject("select c.code from t_batch b join t_course c on c.id=b.course_id where b.id=?",String.class,id);
+        call(json(post("/api/courses/"+code+"/batches/id-"+id+"/confirm"),t,obj("version",0)),409);
+    }
+
+    @Test
+    void selectionAndMakeup() throws Exception {
+        String s=login("20230101"), t=login("T0012");
+        long id=jdbc.queryForObject("select min(b.id) from t_batch b join t_course c on b.course_id=c.id where c.teacher_no='T0012'",Long.class);
+        jdbc.update("update t_batch set status='draft',class_id=(select class_id from t_student where student_no='20230101') where id=?",id);
+        jdbc.update("delete from t_grade where batch_id=?",id);
+        String path="/api/registration/"+id;
+        call(auth(get("/api/registration"),s),200);
+        call(json(post(path),t,obj("op","capacity","value",1)),200);
+        call(json(post(path),s,obj("op","join")),200);
+        call(json(post(path),s,obj("op","join")),409);
+        call(json(post(path),s,obj("op","drop")),200);
+        call(json(post(path),s,obj("op","join")),200);
+        jdbc.update("update t_grade set score=0 where batch_id=?",id);
+        call(json(post(path),s,obj("op","drop")),400);
+        jdbc.update("update t_batch set status='confirmed' where id=?",id);
+        call(json(post(path),s,obj("op","makeup")),200);
+        call(json(post(path),t,obj("op","result","value",72,"kind","makeup","no","20230101")),200);
+        assertEquals(0,jdbc.queryForObject("select score from t_grade where batch_id=?",Integer.class,id));
+    }
+
+    @Test
+    void supportNeedsFeedbackAndIsScopedToStudent() throws Exception {
+        String t=login("T0012"), s=login("20230101");
+        long id=jdbc.queryForObject("select min(g.id) from t_grade g join t_batch b on g.batch_id=b.id join t_course c on b.course_id=c.id where c.teacher_no='T0012' and g.student_no='20230101'",Long.class);
+        jdbc.update("update t_grade set score=0 where id=?",id);
+        jdbc.update("update t_batch set status='confirmed' where id=(select batch_id from t_grade where id=?)",id);
+        call(auth(get("/api/insights"),t),200);
+        String path="/api/insights/"+id;
+        call(json(post(path),t,obj("action","plan","note","复习")),200);
+        Object close=obj("action","close","note","已跟进");
+        call(json(post(path),t,close),409);
+        call(json(post(path),login("20230102"),obj("action","reply","note","测试")),404);
+        call(json(post(path),s,obj("action","reply","note","已完成")),200);
+        call(json(post(path),t,close),200);
+        assertTrue(call(auth(get("/api/insights"),s),200).toString().contains("已跟进"));
+    }
+
+    @Test
+    void independentApprovalAndStudentReview() throws Exception {
+        String teacher=login("T0012");
+        jdbc.update("insert into t_user(id,username,password,role,display_name,status) values(9001,'T0099','123456','admin','审核人','active')");
+        String admin=login("T0099");
+        long id=jdbc.queryForObject("select min(g.batch_id) from t_grade g join t_batch b on g.batch_id=b.id join t_course c on c.id=b.course_id where c.teacher_no='T0012' and c.code='CS101' and g.student_no='20230101'",Long.class);
+        jdbc.update("update t_batch set status='draft',version=8 where id=?",id);
+        jdbc.update("update t_grade set score=75 where batch_id=?",id);
+        String req=call(json(post("/api/requests"),teacher,obj("kind","publish","batch",id,"reason","请核对")),200).at("/data/id").asText();
+        assertTrue(call(auth(get("/api/requests"),admin),200).toString().contains("20230101"));
+        Object approve=obj("state","approved","answer","核对通过");
+        call(json(post("/api/requests/"+req+"/decision"),admin,approve),200);
+        call(json(post("/api/courses/CS101/batches/id-"+id+"/confirm"),teacher,obj("version",8)),200);
+        String review=call(json(post("/api/requests"),login("20230101"),obj("kind","review","batch",id,"reason","复核")),200).at("/data/id").asText();
+        call(json(post("/api/requests/"+review+"/decision"),teacher,approve),200);
+        assertEquals("draft",jdbc.queryForObject("select status from t_batch where id=?",String.class,id));
+    }
+
     /* ===================== 登录与权限 ===================== */
 
     private String loginAdmin() throws Exception {
