@@ -174,3 +174,8 @@ CREATE TABLE IF NOT EXISTS t_elective (
  batch_id BIGINT NOT NULL, student_no VARCHAR(32) NOT NULL, grade_id BIGINT NOT NULL,
  PRIMARY KEY(batch_id,student_no)
 );
+
+CREATE TABLE IF NOT EXISTS t_support (
+ grade_id BIGINT PRIMARY KEY, plan_text VARCHAR(300) NOT NULL,
+ feedback VARCHAR(300), outcome VARCHAR(300), updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

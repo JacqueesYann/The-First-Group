@@ -207,6 +207,41 @@ class ApiIntegrationTest {
         assertEquals(0,jdbc.queryForObject("select score from t_grade where batch_id=?",Integer.class,id));
     }
 
+    @Test
+    void supportNeedsFeedbackAndIsScopedToStudent() throws Exception {
+        String t=login("T0012"), s=login("20230101");
+        long id=jdbc.queryForObject("select min(g.id) from t_grade g join t_batch b on g.batch_id=b.id join t_course c on b.course_id=c.id where c.teacher_no='T0012' and g.student_no='20230101'",Long.class);
+        jdbc.update("update t_grade set score=0 where id=?",id);
+        jdbc.update("update t_batch set status='confirmed' where id=(select batch_id from t_grade where id=?)",id);
+        call(auth(get("/api/insights"),t),200);
+        String path="/api/insights/"+id;
+        call(json(post(path),t,obj("action","plan","note","复习")),200);
+        Object close=obj("action","close","note","已跟进");
+        call(json(post(path),t,close),409);
+        call(json(post(path),login("20230102"),obj("action","reply","note","测试")),404);
+        call(json(post(path),s,obj("action","reply","note","已完成")),200);
+        call(json(post(path),t,close),200);
+        assertTrue(call(auth(get("/api/insights"),s),200).toString().contains("已跟进"));
+    }
+
+    @Test
+    void independentApprovalAndStudentReview() throws Exception {
+        String teacher=login("T0012");
+        jdbc.update("insert into t_user(id,username,password,role,display_name,status) values(9001,'T0099','123456','admin','审核人','active')");
+        String admin=login("T0099");
+        long id=jdbc.queryForObject("select min(g.batch_id) from t_grade g join t_batch b on g.batch_id=b.id join t_course c on c.id=b.course_id where c.teacher_no='T0012' and c.code='CS101' and g.student_no='20230101'",Long.class);
+        jdbc.update("update t_batch set status='draft',version=8 where id=?",id);
+        jdbc.update("update t_grade set score=75 where batch_id=?",id);
+        String req=call(json(post("/api/requests"),teacher,obj("kind","publish","batch",id,"reason","请核对")),200).at("/data/id").asText();
+        assertTrue(call(auth(get("/api/requests"),admin),200).toString().contains("20230101"));
+        Object approve=obj("state","approved","answer","核对通过");
+        call(json(post("/api/requests/"+req+"/decision"),admin,approve),200);
+        call(json(post("/api/courses/CS101/batches/id-"+id+"/confirm"),teacher,obj("version",8)),200);
+        String review=call(json(post("/api/requests"),login("20230101"),obj("kind","review","batch",id,"reason","复核")),200).at("/data/id").asText();
+        call(json(post("/api/requests/"+review+"/decision"),teacher,approve),200);
+        assertEquals("draft",jdbc.queryForObject("select status from t_batch where id=?",String.class,id));
+    }
+
     /* ===================== 登录与权限 ===================== */
 
     private String loginAdmin() throws Exception {

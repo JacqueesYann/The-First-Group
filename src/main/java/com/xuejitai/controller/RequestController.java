@@ -27,10 +27,17 @@ public class RequestController {
 
     @GetMapping
     public ApiResponse list() {
-        String scope = Guards.isAdmin() ? "1=1" : "handler=?";
+        String scope = Guards.isAdmin() ? "(handler=? or kind<>'review')" : "handler=?";
         List<Map<String,Object>> records = db.queryForList(
-            "select * from t_request where applicant=? or "+scope+" order by created_at desc",
-            Guards.isAdmin() ? new Object[]{user()} : new Object[]{user(),user()});
+            "select r.*,concat('',r.batch_id) as batch_ref from t_request r where applicant=? or "+scope+" order by created_at desc",
+            user(),user());
+        if (Guards.isAdmin()) {
+            for (Map<String,Object> r:records) {
+                if ("publish".equals(r.get("kind")) && "pending".equals(r.get("state")))
+                    r.put("preview",db.queryForList("select g.student_no,g.score from t_grade g join t_batch b on b.id=g.batch_id where g.batch_id=? and b.version=? order by g.student_no",
+                        r.get("batch_id"),r.get("revision")));
+            }
+        }
         String filter = student() ? "join t_grade g on g.batch_id=b.id where g.student_no=? and b.status='confirmed'"
             : "where c.teacher_no=? and b.status='draft'";
         return ApiResponse.ok(map("admin",Guards.isAdmin(),"records",records,"options",db.queryForList(

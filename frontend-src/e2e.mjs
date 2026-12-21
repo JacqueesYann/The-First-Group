@@ -54,6 +54,19 @@ try {
       button(p,'保存草稿').click()])
     assert.equal(res.status(), status)
   }
+  for (const [user,width] of [['T0012',1366],['20230101',390]]) {
+    const p = await login(user,width)
+    await button(p,'业务中心').click()
+    await p.getByRole('heading',{name:'发起申请'}).waitFor()
+    for (const [tab,route] of [['选课与考试','registration'],['分析与帮扶','insights']]) {
+      const [response] = await Promise.all([p.waitForResponse(r=>r.url().endsWith('/api/'+route)),button(p,tab).click()])
+      assert.equal(response.status(),200)
+    }
+    await p.getByRole('heading',{name:'学业预警与帮扶'}).waitFor()
+    assert.ok(await p.locator('dialog.center').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+    await p.close()
+  }
+  console.log('PASS: teacher and mobile student business center')
   const a = await workspace(), b = await workspace()
   await note(a).fill('第一次核验')
   await save(a,200)

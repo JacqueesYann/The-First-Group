@@ -1,6 +1,7 @@
 <script setup>
 import RegistrationPanel from './RegistrationPanel.vue'
-const opened=ref(false)
+import InsightsPanel from './InsightsPanel.vue'
+const opened=ref(false), tab=ref('申请审批')
 import {ref} from 'vue'
 import {store} from '../services/store.js'
 import {get,post} from '../services/http.js'
@@ -36,6 +37,8 @@ function decide(r,state){
 <button class="entry" @click="opened=true;dialog.showModal();run()">业务中心</button>
 <dialog ref="dialog" class="center" aria-label="业务中心" @close="opened=false">
 <header><strong>业务中心</strong><button @click="dialog.close()">关闭</button></header>
+<nav aria-label="业务分类"><button v-for="name in ['申请审批','选课与考试','分析与帮扶']" :key="name" :aria-pressed="tab===name" @click="tab=name">{{name}}</button></nav>
+<template v-if="tab==='申请审批'">
 <p role="status">{{message}}</p>
 <section>
 <h3>发起申请</h3>
@@ -56,7 +59,9 @@ function decide(r,state){
 <h3>申请与审批记录</h3>
 <p v-if="!data.records.length">暂无记录</p>
 <article v-for="r in data.records" :key="r.id">
-<strong>{{labels[r.kind]}} · {{r.subject}} {{r.batch_id?'#'+r.batch_id:''}}</strong> · {{states[r.state]}}
+<strong>{{labels[r.kind]}} · {{r.subject}} {{r.batch_ref?'#'+r.batch_ref:''}}</strong> · {{states[r.state]}}
+<details v-if="r.preview"><summary>核对送审版本 {{r.revision}} · {{r.preview.length}} 条成绩</summary>
+<p v-for="g in r.preview" :key="g.student_no">{{g.student_no}} · {{g.score??'未录入'}}</p></details>
 <p>{{r.applicant}} · {{r.reason}}</p>
 <p v-if="r.answer">处理人 {{r.handler}} · {{r.answer}}</p>
 <div v-if="r.state==='pending' && r.applicant!==store.session.username && (r.kind==='review'?r.handler===store.session.username:data.admin)">
@@ -66,7 +71,9 @@ function decide(r,state){
 </div>
 </article>
 </section>
-<section v-if="opened"><RegistrationPanel /></section>
+</template>
+<section v-if="opened && tab==='选课与考试'"><RegistrationPanel /></section>
+<section v-if="opened && tab==='分析与帮扶'"><InsightsPanel /></section>
 </dialog>
 </template>
 <style scoped>
@@ -88,4 +95,7 @@ button,input,select{font:inherit;cursor:pointer}
 input{flex:1;min-width:125px}
 p{margin:6px 0}
 [role=status]{color:#99431c}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.center nav button[aria-pressed=false]{background:white;color:#263d36}
+@media(max-width:520px){.center{padding:14px}.center nav button{padding:6px;font-size:13px}}
 </style>
