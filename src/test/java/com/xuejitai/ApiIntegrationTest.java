@@ -186,6 +186,27 @@ class ApiIntegrationTest {
         call(json(post("/api/courses/"+code+"/batches/id-"+id+"/confirm"),t,obj("version",0)),409);
     }
 
+    @Test
+    void selectionAndMakeup() throws Exception {
+        String s=login("20230101"), t=login("T0012");
+        long id=jdbc.queryForObject("select min(b.id) from t_batch b join t_course c on b.course_id=c.id where c.teacher_no='T0012'",Long.class);
+        jdbc.update("update t_batch set status='draft',class_id=(select class_id from t_student where student_no='20230101') where id=?",id);
+        jdbc.update("delete from t_grade where batch_id=?",id);
+        String path="/api/registration/"+id;
+        call(auth(get("/api/registration"),s),200);
+        call(json(post(path),t,obj("op","capacity","value",1)),200);
+        call(json(post(path),s,obj("op","join")),200);
+        call(json(post(path),s,obj("op","join")),409);
+        call(json(post(path),s,obj("op","drop")),200);
+        call(json(post(path),s,obj("op","join")),200);
+        jdbc.update("update t_grade set score=0 where batch_id=?",id);
+        call(json(post(path),s,obj("op","drop")),400);
+        jdbc.update("update t_batch set status='confirmed' where id=?",id);
+        call(json(post(path),s,obj("op","makeup")),200);
+        call(json(post(path),t,obj("op","result","value",72,"kind","makeup","no","20230101")),200);
+        assertEquals(0,jdbc.queryForObject("select score from t_grade where batch_id=?",Integer.class,id));
+    }
+
     /* ===================== 登录与权限 ===================== */
 
     private String loginAdmin() throws Exception {

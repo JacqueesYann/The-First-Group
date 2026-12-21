@@ -34,7 +34,7 @@ public class RequestController {
         String filter = student() ? "join t_grade g on g.batch_id=b.id where g.student_no=? and b.status='confirmed'"
             : "where c.teacher_no=? and b.status='draft'";
         return ApiResponse.ok(map("admin",Guards.isAdmin(),"records",records,"options",db.queryForList(
-            "select b.id,c.name,b.class_name,b.semester_id from t_batch b join t_course c on c.id=b.course_id "+filter,user())));
+            "select concat('',b.id) as id,c.name,b.class_name,b.semester_id from t_batch b join t_course c on c.id=b.course_id "+filter,user())));
     }
 
     private String text(Map<String,String> body,String field) {

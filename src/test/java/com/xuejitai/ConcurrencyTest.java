@@ -103,9 +103,43 @@ class ConcurrencyTest {
         assertEquals(version + 1, batch(token).path("batch").path("version").asInt());
     }
 
-    private String login() throws Exception {
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate db;
+
+    @Test
+    void lastSeatGoesToOnlyOneStudent() throws Exception {
+        long id=9812345L;
+        db.update("insert into t_batch(id,course_id,class_id,semester_id,class_name,status) select ?,min(course_id),(select class_id from t_student where student_no='20230101'),'test-seat','并发班','empty' from t_batch",id);
+        db.update("insert into t_offering values(?,1)",id);
+        ExecutorService pool=Executors.newFixedThreadPool(2);
+        CountDownLatch go=new CountDownLatch(1);
+        List<Future<Integer>> attempts=new ArrayList<>();
+        try {
+            for (String no : new String[]{"20230101","20230102"}) {
+                String token=loginAs(no);
+                attempts.add(pool.submit(() -> {
+                    go.await();
+                    return mvc.perform(post("/api/registration/"+id).header("Authorization","Bearer "+token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"op\":\"join\"}")).andReturn().getResponse().getStatus();
+                }));
+            }
+            go.countDown();
+            List<Integer> statuses=new ArrayList<>();
+            for (Future<Integer> attempt:attempts) statuses.add(attempt.get());
+            java.util.Collections.sort(statuses);
+            assertEquals(java.util.Arrays.asList(200,409),statuses);
+            assertEquals(1,db.queryForObject("select count(*) from t_grade where batch_id=?",Integer.class,id));
+        } finally {
+            pool.shutdownNow();
+            for (String table:new String[]{"t_elective","t_grade","t_offering"}) db.update("delete from "+table+" where batch_id=?",id);
+            db.update("delete from t_batch where id=?",id);
+        }
+    }
+
+    private String login() throws Exception { return loginAs("T0012"); }
+
+    private String loginAs(String account) throws Exception {
         ObjectNode body = om.createObjectNode();
-        body.put("username", "T0012");
+        body.put("username", account);
         body.put("password", "123456");
         String json = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(om.writeValueAsBytes(body))).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);

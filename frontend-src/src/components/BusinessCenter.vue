@@ -1,4 +1,6 @@
 <script setup>
+import RegistrationPanel from './RegistrationPanel.vue'
+const opened=ref(false)
 import {ref} from 'vue'
 import {store} from '../services/store.js'
 import {get,post} from '../services/http.js'
@@ -31,8 +33,8 @@ function decide(r,state){
 }
 </script>
 <template>
-<button class="entry" @click="dialog.showModal();run()">业务中心</button>
-<dialog ref="dialog" class="center" aria-label="业务中心">
+<button class="entry" @click="opened=true;dialog.showModal();run()">业务中心</button>
+<dialog ref="dialog" class="center" aria-label="业务中心" @close="opened=false">
 <header><strong>业务中心</strong><button @click="dialog.close()">关闭</button></header>
 <p role="status">{{message}}</p>
 <section>
@@ -64,9 +66,13 @@ function decide(r,state){
 </div>
 </article>
 </section>
+<section v-if="opened"><RegistrationPanel /></section>
 </dialog>
 </template>
 <style scoped>
+.center :deep(section button),.center :deep(section input){padding:7px 10px;margin:4px;border-radius:8px;border:1px solid #ddd;max-width:100%}
+.center :deep(section button){background:#263d36;color:white;cursor:pointer}
+.center :deep(article){padding:10px 0;border-top:1px solid #ddd}
 .entry{font-size:13px;white-space:nowrap;color:inherit}
 .center{margin:auto;width:min(720px,95vw);max-height:85vh;border:0;border-radius:18px;padding:24px;background:#faf9f6;color:#252a28;overflow:auto;font-size:14px;line-height:1.7;text-align:left;white-space:normal}
 .center::backdrop{background:#17191666}
