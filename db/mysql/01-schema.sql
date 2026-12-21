@@ -148,3 +148,8 @@ CREATE TABLE t_student_course (
   PRIMARY KEY (id),
   KEY idx_sc_student_semester (student_no, semester_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='学生选课成绩（历史学期与共同课）';
+CREATE TABLE IF NOT EXISTS t_seen (
+  account VARCHAR(32) NOT NULL,
+  event_key VARCHAR(80) NOT NULL,
+  PRIMARY KEY(account,event_key)
+);

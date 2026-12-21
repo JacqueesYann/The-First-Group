@@ -143,6 +143,24 @@ class ApiIntegrationTest {
         loginAttempts.clear();
     }
 
+    @Test
+    void deskReadIsPersistent() throws Exception {
+        String token = login("20230101");
+        String url = "/api/desk";
+        jdbc.update("update t_batch set status='confirmed' where id in (select batch_id from t_grade where student_no='20230101')");
+        JsonNode first = call(auth(get(url),token),200).at("/data/items/0");
+        assertTrue(first.has("id"));
+        for (int i=0;i<2;i++) call(json(post(url+"/read"),token,java.util.Collections.singletonList(first.get("id").asText())),200);
+        assertTrue(call(auth(get(url),token),200).at("/data/items/0/read").asBoolean());
+        call(auth(get(url+"?term=2026-1"),login("T0012")),200);
+    }
+
+    @Test
+    void compareChangedRoster() throws Exception {
+        Long id = jdbc.queryForObject("select min(b.id) from t_batch b join t_course c on b.course_id=c.id where c.code='CS101'",Long.class);
+        call(json(post("/api/desk/compare?code=CS101&batch="+id),login("T0012"),java.util.Collections.emptyList()),200);
+    }
+
     /* ===================== 登录与权限 ===================== */
 
     private String loginAdmin() throws Exception {
