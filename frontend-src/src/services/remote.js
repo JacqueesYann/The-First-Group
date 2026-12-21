@@ -291,6 +291,12 @@ export const downloadGradesCsv = (code, klass) =>
   request('GET', `/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/grades.csv`,
     undefined, { responseType: 'csv' })
 
+/* 学生成绩复核申请 */
+export const submitReview = (batchId, reason) => post('/api/student/reviews', { batchId, reason })
+export const myReviews = () => get('/api/student/reviews')
+export const teacherReviews = (status = 'pending') => get('/api/teacher/reviews?status=' + encodeURIComponent(status))
+export const decideReview = (id, action, payload) => post(`/api/teacher/reviews/${id}/${action}`, payload)
+
 export const readBatch = (code, klass) =>
   get(`/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}`)
 

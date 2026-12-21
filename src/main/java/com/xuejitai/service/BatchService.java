@@ -12,6 +12,7 @@ import com.xuejitai.entity.Batch;
 import com.xuejitai.entity.Clazz;
 import com.xuejitai.entity.Course;
 import com.xuejitai.entity.Grade;
+import com.xuejitai.entity.GradeReview;
 import com.xuejitai.entity.Student;
 import com.xuejitai.entity.User;
 import com.xuejitai.mapper.BatchMapper;
@@ -52,10 +53,12 @@ public class BatchService {
     private final ChangeService changeService;
     private final UserMapper userMapper;
     private final SemesterMapper semesterMapper;
+    private final com.xuejitai.mapper.GradeReviewMapper gradeReviewMapper;
 
     public BatchService(BatchMapper batchMapper, GradeMapper gradeMapper, StudentMapper studentMapper,
                         CourseService courseService, ClassService classService, ChangeService changeService,
-                        UserMapper userMapper, SemesterMapper semesterMapper) {
+                        UserMapper userMapper, SemesterMapper semesterMapper,
+                        com.xuejitai.mapper.GradeReviewMapper gradeReviewMapper) {
         this.semesterMapper = semesterMapper;
         this.batchMapper = batchMapper;
         this.gradeMapper = gradeMapper;
@@ -64,6 +67,7 @@ public class BatchService {
         this.classService = classService;
         this.changeService = changeService;
         this.userMapper = userMapper;
+        this.gradeReviewMapper = gradeReviewMapper;
     }
 
     public Batch requireBatch(String code, String klass) {
@@ -244,6 +248,20 @@ public class BatchService {
         batch.setStatus("confirmed");
         batch.setConfirmedAt(ScoreUtil.now());
         persist(batch);
+
+        // 复核闭环：教师核准的申请在本批次重新确认后自动完成，学生端可见更正后的成绩
+        String owner = courseService.requireCourse(code).getTeacherNo();
+        List<GradeReview> approved = gradeReviewMapper.selectList(
+                new QueryWrapper<GradeReview>().eq("batch_id", batch.getId()).eq("status", "approved"));
+        for (GradeReview review : approved) {
+            review.setStatus("completed");
+            review.setHandledAt(ScoreUtil.now());
+            gradeReviewMapper.updateById(review);
+            changeService.logForCourse(code, owner, review.getStudentNo() + " " + review.getStudentName(),
+                    "复核更正成绩已重新公布", String.valueOf(review.getNewScore()), "已公布",
+                    "复核申请随批次重新确认完成", "mint", "review");
+        }
+
         changeService.log(code, code + " × " + klass, "批次状态 草稿 → 已确认", "草稿", "已确认",
                 "全班成绩均合法，最终确认并公布", "mint", "batch");
         return ApiResponse.map("batch", Stats.batchView(batch, grades));

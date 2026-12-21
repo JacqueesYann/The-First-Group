@@ -7,7 +7,7 @@ import { go, route } from '../services/router.js'
 import { logoutSession, notify, semesters, store } from '../services/store.js'
 import { PASS_LINE, student } from '../data/mock.js'
 import { plainText } from '../services/text.js'
-import { downloadTranscript } from '../services/remote.js'
+import { downloadTranscript, myReviews, submitReview as submitReviewApi } from '../services/remote.js'
 
 const GradeCharts = defineAsyncComponent(() => import('../components/GradeCharts.vue'))
 const props = defineProps({ state: { type: Object, default: null } })
@@ -168,6 +168,7 @@ function apply() {
   else if (v === 'pass') banner.value = { tone: 'ok', text: '大学英语（三）86/100：已公布且及格，已计入平均分。' }
   else if (v === 'zero') banner.value = { tone: 'warn', text: '操作系统 0/100：0 分是教师最终确认后的合法成绩，判为不及格。' }
   else if (v === 'nomatch') { filter.value = 'published'; query.value = 'zzz' }
+  void loadReviews()
 }
 
 function retry() {
@@ -197,9 +198,49 @@ async function exportTranscript() {
   }
 }
 
+const reviews = ref([])
+const reviewDialog = ref(null)
+const reviewReason = ref('')
+const REVIEW_STATUS = { pending: '待教师处理', approved: '已核准 · 待重新公布', rejected: '已驳回', completed: '已完成' }
+
+async function loadReviews() {
+  if (store.mode !== 'api') { reviews.value = []; return }
+  try {
+    const res = await myReviews()
+    if (res.status === 200) reviews.value = res.data || []
+  } catch { reviews.value = [] }
+}
+
+function activeReview(batchId) {
+  return reviews.value.find(r => String(r.batchId) === String(batchId) && ['pending', 'approved'].includes(r.status))
+}
+
+function openReviewDialog(g) {
+  if (store.mode !== 'api') { notify('成绩复核需要连接真实服务', 'error'); return }
+  reviewDialog.value = { batchId: g.batchId, course: g.name, score: g.score }
+  reviewReason.value = ''
+}
+
+async function submitReviewNow() {
+  if (!reviewDialog.value) return
+  try {
+    const res = await submitReviewApi(reviewDialog.value.batchId, reviewReason.value)
+    if (res.status < 200 || res.status >= 300) {
+      notify(res.message || '提交失败', 'error')
+      return
+    }
+    notify('复核申请已提交', 'ok')
+    reviewDialog.value = null
+    await loadReviews()
+  } catch (error) {
+    notify(error?.message || '提交复核申请失败', 'error')
+  }
+}
+
 function changeTerm() {
   clearFilters()
   banner.value = null
+  void loadReviews()
 }
 
 async function logout() {
@@ -317,6 +358,15 @@ async function logout() {
                 <div><dt>成绩等级</dt><dd>{{ isPub(g) ? gradeOf(g) : '待公布' }}</dd></div>
                 <div><dt>学分</dt><dd>{{ creditOf(g) ?? '—' }}</dd></div>
                   <div><dt>绩点</dt><dd>{{ pointOf(g)?.toFixed(1) ?? '—' }}</dd></div>
+                <div v-if="isPub(g)" class="review-row">
+                  <dt>成绩复核</dt>
+                  <dd>
+                    <button v-if="activeReview(g.batchId)" class="link-btn" type="button" disabled>
+                      {{ REVIEW_STATUS[activeReview(g.batchId).status] }}
+                    </button>
+                    <button v-else class="link-btn" type="button" @click="openReviewDialog(g)">申请复核</button>
+                  </dd>
+                </div>
               </dl>
             </details>
           </div>
@@ -326,8 +376,39 @@ async function logout() {
           </div>
           <p class="result-note" v-if="filtered.some(isPub)">满分 100 分 · {{ PASS_LINE }} 分及格 · 待公布课程不计入平均分和及格率</p>
         </section>
+        <section class="card panel" aria-label="成绩复核申请">
+          <div class="panel-head">
+            <h2 class="panel-title">成绩复核申请</h2>
+            <span class="spacer" />
+            <button class="link-btn" type="button" @click="loadReviews">刷新</button>
+          </div>
+          <p v-if="!reviews.length" class="panel-hint">暂无申请。对已公布成绩有疑问，可在课程详情中点击「申请复核」。</p>
+          <div v-for="r in reviews" :key="r.id" class="list-card">
+            <h4>{{ r.courseName }} · {{ REVIEW_STATUS[r.status] || r.status }}</h4>
+            <div class="sub">{{ r.reason }}</div>
+            <div class="meta-row">
+              <span><Icon name="clock" :size="13" />{{ r.createdAt }}</span>
+              <span>原成绩 {{ r.scoreBefore }}<template v-if="r.newScore != null"> → 核准 {{ r.newScore }}</template></span>
+            </div>
+            <div v-if="r.reply" class="reason">教师回复：{{ plainText(r.reply) }}</div>
+          </div>
+        </section>
       </template>
     </div>
+    <dialog v-if="reviewDialog" class="dialog-backdrop" open>
+      <section class="dialog-card">
+        <h2 class="panel-title">申请成绩复核</h2>
+        <p class="panel-hint">{{ reviewDialog.course }} · 当前成绩 {{ reviewDialog.score }} 分</p>
+        <label class="input">
+          <span>复核理由（5–300 字）</span>
+          <textarea v-model="reviewReason" rows="4" maxlength="300" placeholder="请说明你认为成绩需要核对的原因"></textarea>
+        </label>
+        <div class="dialog-actions">
+          <button class="btn btn-ghost" type="button" @click="reviewDialog = null">取消</button>
+          <button class="btn btn-primary" type="button" :disabled="reviewReason.trim().length < 5" @click="submitReviewNow">提交申请</button>
+        </div>
+      </section>
+    </dialog>
   </AppShell>
 </template>
 

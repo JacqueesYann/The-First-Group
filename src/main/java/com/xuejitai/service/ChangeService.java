@@ -45,9 +45,16 @@ public class ChangeService {
 
     public void log(String courseCode, String target, String changeText, String from, String to,
                     String reason, String tone, String kind) {
+        logForCourse(courseCode, courseCode == null ? null : AuthContext.username(),
+                target, changeText, from, to, reason, tone, kind);
+    }
+
+    /** 明确指定课程归属人的审计记录（学生提交复核时归属任课教师）。 */
+    public void logForCourse(String courseCode, String owner, String target, String changeText,
+                             String from, String to, String reason, String tone, String kind) {
         ChangeLog row = new ChangeLog();
         row.setCourseCode(courseCode);
-        row.setCourseOwner(courseCode == null ? null : AuthContext.username());
+        row.setCourseOwner(owner);
         row.setTarget(target);
         row.setChangeText(changeText);
         row.setFromValue(from);

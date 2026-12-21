@@ -68,7 +68,8 @@
 |---|---|
 | 产品与需求 | [产品调研](docs/product-research.md)、[需求规格](docs/requirements-spec.md)、[用户故事与验收标准](docs/user-stories.md) |
 | 接口与设计 | [接口契约（唯一事实源）](docs/api-contract.md)、[架构设计](docs/architecture.md)、[数据库设计](docs/database.md)、[关键决策记录](docs/decisions.md) |
-| 质量与验收 | [测试说明](docs/testing.md)、[五维验收记录](docs/acceptance-rubric.md)、[并发负载压测记录](docs/load-test-report.md)、[成绩复核说明](docs/grade-review.md)、[风险登记册](docs/risk-register.md) |
+| 质量与验收 | [测试说明](docs/testing.md)、[五维验收记录](docs/acceptance-rubric.md)、[H2/MySQL 压测对比](docs/load-test-comparison.md)、[多实例一致性验证](docs/multi-instance-report.md)、[运行观测](docs/performance-observability.md)、[成绩复核说明](docs/grade-review.md)、[风险登记册](docs/risk-register.md) |
+| 业务流程 | [成绩复核申请](docs/grade-review-flow.md) |
 | 部署与使用 | [部署运维手册](docs/deployment.md)、[使用手册](docs/user-guide.md)、[演示脚本](docs/demo-script.md)、[交付清单](docs/delivery-checklist.md) |
 | 协作与治理 | [贡献指南](CONTRIBUTING.md)、[变更日志](CHANGELOG.md)、[项目计划](docs/project-plan.md)、[MIT License](LICENSE) |
 
@@ -445,3 +446,4 @@ Copy-Item -Force target\xuejitai-backend-1.2.0.jar app.jar
 | 45 | 2026-12-21 | 申请审批 | 增加送审、复核、休复学审批及版本校验。 |
 | 46 | 2026-12-21 | 选课与考试 | 并发争抢最后一个名额时仅一人成功。补考与重修独立记分。 |
 | 47 | 2026-12-21 | 分析与帮扶 | 新增学期趋势、异常提示与帮扶反馈，更新交付包。详见 [PR #8](https://github.com/JacqueesYann/The-First-Group/pull/8)。 |
+| 48 | 2026-12-21 | 多实例一致性、运行观测与成绩复核闭环 | 新增 `t_login_attempt` 共享表并迁移未知账号限流，彻底消除多实例差异；`tools/multi-instance-check.py` 两实例验证通过。新增 H2/MySQL 压测对比、JVM 内存/请求耗时/慢 SQL 观测接口 `GET /api/metrics`。实现学生成绩复核申请闭环（提交/核准/驳回/重新确认完成）与审计，接口契约升至 v1.3，应用版本统一为 1.3.0。 |

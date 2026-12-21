@@ -72,3 +72,10 @@ dd { margin: 4px 0 0; overflow-wrap: anywhere }
   .ordering { margin-left: auto }
   dl { padding: 16px; gap: 16px 24px }
 }
+
+.review-row { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 8px }
+.review-row dd .link-btn { color: var(--accent); text-decoration: underline }
+.dialog-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(15,23,42,.45); padding: 16px }
+.dialog-card { width: min(460px,100%); background: var(--surface); color: var(--ink); border-radius: 14px; padding: 20px; display: grid; gap: 12px }
+.dialog-card textarea { width: 100%; resize: vertical; font: inherit }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px }

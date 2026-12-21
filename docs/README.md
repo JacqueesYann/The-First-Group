@@ -42,6 +42,10 @@
 | [deployment.md](deployment.md) | 交付包、配置项、MySQL 切换、旧库升级、故障排查 | 部署操作手册 | 运维、交付 |
 | [testing.md](testing.md) | 测试分层、测试资产、运行方式与覆盖边界 | 测试说明 | 开发、测试 |
 | [load-test-report.md](load-test-report.md) | 2000 行 CSV 导入、200 并发保存的实测数据与边界 | 压测证据 | 开发、评审 |
+| [load-test-comparison.md](load-test-comparison.md) | H2 与 MySQL 的负载压测对比 | 压测证据 | 开发、评审 |
+| [multi-instance-report.md](multi-instance-report.md) | 多实例共享登录限流一致性验证 | 验证证据 | 开发、评审 |
+| [performance-observability.md](performance-observability.md) | 请求耗时分布、慢 SQL 与 JVM 内存观测 | 运维说明 | 开发、运维 |
+| [grade-review-flow.md](grade-review-flow.md) | 学生成绩复核申请的状态流转、审计与界面 | 业务说明 | 教师、学生、开发 |
 | [user-guide.md](user-guide.md) | 各角色操作手册 | 使用说明 | 教师、学生、管理员 |
 | [demo-script.md](demo-script.md) | 演示流程与预期现象 | 演示脚本 | 演示、验收 |
 | [decisions.md](decisions.md) | 关键取舍的背景、决策与后果 | 决策记录 | 开发、维护 |

@@ -7,6 +7,7 @@ USE xuejitai;
 
 DROP TABLE IF EXISTS t_student_course;
 DROP TABLE IF EXISTS t_status_change;
+DROP TABLE IF EXISTS t_grade_review;
 DROP TABLE IF EXISTS t_change;
 DROP TABLE IF EXISTS t_grade;
 DROP TABLE IF EXISTS t_batch;
@@ -14,7 +15,16 @@ DROP TABLE IF EXISTS t_course;
 DROP TABLE IF EXISTS t_student;
 DROP TABLE IF EXISTS t_class;
 DROP TABLE IF EXISTS t_semester;
+DROP TABLE IF EXISTS t_login_attempt;
 DROP TABLE IF EXISTS t_user;
+
+CREATE TABLE t_login_attempt (
+  username       VARCHAR(64)  NOT NULL COMMENT '小写登录名（不存在的账号）',
+  failed_attempts INT         NOT NULL DEFAULT 0 COMMENT '连续失败次数',
+  locked_until   VARCHAR(30)  NULL COMMENT '锁定截止时间（ISO-8601）',
+  updated_at     VARCHAR(30)  NOT NULL COMMENT '最近更新时间',
+  PRIMARY KEY (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='未知账号登录失败计数（多实例共享）';
 
 CREATE TABLE t_user (
   id           BIGINT      NOT NULL COMMENT '主键（MyBatis-Plus 雪花算法生成）',
@@ -93,6 +103,30 @@ CREATE TABLE t_grade (
   PRIMARY KEY (id),
   UNIQUE KEY uk_grade_batch_student (batch_id, student_no)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='成绩明细';
+
+-- 学生成绩复核申请：pending → approved / rejected；approved 在批次重新确认后 → completed
+CREATE TABLE t_grade_review (
+  id            BIGINT       NOT NULL COMMENT '雪花主键',
+  student_no    VARCHAR(20)  NOT NULL COMMENT '学号',
+  student_name  VARCHAR(50)  NOT NULL COMMENT '姓名快照',
+  course_code   VARCHAR(16)  NOT NULL COMMENT '课程代码',
+  course_name   VARCHAR(80)  NOT NULL COMMENT '课程名称快照',
+  batch_id      BIGINT       NOT NULL COMMENT '关联批次',
+  klass_name    VARCHAR(50)  NOT NULL COMMENT '班级名称快照',
+  semester_id   VARCHAR(16)  NOT NULL COMMENT '学期',
+  score_before  INT          NULL COMMENT '申请时成绩',
+  reason        VARCHAR(300) NOT NULL COMMENT '申请理由',
+  status        VARCHAR(16)  NOT NULL COMMENT 'pending/approved/rejected/completed',
+  new_score     INT          NULL COMMENT '核准后的新成绩',
+  reply         VARCHAR(300) NULL COMMENT '教师回复',
+  handler       VARCHAR(50)  NULL COMMENT '处理人',
+  created_at    VARCHAR(30)  NOT NULL COMMENT '申请时间',
+  handled_at    VARCHAR(30)  NULL COMMENT '处理时间',
+  PRIMARY KEY (id),
+  KEY idx_review_student (student_no, created_at),
+  KEY idx_review_course (course_code, status),
+  KEY idx_review_batch (batch_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='学生成绩复核申请';
 
 CREATE TABLE t_change (
   id          BIGINT       NOT NULL,

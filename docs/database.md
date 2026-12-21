@@ -166,6 +166,35 @@
 
 索引：`idx_sc_student_semester(student_no, semester_id)`。
 
+### 2.11 未知账号限流 `t_login_attempt`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `username` | VARCHAR(64) PK | 小写登录名；不存在的账号也在此表计数 |
+| `failed_attempts` | INT | 连续失败次数，原子递增 |
+| `locked_until` | VARCHAR(30) | 锁定截止时间（ISO-8601），可为空 |
+| `updated_at` | VARCHAR(30) | 最近更新时间 |
+
+已存在账号的失败计数仍写在 `t_user.failed_attempts / locked_until`；两处都用原子递增 SQL，多实例共享同一份状态。
+
+### 2.12 成绩复核申请 `t_grade_review`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | BIGINT PK | 雪花主键 |
+| `student_no` / `student_name` | VARCHAR(20/50) | 申请人学号与姓名快照 |
+| `course_code` / `course_name` | VARCHAR(16/80) | 课程代码与名称快照 |
+| `batch_id` / `klass_name` / `semester_id` | BIGINT / VARCHAR(50) / VARCHAR(16) | 关联批次与班级、学期快照 |
+| `score_before` | INT | 申请时已公布成绩 |
+| `reason` | VARCHAR(300) | 申请理由（5–300 字） |
+| `status` | VARCHAR(16) | `pending` / `approved` / `rejected` / `completed` |
+| `new_score` | INT | 教师核准后的成绩 |
+| `reply` / `handler` / `handled_at` | VARCHAR(300) / VARCHAR(50) / VARCHAR(30) | 教师回复、处理人、处理时间 |
+| `created_at` | VARCHAR(30) | 申请时间 |
+
+索引：`idx_review_student(student_no, created_at)`、`idx_review_course(course_code, status)`、`idx_review_batch(batch_id, status)`。
+状态流转与审计见 [grade-review-flow.md](grade-review-flow.md)。
+
 ## 3. 逻辑关系
 
 ```
@@ -195,6 +224,7 @@ t_semester(id) ──1:N── t_batch(semester_id) / t_student_course(semester_
 | H2 种子 | `src/main/resources/data-h2.sql` | 仅 `t_user` 为空时由 `SeedInitializer` 导入一次；删除 `data/` 即可复位 |
 | MySQL 全新初始化 | `db/mysql/01-schema.sql` → `02-seed.sql` | **01 会 DROP 重建全部表**，只用于全新库 |
 | MySQL 1.0/1.1 旧库升 1.2 | `db/mysql/03-grade-remark.sql` → `db/mysql/04-upgrade-1.2.sql` | 仅补缺失列、可重复执行；新增列默认 `owner_no=''`、`credits=2`，需复核归属与学分 |
+| MySQL 1.2 旧库升 1.3 | `db/mysql/05-upgrade-login-attempt.sql` → `db/mysql/06-upgrade-grade-review.sql` | 补建未知账号限流表与成绩复核申请表；可重复执行，先备份 |
 | 旧库批次缺少学期 | `tools/BatchTermMigration.java` | 按批次生成待确认清单并人工填写学期映射，见 [deployment.md](deployment.md) |
 | 种子生成 | `tools/gen-seed.py` | 同一数据源生成 H2 与 MySQL 两份种子 |
 

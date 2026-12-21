@@ -18,6 +18,7 @@
 import argparse
 import atexit
 import json
+import os
 import shutil
 import ssl
 import subprocess
@@ -118,6 +119,73 @@ def grant_admin(h2_jar, db_dir):
                     '-user', 'sa', '-password', '', '-sql', sql], check=True, capture_output=True)
 
 
+def mysql_base(bin_dir, port):
+    return [str(Path(bin_dir) / 'mysql.exe'), '--protocol=tcp', '-h127.0.0.1',
+            '-P' + str(port), '-uroot', '--default-character-set=utf8mb4']
+
+
+def start_mysql(bin_dir, datadir, port):
+    mysqld = str(Path(bin_dir) / 'mysqld.exe')
+    datadir = str(Path(datadir).resolve())
+    result = subprocess.run([mysqld, '--initialize-insecure', '--datadir=' + datadir,
+                             '--basedir=' + str(Path(bin_dir).parent)], capture_output=True)
+    if result.returncode != 0:
+        raise RuntimeError('MySQL 初始化失败: ' + (result.stderr or result.stdout).decode('utf-8', 'replace')[-800:])
+    return subprocess.Popen([mysqld, '--datadir=' + datadir, '--port=' + str(port),
+                             '--bind-address=127.0.0.1', '--console'],
+                            cwd=str(Path(bin_dir).parent), stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+
+
+def stop_mysql(bin_dir, port, proc):
+    if proc is None:
+        return
+    admin = str(Path(bin_dir) / 'mysqladmin.exe')
+    subprocess.run([admin, '--protocol=tcp', '-h127.0.0.1', '-P' + str(port), '-uroot', 'shutdown'],
+                   capture_output=True, timeout=30)
+    try:
+        proc.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=10)
+
+
+def wait_mysql(bin_dir, port, timeout=90):
+    admin = str(Path(bin_dir) / 'mysqladmin.exe')
+    cmd = [admin, '--protocol=tcp', '-h127.0.0.1', '-P' + str(port), '-uroot', 'ping']
+    for _ in range(timeout):
+        if subprocess.run(cmd, capture_output=True, timeout=3).returncode == 0:
+            return True
+        time.sleep(1)
+    return False
+
+
+def run_mysql(bin_dir, port, sql=None, script=None, database=None):
+    cmd = mysql_base(bin_dir, port)
+    if database:
+        cmd.append(database)
+    if sql:
+        cmd += ['-e', sql]
+    data = None
+    if script:
+        data = Path(script).read_bytes()
+    result = subprocess.run(cmd, input=data, capture_output=True)
+    if result.returncode != 0:
+        raise RuntimeError('MySQL 脚本执行失败: ' + (result.stderr or result.stdout).decode('utf-8', 'replace')[-1200:])
+
+
+def start_app_mysql(jar, port, db_port):
+    env = os.environ.copy()
+    env['XJT_DB_URL'] = (f'jdbc:mysql://127.0.0.1:{db_port}/xuejitai'
+                         '?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai')
+    env['XJT_DB_USERNAME'] = 'root'
+    env['XJT_DB_PASSWORD'] = ''
+    return subprocess.Popen(
+        ['java', '-jar', str(jar), '--server.address=127.0.0.1', '--server.port=' + str(port),
+         '--spring.profiles.active=mysql'],
+        cwd=str(jar.parent.parent), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('base')
@@ -129,9 +197,30 @@ def main():
     ap.add_argument('--db-dir', default='target/loadtest-db')
     ap.add_argument('--port', type=int, default=18091)
     ap.add_argument('--fresh', action='store_true')
+    ap.add_argument('--mysql-bin', default='', help='MySQL bin 目录；给出时改用隔离 MySQL 实例')
+    ap.add_argument('--db-port', type=int, default=3307, help='隔离 MySQL 端口')
+    ap.add_argument('--report', default='', help='报告输出路径')
     args = ap.parse_args()
 
-    if args.jar:
+    db_label = 'H2 文件库'
+    if args.mysql_bin:
+        bin_dir = Path(args.mysql_bin).resolve()
+        datadir = Path(args.db_dir)
+        if args.fresh:
+            shutil.rmtree(datadir, ignore_errors=True)
+        db_proc = start_mysql(bin_dir, datadir, args.db_port)
+        atexit.register(lambda: stop_mysql(bin_dir, args.db_port, db_proc))
+        assert wait_mysql(bin_dir, args.db_port), 'isolated MySQL failed to start'
+        run_mysql(bin_dir, args.db_port,
+                  sql='CREATE DATABASE IF NOT EXISTS xuejitai DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci')
+        run_mysql(bin_dir, args.db_port, script=Path('db/mysql/01-schema.sql').resolve())
+        run_mysql(bin_dir, args.db_port, script=Path('db/mysql/02-seed.sql').resolve(), database='xuejitai')
+        run_mysql(bin_dir, args.db_port, sql="UPDATE t_user SET role='admin' WHERE username='T0012'", database='xuejitai')
+        proc = start_app_mysql(Path(args.jar).resolve(), args.port, args.db_port)
+        atexit.register(stop_app, proc)
+        assert wait_health(args.base), 'app failed to start on MySQL'
+        db_label = 'MySQL 8.4 隔离实例'
+    elif args.jar:
         jar = Path(args.jar).resolve()
         db = Path(args.db_dir)
         if args.fresh:
@@ -165,6 +254,7 @@ def main():
     out()
     out(f'- 时间：{time.strftime("%Y-%m-%d %H:%M:%S")}')
     out(f'- 目标：{args.base}（隔离实例，非业务库）')
+    out(f'- 数据库：{db_label}')
     out(f'- 场景：{args.students} 名学生 / {args.concurrency} 并发保存 / 2000 行 CSV 导入')
     out()
 
@@ -256,7 +346,22 @@ def main():
     out('结论：并发写同一批次时仅一个请求成功，其余返回 `VERSION_CONFLICT`，未出现后写覆盖先写。')
     out()
 
-    report = Path('target/load-test-report.md')
+    metrics = call(client, 'GET', '/api/metrics')
+    http = metrics.get('http', {})
+    jvm = metrics.get('jvm', {})
+    slow = metrics.get('slowSql', [])
+    out('## 4. 运行指标快照（GET /api/metrics）')
+    out()
+    out('| 指标 | 结果 |')
+    out('|---|---:|')
+    for key in ('count', 'errors', 'avgMs', 'p50Ms', 'p90Ms', 'p95Ms', 'p99Ms', 'maxMs'):
+        out(f'| {key} | {http.get(key, "?")} |')
+    for key in ('heapUsedMb', 'heapCommittedMb', 'heapMaxMb', 'processors', 'uptimeSec'):
+        out(f'| {key} | {jvm.get(key, "?")} |')
+    out(f'| slowSql | {len(slow)} 条（阈值 200 ms） |')
+    out()
+
+    report = Path(args.report or ('target/load-test-mysql-report.md' if args.mysql_bin else 'target/load-test-report.md'))
     report.parent.mkdir(exist_ok=True)
     report.write_text('\n'.join(lines), encoding='utf-8')
     print(f'\n报告已写入 {report.resolve()}')

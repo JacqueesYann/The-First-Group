@@ -20,6 +20,14 @@ ALTER TABLE t_user ADD COLUMN IF NOT EXISTS locked_until VARCHAR(30);
 -- 1 = 仍是系统分配的初始口令，登录响应里提示尽快修改
 ALTER TABLE t_user ADD COLUMN IF NOT EXISTS must_change_password INT NOT NULL DEFAULT 0;
 
+-- 不存在的登录名的失败计数；已存在账号仍用 t_user 上的列。多实例共享同一份状态。
+CREATE TABLE IF NOT EXISTS t_login_attempt (
+  username       VARCHAR(64)  NOT NULL PRIMARY KEY,
+  failed_attempts INT         NOT NULL DEFAULT 0,
+  locked_until   VARCHAR(30),
+  updated_at     VARCHAR(30)  NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS t_class (
   id   BIGINT      NOT NULL PRIMARY KEY,
   name VARCHAR(50) NOT NULL,
@@ -88,6 +96,29 @@ ALTER TABLE t_grade ADD COLUMN IF NOT EXISTS remark VARCHAR(200);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_grade_batch_student ON t_grade (batch_id, student_no);
 
 -- 变更记录：只增不改
+-- 学生成绩复核申请：pending → approved / rejected；approved 在批次重新确认后 → completed
+CREATE TABLE IF NOT EXISTS t_grade_review (
+  id            BIGINT       NOT NULL PRIMARY KEY,
+  student_no    VARCHAR(20)  NOT NULL,
+  student_name  VARCHAR(50)  NOT NULL,
+  course_code   VARCHAR(16)  NOT NULL,
+  course_name   VARCHAR(80)  NOT NULL,
+  batch_id      BIGINT       NOT NULL,
+  klass_name    VARCHAR(50)  NOT NULL,
+  semester_id   VARCHAR(16)  NOT NULL,
+  score_before  INT,
+  reason        VARCHAR(300) NOT NULL,
+  status        VARCHAR(16)  NOT NULL,
+  new_score     INT,
+  reply         VARCHAR(300),
+  handler       VARCHAR(50),
+  created_at    VARCHAR(30)  NOT NULL,
+  handled_at    VARCHAR(30)
+);
+CREATE INDEX IF NOT EXISTS idx_review_student ON t_grade_review(student_no, created_at);
+CREATE INDEX IF NOT EXISTS idx_review_course ON t_grade_review(course_code, status);
+CREATE INDEX IF NOT EXISTS idx_review_batch ON t_grade_review(batch_id, status);
+
 CREATE TABLE IF NOT EXISTS t_change (
   id          BIGINT       NOT NULL PRIMARY KEY,
   course_code VARCHAR(16),

@@ -5,6 +5,27 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号为应用版本（`pom.xml` / `frontend-src/package.json`）。
 
+## [1.3.0] - 2026-12-21
+
+### 新增
+
+- 学生成绩复核申请闭环（FR-23 / US-13）：学生提交与查询、教师核准/驳回、核准后批次自动退回草稿并更正成绩、重新确认后申请自动完成，全过程写入 `kind=review` 审计；新增 `t_grade_review` 与 `db/mysql/06-upgrade-grade-review.sql`。
+- 运行观测接口 `GET /api/metrics`（仅 admin）：请求耗时分布、JVM 内存、慢 SQL 摘要；`config/SlowSqlInterceptor` 记录超过 200 ms 的 SQL 模板（不含参数值）。
+- `tools/multi-instance-check.py` 与 `docs/multi-instance-report.md`：两个进程共享同一 H2 文件库，验证同账号与未知账号的登录锁定一致。
+- `docs/load-test-comparison.md`：同一脚本在隔离 H2 与 MySQL 8.4 上的压测对比。
+
+### 变更
+
+- 未知账号的登录失败计数从进程内 `ConcurrentHashMap` 改为共享表 `t_login_attempt`，彻底消除多实例差异；已存在账号仍用 `t_user` 原子递增。
+- 接口契约升至 v1.3；应用版本在 `pom.xml`、`frontend-src/package.json`、契约三处统一为 1.3.0 / v1.3。
+- 学生成绩行补充 `batchId`、`klass` 字段，供复核申请直接定位批次。
+
+### 验证
+
+- `mvn verify -DverifyApiCoverage=true`：90 项测试通过，49 条 API 路由均有 2xx 成功路径；JaCoCo 行/分支/方法覆盖 92.3% / 73.0% / 96.1%。新增复核闭环集成测试与未知账号共享表断言。
+- H2：2000 行 CSV 导入 0.29 s（6991 行/s）；MySQL 8.4：1.22 s（1639 行/s）；两者 200 并发保存均为 1×200 / 199×409。
+- 多实例：A 失败 3 次 + B 失败 2 次后，两实例均返回 429；数据库清零后两实例均可登录。
+
 ## 2026-12-17 工程增强（1.2.0 之后）
 
 ### 新增

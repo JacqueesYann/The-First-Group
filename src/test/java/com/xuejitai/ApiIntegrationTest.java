@@ -250,6 +250,88 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void gradeReviewFlowSubmitApproveReconfirmComplete() throws Exception {
+        String student = login("20230101");
+        String teacher = login("T0012");
+        String code = "CS101";
+        String segment = "计算机2101";
+        JsonNode detail = call(auth(get("/api/courses/" + code + "/batches/" + segment), teacher), 200).path("data");
+        int version = detail.path("batch").path("version").asInt();
+        java.util.List<Object> fill = new java.util.ArrayList<Object>();
+        for (JsonNode grade : detail.path("grades")) {
+            if (grade.path("score").isNull()) {
+                fill.add(obj("no", grade.path("no").asText(), "score", 80));
+            }
+        }
+        if (!fill.isEmpty()) {
+            JsonNode saved = call(json(put("/api/courses/" + code + "/batches/" + segment + "/grades"), teacher,
+                    obj("version", version, "grades", fill)), 200).path("data").path("batch");
+            version = saved.path("version").asInt();
+        }
+        call(json(post("/api/courses/" + code + "/batches/" + segment + "/confirm"), teacher,
+                obj("version", version)), 200);
+        JsonNode grades = call(auth(get("/api/student/grades?semester=2026-1"), student), 200)
+                .path("data").path("grades");
+        String batchId = null;
+        for (JsonNode grade : grades) {
+            if (code.equals(grade.path("code").asText()) && "published".equals(grade.path("status").asText())) {
+                batchId = grade.path("batchId").asText();
+                break;
+            }
+        }
+        assertNotNull(batchId);
+
+        JsonNode submitted = call(json(post("/api/student/reviews"), student,
+                obj("batchId", batchId, "reason", "申请复核该门课程成绩，核对卷面分。")), 200).path("data");
+        long reviewId = submitted.path("id").asLong();
+        assertEquals("pending", submitted.path("status").asText());
+        // 同一批次不能重复申请
+        assertEquals("REVIEW_EXISTS", call(json(post("/api/student/reviews"), student,
+                obj("batchId", batchId, "reason", "再次申请复核同一门课程成绩。")), 409).path("code").asText());
+
+        JsonNode pending = call(auth(get("/api/teacher/reviews?status=pending"), teacher), 200).path("data");
+        assertTrue(pending.size() > 0);
+        JsonNode approved = call(json(post("/api/teacher/reviews/" + reviewId + "/approve"), teacher,
+                obj("newScore", 76, "reply", "已核对卷面分，更正为 76 分。")), 200).path("data");
+        assertEquals("approved", approved.path("status").asText());
+        assertEquals(76, approved.path("newScore").asInt());
+
+        String batchSegment = "id-" + batchId;
+        JsonNode draft = call(auth(get("/api/courses/" + code + "/batches/" + batchSegment), teacher), 200)
+                .path("data").path("batch");
+        assertEquals("draft", draft.path("status").asText());
+        String finalVersion = call(json(post("/api/courses/" + code + "/batches/" + batchSegment + "/confirm"), teacher,
+                obj("version", draft.path("version").asInt())), 200).path("data").path("batch").path("version").asText();
+        assertNotNull(finalVersion);
+
+        JsonNode mine = call(auth(get("/api/student/reviews"), student), 200).path("data");
+        String status = null;
+        for (JsonNode row : mine) {
+            if (row.path("id").asLong() == reviewId) {
+                status = row.path("status").asText();
+            }
+        }
+        assertEquals("completed", status);
+
+        // 完成后可再次申请；驳回路径也要有 2xx 覆盖
+        JsonNode second = call(json(post("/api/student/reviews"), student,
+                obj("batchId", batchId, "reason", "再次申请复核该门课程成绩，核对平时分。")), 200).path("data");
+        call(json(post("/api/teacher/reviews/" + second.path("id").asLong() + "/reject"), teacher,
+                obj("reply", "经核对平时分无误，维持原成绩。")), 200);
+        // 学生不能访问教师复核接口
+        call(auth(get("/api/teacher/reviews"), student), 403);
+    }
+
+    @Test
+    void metricsEndpointReturnsRuntimeSnapshot() throws Exception {
+        JsonNode data = call(auth(get("/api/metrics"), loginAdmin()), 200).path("data");
+        assertTrue(data.path("jvm").path("heapMaxMb").asLong() > 0);
+        assertTrue(data.path("http").has("p95Ms"));
+        assertTrue(data.path("slowSql").isArray());
+        call(auth(get("/api/metrics"), login("20230101")), 403);
+    }
+
+    @Test
     void teacherCannotManageSchoolRecordsOrReadUnassignedStudents() throws Exception {
         String t = login("T0012");
         call(json(post("/api/classes"), t, obj("name", "越权班级")), 403);
@@ -433,6 +515,20 @@ class ApiIntegrationTest {
         }
         // 不存在的账号同样被锁定，不能靠「是否被锁」判断账号是否存在
         assertEquals("TOO_MANY_ATTEMPTS", call(loginRequest("no_such_user", "bad"), 429).path("code").asText());
+    }
+
+    @Test
+    void unknownAttemptsAreStoredInSharedTable() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            call(loginRequest("ghost_shared", "bad"), 401);
+        }
+        Integer failures = jdbc.queryForObject(
+                "SELECT failed_attempts FROM t_login_attempt WHERE username = ?", Integer.class, "ghost_shared");
+        String locked = jdbc.queryForObject(
+                "SELECT locked_until FROM t_login_attempt WHERE username = ?", String.class, "ghost_shared");
+        assertEquals(Integer.valueOf(5), failures);
+        assertNotNull(locked);
+        assertEquals("TOO_MANY_ATTEMPTS", call(loginRequest("ghost_shared", "123456"), 429).path("code").asText());
     }
 
     @Test

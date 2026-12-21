@@ -1,5 +1,16 @@
 # 五维验收记录
 
+## 2026-12-21 v1.3 增强验收
+
+| 检查 | 结果 |
+|---|---|
+| `mvn verify -DverifyApiCoverage=true` | 90 项测试通过；49 条 API 路由均有 2xx 成功路径，明细在 `target/api-coverage.txt` |
+| JaCoCo 覆盖率 | 行 2233/2419（92.3%）、分支 829/1136（73.0%）、方法 547/569（96.1%） |
+| 多实例一致性 | 两进程共享 H2 文件库：同账号 A 失败 3 次 + B 失败 2 次后两实例均 429；未知账号同样；清零后两实例均可登录，见 [multi-instance-report.md](multi-instance-report.md) |
+| H2 / MySQL 压测 | 2000 行 CSV 导入 0.29 s / 1.22 s；200 并发同版本保存均为 1×200、199×409、0 其他，见 [load-test-comparison.md](load-test-comparison.md) |
+| 运行观测 | `GET /api/metrics` 返回请求耗时分布、JVM 内存与慢 SQL 摘要；实测快照见 [performance-observability.md](performance-observability.md) |
+| 成绩复核闭环 | 集成测试覆盖提交→核准（批次退回草稿并更正）→重新确认→自动完成→再次申请驳回→越权 403，全过程审计 |
+
 ## 2026-12-17 并发负载与覆盖率补测
 
 | 检查 | 结果 |

@@ -14,6 +14,7 @@ import {post as comparePost} from '../services/http.js'
 import { readBatch, previewGradesCsv, loadTeacher } from '../services/remote.js'
 import {
   addMembers as addMembersApi, confirmBatch, createBatch as createBatchApi, push, removeMember as removeMemberApi, reopenBatch, saveGrades, downloadGradesCsv, uploadGradesCsv,
+  teacherReviews, decideReview,
 } from '../services/remote.js'
 
 const props = defineProps({ state: { type: Object, default: null } })
@@ -103,6 +104,42 @@ watch(courseCode, () => {
   moreChanges.value = false
 }, { flush: 'sync' })
 watch([courseCode, () => batch.value?.version, () => batch.value?.status], readHistory, { immediate: true })
+
+const reviews = ref([])
+const reviewState = ref('')
+const reviewForm = reactive({})
+async function loadReviews() {
+  if (store.mode !== 'api') { reviews.value = []; return }
+  reviewState.value = '正在读取…'
+  try {
+    const res = await teacherReviews('pending')
+    if (res.status === 200) {
+      reviews.value = (res.data || []).filter(r => r.courseCode === courseCode.value)
+      for (const r of reviews.value) if (!reviewForm[r.id]) reviewForm[r.id] = { newScore: '', reply: '' }
+      reviewState.value = ''
+    } else reviewState.value = '读取失败，请重试'
+  } catch { reviewState.value = '读取失败，请重试' }
+}
+watch(courseCode, loadReviews, { immediate: true })
+
+async function handleReview(id, action) {
+  const form = reviewForm[id] || {}
+  if ((form.reply || '').trim().length < 2) { notify('请填写处理意见', 'error'); return }
+  if (action === 'approve' && (form.newScore === '' || form.newScore == null)) {
+    notify('请填写核准成绩', 'error'); return
+  }
+  const payload = { reply: form.reply }
+  if (action === 'approve') payload.newScore = Number(form.newScore)
+  const ok = await push(() => decideReview(id, action, payload), {
+    onOk: () => notify(action === 'approve' ? '已核准，批次退回草稿，请重新确认公布' : '已驳回复核申请', 'ok')
+  })
+  if (ok) {
+    await loadReviews()
+    await loadTeacher()
+    const res = await readBatch(courseCode.value, klass.value)
+    if (res.status === 200) applyServerBatch(res.data)
+  }
+}
 const semesterLabel = computed(() => store.teacherSemesters.find((term) => term.id === store.teacherSemester)?.label)
 const actionDisabled = computed(() => !batch.value || !rows.value.length || loading.value || pending.value || !!error.value || sessionExpired.value)
 const saveStatus = computed(() => {
@@ -1254,6 +1291,32 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
         </div>
         <p class="panel-hint side-foot">记录只增不改，任何角色都不能编辑或删除。已加载 {{ records.length }} 条。<button v-if="records.length > (variant === 'changes' ? 6 : 2)" class="link-btn" @click="moreChanges = !moreChanges">{{ moreChanges ? '收起' : '展开全部' }}</button></p>
       </section>
+
+      <!-- 成绩复核申请 -->
+      <section id="reviews" class="card panel">
+        <div class="panel-head">
+          <h2 class="panel-title bar-sky">成绩复核申请</h2>
+          <span class="spacer" />
+          <span class="panel-hint">{{ store.mode === 'api' ? '本课程 · 待处理' : '仅任课教师可见' }}</span>
+          <button v-if="store.mode === 'api'" class="link-btn" @click="loadReviews">刷新</button>
+        </div>
+        <p role="status" v-if="reviewState || !reviews.length">{{ reviewState || '暂无待处理的复核申请' }}</p>
+        <div v-for="r in reviews" :key="r.id" class="list-card accent-sky">
+          <h4>{{ r.studentName }} · {{ r.courseName }}</h4>
+          <div class="sub">{{ r.reason }}</div>
+          <div class="meta-row">
+            <span><Icon name="clock" :size="13" />{{ r.createdAt }}</span>
+            <span>原成绩 {{ r.scoreBefore }}</span>
+          </div>
+          <div class="review-controls">
+            <label class="input"><span>核准成绩</span><input type="number" min="0" max="100" v-model="reviewForm[r.id].newScore" placeholder="0–100"></label>
+            <label class="input"><span>处理意见</span><input type="text" v-model="reviewForm[r.id].reply" maxlength="300" placeholder="请说明依据与处理结果"></label>
+            <button class="btn btn-primary btn-sm" type="button" @click="handleReview(r.id, 'approve')">核准并更正</button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="handleReview(r.id, 'reject')">驳回</button>
+          </div>
+        </div>
+        <p class="panel-hint side-foot">核准后批次自动退回草稿并更正成绩，教师需重新确认后学生才能看到更正结果；全过程写入审计。</p>
+      </section>
     </div>
 
     <!-- 最终确认弹窗 -->
@@ -1455,6 +1518,10 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
 .review-scroll th { position: sticky; top: 0; background: var(--surface-2) }
 .review-scroll td, .review-scroll th { padding: var(--space-3); text-align: left; border-bottom: 1px solid var(--line) }
 .review-scroll select { padding: var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--line-strong) }
+.review-controls { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 10px }
+.review-controls .input { flex: 1 1 180px; min-width: 0 }
+.review-controls .input span { display: block; font-size: 12px; opacity: .75; margin-bottom: 4px }
+.review-controls input { width: 100%; padding: var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--surface); color: inherit; font: inherit }
 </style>
 
 <style scoped src="../styles/workspace.css"></style>

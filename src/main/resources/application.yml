@@ -48,6 +48,9 @@ mybatis-plus:
       id-type: assign_id
 
 xjt:
+  metrics:
+    # 超过该耗时的 SQL 记入 /api/metrics 的 slowSql 摘要（默认 200 ms）
+    slow-sql-ms: 200
   cors:
     # 前端由本服务同源托管，不需要跨域；只为本机 Vite 开发端口放行。置空 = 完全不开放跨域
     allowed-origins: http://localhost:5173,http://127.0.0.1:5173
