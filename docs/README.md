@@ -35,7 +35,7 @@
 | [user-stories.md](user-stories.md) | 用户故事、验收标准、实现状态 | 验收依据 | 产品、测试 |
 | [acceptance-rubric.md](acceptance-rubric.md) | 五维验收记录与复测路径 | 验收证据 | 验收、评审 |
 | [grade-review.md](grade-review.md) | 成绩复核、并发冲突恢复与验证记录 | 业务说明 | 教师、测试 |
-| [product-research.md](product-research.md) | 调研背景、用户画像、竞品、定位、路线图与假设 | 产品论证（结论为待验证假设） | 产品、评审 |
+| [product-research.md](product-research.md) | 调研背景、用户画像、同类产品与替代方案汇总（含能力对照矩阵）、定位、路线图与假设 | 产品论证（结论为待验证假设） | 产品、评审 |
 | [architecture.md](architecture.md) | 分层结构、请求链路、前后端协作、关键机制 | 架构说明 | 开发、维护 |
 | [database.md](database.md) | 表结构、关系、索引、迁移脚本 | 数据设计说明 | 开发、运维 |
 | [security.md](security.md) | 认证鉴权、口令与 token、权限矩阵、已知风险 | 安全说明 | 开发、运维 |

@@ -70,4 +70,4 @@ MySQL 复测使用新库。已有 MySQL 库升级前需检查 `t_grade.remark`�
 4. 学生打开成绩页并切换历史学期。在 390 像素视口确认页面不横向滚动，课程表可在自身区域滚动。
 5. 执行 Maven 回归、前端构建与现有生产 API 冒烟流程，记录实际结果。
 
-同类参照：[Moodle 成绩导入](https://docs.moodle.org/503/en/Grade_import)、[Moodle 成绩导出](https://docs.moodle.org/503/en/Grade_export)。
+同类参照（具名产品描述与能力对照矩阵见 [产品调研 §6](product-research.md#6-同类产品与替代方案汇总)）：[Moodle 成绩导入](https://docs.moodle.org/503/en/Grade_import)、[Moodle 成绩导出](https://docs.moodle.org/503/en/Grade_export)。
