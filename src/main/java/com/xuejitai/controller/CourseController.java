@@ -106,6 +106,20 @@ public class CourseController {
         return ApiResponse.ok(batchService.detail(code, klass));
     }
 
+    @GetMapping("/courses/{code}/batches/{klass}/history")
+    public ApiResponse history(@PathVariable String code, @PathVariable String klass,
+                               @RequestParam(required = false) Integer revision) {
+        Guards.teacher();
+        return ApiResponse.ok(batchService.history(code, klass, revision));
+    }
+
+    @PostMapping("/courses/{code}/batches/{klass}/history/{revision}/restore")
+    public ApiResponse restore(@PathVariable String code, @PathVariable String klass,
+                               @PathVariable int revision, @Valid @RequestBody VersionRequest request) {
+        Guards.teacher();
+        return ApiResponse.ok(batchService.restore(code, klass, revision, request.getVersion()));
+    }
+
     @PutMapping("/courses/{code}/batches/{klass}/grades")
     public ApiResponse saveGrades(@PathVariable String code, @PathVariable String klass,
                                   @Valid @RequestBody SaveGradesRequest req) {

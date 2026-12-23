@@ -1,5 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, ref, watch, nextTick } from 'vue'
+import { vModal } from '../components/modal.js'
 import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
 import { api } from '../services/api.js'
@@ -139,6 +140,14 @@ function toggleSort(key) {
 const profile = computed(() => store.mode === "mock" ? student : store.data.student)
 const subtitle = computed(() => `${profile.value?.klass || "无班级归属"} · 学号 ${profile.value?.no || store.session?.username || ""}`)
 
+const reviews = ref([])
+const reviewsBusy = ref(false)
+const reviewError = ref('')
+const submitting = ref(false)
+const submissionError = ref('')
+const reviewDialog = ref(null)
+const reviewReason = ref('')
+
 watch(() => props.state, () => apply(), { immediate: true })
 watch(() => route.key, () => {
   if (route.page !== 'my-grades' || !route.query.course) return
@@ -198,42 +207,53 @@ async function exportTranscript() {
   }
 }
 
-const reviews = ref([])
-const reviewDialog = ref(null)
-const reviewReason = ref('')
-const REVIEW_STATUS = { pending: '待教师处理', approved: '已核准 · 待重新公布', rejected: '已驳回', completed: '已完成' }
+
+const REVIEW_STATUS = { pending: '待教师处理', proposed: '更正待审核 · 原成绩有效', approved: '已核准 · 待重新公布', rejected: '已驳回', completed: '已完成' }
 
 async function loadReviews() {
   if (store.mode !== 'api') { reviews.value = []; return }
+  if (reviewsBusy.value) return
+  reviewsBusy.value = true
+  reviewError.value = ''
   try {
     const res = await myReviews()
-    if (res.status === 200) reviews.value = res.data || []
-  } catch { reviews.value = [] }
+    if (res.status !== 200) throw new Error(res.message || '复核记录加载失败，请刷新')
+    reviews.value = res.data || []
+  } catch (e) {
+    reviewError.value = e.message
+  } finally {
+    reviewsBusy.value = false
+  }
 }
 
 function activeReview(batchId) {
-  return reviews.value.find(r => String(r.batchId) === String(batchId) && ['pending', 'approved'].includes(r.status))
+  return reviews.value.find(r => String(r.batchId) === String(batchId) && ['pending', 'approved', 'proposed'].includes(r.status))
 }
 
 function openReviewDialog(g) {
   if (store.mode !== 'api') { notify('成绩复核需要连接真实服务', 'error'); return }
+  submissionError.value = ''
   reviewDialog.value = { batchId: g.batchId, course: g.name, score: g.score }
   reviewReason.value = ''
 }
 
 async function submitReviewNow() {
-  if (!reviewDialog.value) return
+  if (!reviewDialog.value || submitting.value) return
+  submitting.value = true
+  submissionError.value = ''
   try {
     const res = await submitReviewApi(reviewDialog.value.batchId, reviewReason.value)
     if (res.status < 200 || res.status >= 300) {
-      notify(res.message || '提交失败', 'error')
+      submissionError.value = res.message || '提交失败'
       return
     }
     notify('复核申请已提交', 'ok')
     reviewDialog.value = null
     await loadReviews()
   } catch (error) {
-    notify(error?.message || '提交复核申请失败', 'error')
+    submissionError.value = error?.message || '提交复核申请失败'
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -358,13 +378,13 @@ async function logout() {
                 <div><dt>成绩等级</dt><dd>{{ isPub(g) ? gradeOf(g) : '待公布' }}</dd></div>
                 <div><dt>学分</dt><dd>{{ creditOf(g) ?? '—' }}</dd></div>
                   <div><dt>绩点</dt><dd>{{ pointOf(g)?.toFixed(1) ?? '—' }}</dd></div>
-                <div v-if="isPub(g)" class="review-row">
+                <div v-if="isPub(g) && store.mode === 'api' && g.batchId" class="review-row">
                   <dt>成绩复核</dt>
                   <dd>
                     <button v-if="activeReview(g.batchId)" class="link-btn" type="button" disabled>
                       {{ REVIEW_STATUS[activeReview(g.batchId).status] }}
                     </button>
-                    <button v-else class="link-btn" type="button" @click="openReviewDialog(g)">申请复核</button>
+                    <button v-else class="link-btn" type="button" :disabled="reviewsBusy" @click="openReviewDialog(g)">申请复核</button>
                   </dd>
                 </div>
               </dl>
@@ -376,13 +396,15 @@ async function logout() {
           </div>
           <p class="result-note" v-if="filtered.some(isPub)">满分 100 分 · {{ PASS_LINE }} 分及格 · 待公布课程不计入平均分和及格率</p>
         </section>
-        <section class="card panel" aria-label="成绩复核申请">
+        <section v-if="store.mode === 'api'" class="card panel" aria-label="成绩复核申请">
           <div class="panel-head">
             <h2 class="panel-title">成绩复核申请</h2>
             <span class="spacer" />
-            <button class="link-btn" type="button" @click="loadReviews">刷新</button>
+            <button class="link-btn" type="button" :disabled="reviewsBusy" @click="loadReviews">刷新</button>
           </div>
-          <p v-if="!reviews.length" class="panel-hint">暂无申请。对已公布成绩有疑问，可在课程详情中点击「申请复核」。</p>
+          <p v-if="reviewsBusy" role="status">正在读取申请…</p>
+          <p v-else-if="reviewError" role="alert">{{reviewError}}</p>
+          <p v-else-if="!reviews.length" class="panel-hint">暂无申请。对已公布成绩有疑问，可在课程详情中点击「申请复核」。</p>
           <div v-for="r in reviews" :key="r.id" class="list-card">
             <h4>{{ r.courseName }} · {{ REVIEW_STATUS[r.status] || r.status }}</h4>
             <div class="sub">{{ r.reason }}</div>
@@ -395,17 +417,18 @@ async function logout() {
         </section>
       </template>
     </div>
-    <dialog v-if="reviewDialog" class="dialog-backdrop" open>
+    <dialog v-if="reviewDialog" v-modal class="dialog-backdrop" aria-label="申请成绩复核" @cancel.prevent="!submitting && (reviewDialog = null)">
       <section class="dialog-card">
         <h2 class="panel-title">申请成绩复核</h2>
         <p class="panel-hint">{{ reviewDialog.course }} · 当前成绩 {{ reviewDialog.score }} 分</p>
         <label class="input">
           <span>复核理由（5–300 字）</span>
-          <textarea v-model="reviewReason" rows="4" maxlength="300" placeholder="请说明你认为成绩需要核对的原因"></textarea>
+          <textarea autofocus :disabled="submitting" v-model="reviewReason" rows="4" maxlength="300" placeholder="请说明你认为成绩需要核对的原因"></textarea>
         </label>
         <div class="dialog-actions">
-          <button class="btn btn-ghost" type="button" @click="reviewDialog = null">取消</button>
-          <button class="btn btn-primary" type="button" :disabled="reviewReason.trim().length < 5" @click="submitReviewNow">提交申请</button>
+          <span v-if="submissionError" role="alert">{{submissionError}}</span>
+          <button class="btn btn-ghost" type="button" :disabled="submitting" @click="reviewDialog = null">取消</button>
+          <button class="btn btn-primary" type="button" :disabled="submitting || reviewReason.trim().length < 5" @click="submitReviewNow">{{submitting?'正在提交…':'提交申请'}}</button>
         </div>
       </section>
     </dialog>
@@ -413,3 +436,8 @@ async function logout() {
 </template>
 
 <style scoped src="../styles/transcript.css"></style>
+<style scoped>
+dialog[aria-label="申请成绩复核"] .input { display:grid; gap:8px; height:auto; padding:12px; margin:16px 0 }
+dialog textarea { width:100%; min-height:100px; resize:vertical; font:inherit; color:inherit; background:transparent; border:0 }
+[role=alert] { color:var(--error-ink) }
+</style>

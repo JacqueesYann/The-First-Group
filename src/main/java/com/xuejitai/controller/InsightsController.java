@@ -29,16 +29,52 @@ public class InsightsController {
             +"sum(case when g.score<60 then 1 else 0 end) as failed"+BASE+scope
             +"group by b.semester_id order by b.semester_id desc",user);
         List<Map<String,Object>> anomalies=Collections.emptyList();
+        List<Map<String,Object>> comparisons=Collections.emptyList();
         if (!"student".equals(AuthContext.role())) {
+            comparisons = compareBatches(user);
             anomalies=db.queryForList("select b.semester_id,c.name,b.class_name,count(*) as total,"
                 +"case when min(g.score)=max(g.score) then '全班同分' else '至少半数不及格' end as reason"
                 +BASE+scope+" group by b.id,b.semester_id,c.name,b.class_name having count(*)>=3 and "
                 +"(min(g.score)=max(g.score) or 2*sum(case when g.score<60 then 1 else 0 end)>=count(*))",user);
         }
-        return ApiResponse.ok(map("terms",trends,"anomalies",anomalies,"cases",db.queryForList(
+        return ApiResponse.ok(map("terms",trends,"anomalies",anomalies,"comparisons",comparisons,"cases",db.queryForList(
             "select concat('',g.id) as gid,b.semester_id,c.name,g.student_no,g.score,h.plan_text,h.feedback,h.outcome"
             +BASE+"left join t_support h on h.grade_id=g.id"+scope
             +"and (g.score<60 or h.grade_id is not null) order by b.semester_id desc,g.score",user)));
+    }
+
+    // 同一教师、同一课程、同一学期。用其他批次的总分和人数计算加权参照，排除本批次。
+    private List<Map<String,Object>> compareBatches(String user) {
+        List<Map<String,Object>> batches = db.queryForList(
+                "select b.course_id,b.semester_id,c.code,c.name,b.class_name,concat('',b.id) as batch_ref," +
+                "count(*) as total,sum(g.score) as points" + BASE + filter() +
+                "group by b.course_id,b.semester_id,c.code,c.name,b.class_name,b.id " +
+                "having count(*)>=5 order by b.semester_id desc,c.code,b.id", user);
+        Map<String,IntSummaryStatistics> groups = new HashMap<>();
+        Map<String,Long> sums = new HashMap<>();
+        for (Map<String,Object> row : batches) {
+            String key = row.get("course_id") + "/" + row.get("semester_id");
+            groups.computeIfAbsent(key, k -> new IntSummaryStatistics()).accept(((Number)row.get("total")).intValue());
+            sums.merge(key, ((Number)row.get("points")).longValue(), Long::sum);
+        }
+        List<Map<String,Object>> results = new ArrayList<>();
+        for (Map<String,Object> row : batches) {
+            String key = row.get("course_id") + "/" + row.get("semester_id");
+            long count = ((Number)row.get("total")).longValue();
+            long others = groups.get(key).getSum() - count;
+            if (others == 0) continue;
+            long points = ((Number)row.remove("points")).longValue();
+            double mean = (double)points / count;
+            double reference = (double)(sums.get(key) - points) / others;
+            row.remove("course_id");
+            row.put("mean", Math.round(mean * 10) / 10.0);
+            row.put("reference", Math.round(reference * 10) / 10.0);
+            row.put("peers", others);
+            row.put("difference", Math.round((mean - reference) * 10) / 10.0);
+            row.put("flagged", Math.abs(mean - reference) >= 15);
+            results.add(row);
+        }
+        return results;
     }
 
     @PostMapping("/{id}")

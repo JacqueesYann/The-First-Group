@@ -1,6 +1,7 @@
 <script setup>
 import { vModal } from '../components/modal.js'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import GradeHistory from '../components/GradeHistory.vue'
 import Icon from '../components/Icon.vue'
 import AppShell from '../components/AppShell.vue'
 import { get } from '../services/http.js'
@@ -129,15 +130,18 @@ async function handleReview(id, action) {
     notify('请填写核准成绩', 'error'); return
   }
   const payload = { reply: form.reply }
-  if (action === 'approve') payload.newScore = Number(form.newScore)
+  if (action === 'approve') {
+    payload.newScore = Number(form.newScore)
+    if (!Number.isInteger(payload.newScore) || payload.newScore < 0 || payload.newScore > 100) {
+      notify('请输入 0–100 的整数成绩', 'error')
+      return
+    }
+  }
   const ok = await push(() => decideReview(id, action, payload), {
-    onOk: () => notify(action === 'approve' ? '已核准，批次退回草稿，请重新确认公布' : '已驳回复核申请', 'ok')
+    onOk: () => notify(action === 'approve' ? '已提交管理员审核，原成绩仍可查询' : '已驳回复核申请', 'ok')
   })
   if (ok) {
     await loadReviews()
-    await loadTeacher()
-    const res = await readBatch(courseCode.value, klass.value)
-    if (res.status === 200) applyServerBatch(res.data)
   }
 }
 const semesterLabel = computed(() => store.teacherSemesters.find((term) => term.id === store.teacherSemester)?.label)
@@ -479,6 +483,35 @@ async function exportCsv() {
   }
 }
 
+const historyOpen = ref(false)
+
+function restored(data) {
+  historyOpen.value = false
+  applyServerBatch(data.batch)
+  batch.value.grades = data.grades
+  resetGradeView()
+  notify('已恢复 ' + data.changed + ' 人的记录，保存为草稿 v' + data.batch.version, 'ok')
+}
+
+function downloadErrors() {
+  const rows = [['记录序号','学号','姓名','原始输入','修正提示']]
+  for (const item of review.value.offenders) {
+    rows.push([item.record, item.no, item.name, item.value, item.reason])
+  }
+  function cell(value) {
+    const text = String(value ?? '')
+    const safe = /^\s*[=+@-]/.test(text) ? "'" + text : text
+    return '"' + safe.replaceAll('"', '""') + '"'
+  }
+  const csv = rows.map(row => row.map(cell).join(',')).join('\r\n')
+  const url = URL.createObjectURL(new Blob(['\uFEFF',csv], {type:'text/csv;charset=utf-8'}))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = courseCode.value + '_导入错误_v' + csvImport.version + '.csv'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 function chooseCsv() {
   review.value = null
   risksOnly.value = false
@@ -488,6 +521,7 @@ function chooseCsv() {
 
 async function importCsv() {
   if (!csvImport.file || actionDisabled.value || dirty.value || readonly.value || conflict.value) return
+  if (review.value && (review.value.offenders.length || !review.value.changes.length)) return
   if (csvImport.file.size > 1024 * 1024) {
     csvImport.error = '请选择不超过 1 MB 的 CSV 文件。'
     return
@@ -1077,6 +1111,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
           <template v-if="store.mode === 'api'">
             <button v-if="batch.status !== 'confirmed'" class="btn btn-ghost" type="button"
               :disabled="actionDisabled || dirty || !!conflict" @click="chooseCsv">导入 CSV</button>
+            <button class="btn btn-ghost" type="button" :disabled="actionDisabled || dirty || !!conflict" @click="historyOpen = true">版本历史</button>
             <button class="btn btn-ghost" type="button" :disabled="pending || sessionExpired" @click="exportCsv">{{ dirty ? '导出已保存' : '导出 CSV' }}</button>
           </template>
           <button v-if="conflict" class="btn btn-primary" :disabled="pending" @click="conflictReload">{{ dirty ? '处理冲突' : '同步版本' }}</button>
@@ -1302,20 +1337,21 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
         </div>
         <p role="status" v-if="reviewState || !reviews.length">{{ reviewState || '暂无待处理的复核申请' }}</p>
         <div v-for="r in reviews" :key="r.id" class="list-card accent-sky">
-          <h4>{{ r.studentName }} · {{ r.courseName }}</h4>
+          <h4>{{ r.studentName }} · {{ r.studentNo }}</h4>
+          <div class="sub">{{ r.courseName }} · {{ r.klass }} · {{ r.semesterId }}</div>
           <div class="sub">{{ r.reason }}</div>
           <div class="meta-row">
             <span><Icon name="clock" :size="13" />{{ r.createdAt }}</span>
             <span>原成绩 {{ r.scoreBefore }}</span>
           </div>
           <div class="review-controls">
-            <label class="input"><span>核准成绩</span><input type="number" min="0" max="100" v-model="reviewForm[r.id].newScore" placeholder="0–100"></label>
+            <label class="input"><span>拟更正成绩</span><input type="number" min="0" max="100" v-model="reviewForm[r.id].newScore" placeholder="0–100"></label>
             <label class="input"><span>处理意见</span><input type="text" v-model="reviewForm[r.id].reply" maxlength="300" placeholder="请说明依据与处理结果"></label>
-            <button class="btn btn-primary btn-sm" type="button" @click="handleReview(r.id, 'approve')">核准并更正</button>
+            <button class="btn btn-primary btn-sm" type="button" @click="handleReview(r.id, 'approve')">提交更正审核</button>
             <button class="btn btn-ghost btn-sm" type="button" @click="handleReview(r.id, 'reject')">驳回</button>
           </div>
         </div>
-        <p class="panel-hint side-foot">核准后批次自动退回草稿并更正成绩，教师需重新确认后学生才能看到更正结果；全过程写入审计。</p>
+        <p class="panel-hint side-foot">管理员在业务中心批准后仅更新该生的成绩。审核期间全班仍可查询原成绩。</p>
       </section>
     </div>
 
@@ -1391,6 +1427,9 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
         <button class="btn btn-primary" :disabled="merge.decisions.some(d => !d.choice)" @click="applyMerge">应用选择</button>
       </section>
     </dialog>
+    <GradeHistory v-if="historyOpen && batch" :code="courseCode" :klass="klass" :version="batch.version"
+      :locked="readonly || batch.status !== 'draft'" @close="historyOpen = false" @restored="restored"
+      @conflict="historyOpen = false; showSaveFailure($event, batch.version)" />
     <dialog v-modal aria-labelledby="csv-title" v-if="csvImport.open" class="dialog-backdrop" @cancel.prevent>
       <section class="dialog-card grade-review">
         <h2 id="csv-title">导入成绩 CSV</h2>
@@ -1404,14 +1443,16 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
             <p class="review-summary" role="status">新增 {{ review.added }} · 覆盖 {{ review.changes.length - review.added }} · 不变 {{ review.unchanged }} · 空分跳过 {{ review.skipped }} · 跨及格线 {{ review.crossed }}</p>
             <details v-if="review.offenders.length" open>
               <summary>请修正 {{ review.offenders.length }} 条记录后重新选文件，尚未写入</summary>
+              <button class="btn btn-ghost" type="button" @click="downloadErrors">下载错误报告</button>
+              <p>按报告中的记录序号修正原 CSV，再用上方文件选择框重新预览。</p>
               <div class="review-scroll"><p v-for="(o,i) in review.offenders" :key="i">{{ o.no }} {{ o.name }} {{ o.value }} · {{ o.reason }}</p></div>
             </details>
             <details v-if="review.absentMissing.length">
               <summary>文件未包含且仍缺分的学生（{{ review.absentMissing.length }}）</summary>
               <div class="review-scroll"><p v-for="s in review.absentMissing" :key="s.no">{{ s.no }} · {{ s.name }}</p></div>
             </details>
-            <p v-if="!review.changes.length">没有可写入的变化。</p>
-            <template v-else>
+            <p v-if="!review.changes.length && !review.offenders.length">没有可写入的变化。</p>
+            <template v-if="review.changes.length">
               <label><input type="checkbox" v-model="risksOnly"> 只看跨及格线或零分（不影响导入范围）</label>
               <div class="review-scroll">
                 <table><thead><tr><th>记录</th><th>学生</th><th>原分</th><th>新分</th><th>变化</th></tr></thead>

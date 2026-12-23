@@ -6,7 +6,9 @@ public class ReviewDecisionRequest {
     private String reply;
 
     public Integer getNewScore() { return newScore; }
-    public void setNewScore(Integer newScore) { this.newScore = newScore; }
+    public void setNewScore(java.math.BigDecimal newScore) {
+        this.newScore = newScore == null ? null : newScore.intValueExact();
+    }
     public String getReply() { return reply; }
     public void setReply(String reply) { this.reply = reply; }
 }

@@ -297,6 +297,12 @@ export const myReviews = () => get('/api/student/reviews')
 export const teacherReviews = (status = 'pending') => get('/api/teacher/reviews?status=' + encodeURIComponent(status))
 export const decideReview = (id, action, payload) => post(`/api/teacher/reviews/${id}/${action}`, payload)
 
+const historyPath = (code, klass) => `/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}/history`
+export const gradeHistory = (code, klass, revision) =>
+  get(historyPath(code, klass) + (revision == null ? '' : '?revision=' + seg(revision)))
+export const restoreGrades = (code, klass, revision, version) =>
+  post(historyPath(code, klass) + '/' + seg(revision) + '/restore', { version })
+
 export const readBatch = (code, klass) =>
   get(`/api/courses/${seg(code)}/batches/${batchSegment(code, klass)}`)
 

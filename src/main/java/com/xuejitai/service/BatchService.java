@@ -45,6 +45,8 @@ public class BatchService {
     @org.springframework.beans.factory.annotation.Autowired
     private org.springframework.jdbc.core.JdbcTemplate approvalDb;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private GradeHistory history;
     private final BatchMapper batchMapper;
     private final GradeMapper gradeMapper;
     private final StudentMapper studentMapper;
@@ -88,6 +90,45 @@ public class BatchService {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "课程批次不存在");
         }
         return batch;
+    }
+
+    @Transactional(readOnly = true)
+    public Object history(String code, String klass, Integer revision) {
+        Batch batch = requireBatch(code, klass);
+        if (revision == null) return history.versions(batch.getId());
+        return history.compare(batch, revision, gradesOf(batch.getId()));
+    }
+
+    @Transactional
+    @SuppressWarnings("unchecked")
+    public Map<String,Object> restore(String code, String klass, int revision, Integer version) {
+        Batch batch = requireBatch(code, klass);
+        checkVersion(batch, version);
+        if (!"draft".equals(batch.getStatus())) {
+            throw ApiException.forbidden("CONFIRMED_LOCKED", "只能恢复草稿批次");
+        }
+        Map<String,Object> comparison = history.compare(batch, revision, gradesOf(batch.getId()));
+        if (!Boolean.TRUE.equals(comparison.get("compatible"))) {
+            throw ApiException.conflict("ROSTER_CHANGED", "学生名单已变动，无法整批恢复");
+        }
+        List<GradeItem> items = new ArrayList<>();
+        for (Map<String,Object> row : (List<Map<String,Object>>)comparison.get("changes")) {
+            GradeItem item = new GradeItem();
+            item.setNo((String)row.get("no"));
+            Number score = (Number)row.get("previous");
+            item.setScore(score == null ? null : score.doubleValue());
+            item.setRemark((String)row.get("previousRemark"));
+            items.add(item);
+        }
+        if (items.isEmpty()) throw ApiException.badRequest("当前成绩与历史版本一致");
+        SaveGradesRequest request = new SaveGradesRequest();
+        request.setVersion(version);
+        request.setGrades(items);
+        String reason = "恢复历史版本 v" + revision;
+        Map<String,Object> result = saveGrades(code, klass, request, reason);
+        changeService.log(code, code + " × " + batch.getClassName(), reason, "v" + version,
+                "v" + (version + 1), "恢复 " + items.size() + " 名学生的成绩或备注", "sky", "batch");
+        return result;
     }
 
     public Map<String, Object> detail(String code, String klass) {
@@ -181,6 +222,10 @@ public class BatchService {
                     "有 " + offenders.size() + " 处非法值，请修正后再保存", ApiResponse.map("offenders", offenders));
         }
 
+        int revision = batch.getVersion();
+        batch.setSavedAt(ScoreUtil.nowShort());
+        persist(batch);
+        if (!applied.isEmpty()) history.capture(batch.getId(), revision);
         for (Map<String, Object> item : applied) {
             // score 可能被清空（清空即未录入），updateById 会忽略 null，因此用 UpdateWrapper.set(...)
             UpdateWrapper<Grade> uw = new UpdateWrapper<Grade>().eq("id", item.get("gradeId"));
@@ -202,9 +247,6 @@ public class BatchService {
             }
             gradeMapper.update(null, uw);
         }
-
-        batch.setSavedAt(ScoreUtil.nowShort());
-        persist(batch);
 
         List<Grade> after = gradesOf(batch.getId());
         return ApiResponse.map(

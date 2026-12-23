@@ -185,6 +185,19 @@ CREATE TABLE IF NOT EXISTS t_seen (
   PRIMARY KEY(account,event_key)
 );
 
+CREATE TABLE IF NOT EXISTS t_grade_snapshot (
+  batch_id BIGINT NOT NULL,
+  revision INT NOT NULL,
+  grade_id BIGINT NOT NULL,
+  student_no VARCHAR(20) NOT NULL,
+  student_name VARCHAR(50) NOT NULL,
+  old_score INT,
+  old_remark VARCHAR(200),
+  saved_by VARCHAR(64) NOT NULL,
+  saved_on TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (batch_id, revision, grade_id)
+);
+
 CREATE TABLE IF NOT EXISTS t_request (
  id VARCHAR(36) PRIMARY KEY, kind VARCHAR(20) NOT NULL, applicant VARCHAR(32) NOT NULL,
  handler VARCHAR(32), batch_id BIGINT, revision INT, subject VARCHAR(80) NOT NULL,

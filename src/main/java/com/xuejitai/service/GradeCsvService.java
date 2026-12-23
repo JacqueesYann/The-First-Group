@@ -113,15 +113,20 @@ public class GradeCsvService {
         for (int i = first; i < records.size(); i++) {
             List<String> cols = records.get(i);
             int lineNo = i + 1;
+            String no = cols.isEmpty() ? "" : cols.get(0).trim();
+            String rowError = null;
             if (cols.size() != 3) {
-                throw ApiException.badRequest("INVALID_CSV", "第 " + lineNo + " 条记录必须恰有三列：" + HEADER);
+                rowError = "第 " + lineNo + " 条记录必须恰有三列：" + HEADER;
+            } else if (!no.matches("\\d{6,12}")) {
+                rowError = "第 " + lineNo + " 条记录学号无效";
+            } else if (!seen.add(no)) {
+                rowError = "第 " + lineNo + " 行学号 " + no + " 重复";
             }
-            String no = cols.get(0).trim();
-            if (!no.matches("\\d{6,12}")) {
-                throw ApiException.badRequest("INVALID_CSV", "第 " + lineNo + " 条记录学号无效");
-            }
-            if (!seen.add(no)) {
-                throw ApiException.badRequest("INVALID_CSV", "第 " + lineNo + " 行学号 " + no + " 重复");
+            if (rowError != null) {
+                if (!preview) throw ApiException.badRequest("INVALID_CSV", rowError);
+                offenders.add(ApiResponse.map("record", lineNo, "no", no, "reason", rowError,
+                        "name", cols.size() > 1 ? cols.get(1) : "", "value", cols.size() > 2 ? cols.get(2) : ""));
+                continue;
             }
             String raw = cols.get(2).trim();
             if (raw.isEmpty()) {
@@ -129,7 +134,7 @@ public class GradeCsvService {
                 continue;
             }
             if (!raw.matches("[0-9]+(?:\\.0+)?") || Double.parseDouble(raw) > 100) {
-                offenders.add(ApiResponse.map("no", no, "name", cols.get(1).trim(), "value", raw,
+                offenders.add(ApiResponse.map("record", lineNo, "no", no, "name", cols.get(1).trim(), "value", raw,
                         "reason", "第 " + lineNo + " 行：请输入 0–100 的整数"));
                 continue;
             }
@@ -139,7 +144,7 @@ public class GradeCsvService {
             String expected = student == null ? "" : student.getStudentName();
             if (student == null || !(name.equals(expected) ||
                     (expected.matches("^[=+@-].*") && name.equals("'" + expected)))) {
-                identityErrors.add(ApiResponse.map("no", no, "name", name, "reason",
+                identityErrors.add(ApiResponse.map("record", lineNo, "no", no, "name", name, "value", raw, "reason",
                         "第 " + lineNo + " 条：" + (student == null ? "不在本批次" : "姓名应为 " + expected)));
                 continue;
             }

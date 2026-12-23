@@ -45,18 +45,25 @@ jobs:
       - name: Run Maven tests and build JAR
         run: mvn --batch-mode --no-transfer-progress clean verify -Dmaven.compiler.release=8 -DverifyApiCoverage=true
 
+      - name: Locate the packaged application
+        run: |
+          mapfile -t jars < <(find target -maxdepth 1 -name 'xuejitai-backend-*.jar' -type f)
+          test "${#jars[@]}" -eq 1
+          echo "APP_JAR=${jars[0]}" >> "$GITHUB_ENV"
+
       - name: Browser regression on isolated H2
         working-directory: frontend-src
         run: |
           npx playwright install --with-deps chromium
-          node e2e.mjs ../target/xuejitai-backend-1.2.0.jar
+          node e2e.mjs "../$APP_JAR"
+          node review-e2e.mjs "../$APP_JAR"
 
       - name: Smoke test the packaged application
         env:
           SPRING_DATASOURCE_URL: 'jdbc:h2:mem:xjt_ci;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1'
         run: |
           base_url=http://127.0.0.1:18090
-          java -jar target/xuejitai-backend-1.2.0.jar --server.address=127.0.0.1 --server.port=18090 > target/ci-server.log 2>&1 &
+          java -jar "$APP_JAR" --server.address=127.0.0.1 --server.port=18090 > target/ci-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
 
@@ -79,7 +86,7 @@ jobs:
         with:
           name: xuejitai-jar
           path: |
-            target/xuejitai-backend-1.3.0.jar
+            ${{ env.APP_JAR }}
             target/api-coverage.txt
           if-no-files-found: error
 

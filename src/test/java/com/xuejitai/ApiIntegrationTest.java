@@ -207,6 +207,48 @@ class ApiIntegrationTest {
         assertEquals(0,jdbc.queryForObject("select score from t_grade where batch_id=?",Integer.class,id));
     }
 
+    @Autowired
+    private org.apache.ibatis.session.SqlSession sqlSession;
+
+    @Test
+    void historyRestoresDraftOnlyAndGuardsVersionAndRoster() throws Exception {
+        String teacher = login("T0012"), student = login("20230101");
+        String path = "/api/courses/CS101/batches/id-3001";
+        String history = path + "/history";
+        int v = call(auth(get(path),teacher),200).at("/data/batch/version").asInt();
+        String restore = history + "/" + v + "/restore";
+        call(json(put(path+"/grades"),teacher,obj("version",v,"grades",java.util.Arrays.asList(
+                obj("no","20230101","score",0,"remark","试录")))),200);
+        call(auth(get(history),student),403);
+        call(json(post(restore),student,obj("version",v+1)),403);
+        assertEquals(v,call(auth(get(history),teacher),200).at("/data/0/revision").asInt());
+        JsonNode diff = call(auth(get(history+"?revision="+v),teacher),200).at("/data/changes/0");
+        assertEquals(0,diff.path("current").asInt(-1));
+        assertEquals(88,diff.path("previous").asInt());
+        call(json(post(restore),teacher,obj("version",v)),409);
+        call(json(post(restore),teacher,obj("version",v+1)),200);
+        assertEquals(88,jdbc.queryForObject("select score from t_grade where id=6001",Integer.class).intValue());
+        assertEquals("试录",call(auth(get(history+"?revision="+(v+1)),teacher),200)
+                .at("/data/changes/0/previousRemark").asText());
+        jdbc.update("update t_grade set student_name='改名' where id=6001");
+        sqlSession.clearCache();
+        call(json(post(restore),teacher,obj("version",v+2)),409);
+        jdbc.update("update t_batch set status='confirmed' where id=3001");
+        sqlSession.clearCache();
+        call(json(post(restore),teacher,obj("version",v+2)),403);
+    }
+
+    @Test
+    void parallelClassesExcludeOwnScoresAndDrafts() throws Exception {
+        jdbc.update("update t_batch set status='confirmed' where id in (3001,3002)");
+        jdbc.update("update t_grade set score=case when batch_id=3001 then 80 else 65 end where batch_id in (3001,3002,3003)");
+        JsonNode rows = call(auth(get("/api/insights"),login("T0012")),200).at("/data/comparisons");
+        assertEquals(2,rows.size());
+        assertEquals(65.0,rows.get(0).path("reference").asDouble());
+        assertTrue(rows.get(0).path("flagged").asBoolean());
+        assertEquals(0,call(auth(get("/api/insights"),login("20230101")),200).at("/data/comparisons").size());
+    }
+
     @Test
     void supportNeedsFeedbackAndIsScopedToStudent() throws Exception {
         String t=login("T0012"), s=login("20230101");
@@ -237,9 +279,13 @@ class ApiIntegrationTest {
         Object approve=obj("state","approved","answer","核对通过");
         call(json(post("/api/requests/"+req+"/decision"),admin,approve),200);
         call(json(post("/api/courses/CS101/batches/id-"+id+"/confirm"),teacher,obj("version",8)),200);
-        String review=call(json(post("/api/requests"),login("20230101"),obj("kind","review","batch",id,"reason","复核")),200).at("/data/id").asText();
-        call(json(post("/api/requests/"+review+"/decision"),teacher,approve),200);
-        assertEquals("draft",jdbc.queryForObject("select status from t_batch where id=?",String.class,id));
+        String review=call(json(post("/api/requests"),login("20230101"),obj("kind","review","batch",id,"reason","请核对原卷成绩")),200).at("/data/id").asText();
+        call(json(post("/api/requests/"+review+"/decision"),teacher,
+                obj("state","approved","answer","核对原卷","newScore",79)),200);
+        String decision="/api/requests/C"+review.substring(1)+"/decision";
+        call(json(post(decision),admin,obj("state","rejected","answer","依据不足")),200);
+        assertEquals("confirmed",jdbc.queryForObject("select status from t_batch where id=?",String.class,id));
+        assertEquals(75,jdbc.queryForObject("select score from t_grade where batch_id=? and student_no='20230101'",Integer.class,id).intValue());
     }
 
     /* ===================== 登录与权限 ===================== */
@@ -250,7 +296,10 @@ class ApiIntegrationTest {
     }
 
     @Test
-    void gradeReviewFlowSubmitApproveReconfirmComplete() throws Exception {
+    void gradeReviewKeepsPublishedScoresUntilIndependentApproval() throws Exception {
+        jdbc.update("insert into t_user(id,username,password,role,display_name,status) values(9001,'T0099','123456','admin','审核人','active')");
+        String admin = login("T0099");
+        String peer = login("20230102");
         String student = login("20230101");
         String teacher = login("T0012");
         String code = "CS101";
@@ -283,7 +332,8 @@ class ApiIntegrationTest {
 
         JsonNode submitted = call(json(post("/api/student/reviews"), student,
                 obj("batchId", batchId, "reason", "申请复核该门课程成绩，核对卷面分。")), 200).path("data");
-        long reviewId = submitted.path("id").asLong();
+        assertTrue(submitted.path("id").isTextual());
+        String reviewId = submitted.path("id").asText();
         assertEquals("pending", submitted.path("status").asText());
         // 同一批次不能重复申请
         assertEquals("REVIEW_EXISTS", call(json(post("/api/student/reviews"), student,
@@ -293,21 +343,26 @@ class ApiIntegrationTest {
         assertTrue(pending.size() > 0);
         JsonNode approved = call(json(post("/api/teacher/reviews/" + reviewId + "/approve"), teacher,
                 obj("newScore", 76, "reply", "已核对卷面分，更正为 76 分。")), 200).path("data");
-        assertEquals("approved", approved.path("status").asText());
+        assertEquals("proposed", approved.path("status").asText());
         assertEquals(76, approved.path("newScore").asInt());
-
-        String batchSegment = "id-" + batchId;
-        JsonNode draft = call(auth(get("/api/courses/" + code + "/batches/" + batchSegment), teacher), 200)
-                .path("data").path("batch");
-        assertEquals("draft", draft.path("status").asText());
-        String finalVersion = call(json(post("/api/courses/" + code + "/batches/" + batchSegment + "/confirm"), teacher,
-                obj("version", draft.path("version").asInt())), 200).path("data").path("batch").path("version").asText();
-        assertNotNull(finalVersion);
+        assertTrue(call(auth(get("/api/student/reviews"),student),200).at("/data/0/newScore").isNull());
+        assertTrue(call(auth(get("/api/student/reviews"),student),200).at("/data/0/reply").isNull());
+        assertPublishedScore(student, batchId, 88);
+        assertPublishedScore(peer, batchId, 76);
+        String decision = "/api/requests/C" + reviewId + "/decision";
+        Object approval = obj("state","approved","answer","已核对更正依据");
+        call(json(post(decision),teacher,approval),403);
+        call(json(post(decision),student,approval),403);
+        assertTrue(call(auth(get("/api/requests"),admin),200).toString().contains("score_before"));
+        call(json(post(decision),admin,approval),200);
+        call(json(post(decision),admin,approval),409);
+        assertPublishedScore(student, batchId, 76);
+        assertPublishedScore(peer, batchId, 76);
 
         JsonNode mine = call(auth(get("/api/student/reviews"), student), 200).path("data");
         String status = null;
         for (JsonNode row : mine) {
-            if (row.path("id").asLong() == reviewId) {
+            if (reviewId.equals(row.path("id").asText())) {
                 status = row.path("status").asText();
             }
         }
@@ -316,10 +371,30 @@ class ApiIntegrationTest {
         // 完成后可再次申请；驳回路径也要有 2xx 覆盖
         JsonNode second = call(json(post("/api/student/reviews"), student,
                 obj("batchId", batchId, "reason", "再次申请复核该门课程成绩，核对平时分。")), 200).path("data");
-        call(json(post("/api/teacher/reviews/" + second.path("id").asLong() + "/reject"), teacher,
+        call(json(post("/api/teacher/reviews/" + second.path("id").asText() + "/reject"), teacher,
                 obj("reply", "经核对平时分无误，维持原成绩。")), 200);
-        // 学生不能访问教师复核接口
         call(auth(get("/api/teacher/reviews"), student), 403);
+        String third = call(json(post("/api/student/reviews"), student,
+                obj("batchId", batchId, "reason", "核实另一份成绩依据")), 200).at("/data/id").asText();
+        call(json(post("/api/teacher/reviews/" + third + "/approve"),teacher,
+                obj("newScore",0,"reply","核对零分")),200);
+        jdbc.update("update t_batch set version=version+1 where id=?",Long.valueOf(batchId));
+        String stale = "/api/requests/C" + third + "/decision";
+        call(json(post(stale),admin,approval),409);
+        assertPublishedScore(student,batchId,76);
+        call(json(post(stale),admin,obj("state","rejected","answer","版本过期")),200);
+        assertPublishedScore(peer,batchId,76);
+    }
+
+    private void assertPublishedScore(String token, String batchId, int expected) throws Exception {
+        for (JsonNode grade : call(auth(get("/api/student/grades?semester=2026-1"),token),200).at("/data/grades")) {
+            if (batchId.equals(grade.path("batchId").asText())) {
+                assertEquals("published",grade.path("status").asText());
+                assertEquals(expected,grade.path("score").asInt(-1));
+                return;
+            }
+        }
+        throw new AssertionError("Missing batch " + batchId);
     }
 
     @Test

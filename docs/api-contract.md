@@ -365,12 +365,12 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/teacher/reviews?status=pending` | 本人任课课程的复核申请，按时间倒序；`status` 可选 `pending` / `approved` / `rejected` / `completed` |
-| POST | `/api/teacher/reviews/{id}/approve` | `{ "newScore": 76, "reply": "已核对卷面分，更正为 76 分。" }`；核准后批次自动退回草稿并更正该生成绩，教师需**重新确认**后学生才看到更正结果 |
+| POST | `/api/teacher/reviews/{id}/approve` | `{ "newScore": 76, "reply": "已核对卷面分，更正为 76 分。" }`；提交独立更正单，管理员批准后更新该生成绩 |
 | POST | `/api/teacher/reviews/{id}/reject` | `{ "reply": "经核对原成绩无误。" }`；维持原成绩 |
 
 - 只能处理本人任课课程的申请；无权或不存在统一返回 404 `NOT_FOUND`。
 - 非 `pending` 状态再次处理 → 400 `REVIEW_ALREADY_HANDLED`；处理意见 2–300 字；核准成绩必须为 0–100 整数。
-- 批次重新确认后，已核准申请自动变为 `completed`，全过程写入 `kind=review` 的只增不改审计。
+- 管理员通过 `POST /api/requests/{id}/decision` 审批 `correction` 单。批准时校验公布版本与原成绩，版本冲突返回 409，审批与成绩变更在同一事务内写入。复核 ID 按字符串传输。
 
 ---
 
@@ -415,8 +415,8 @@ POST /api/admin/users/{username}/reset-password
 | GET | `/api/student/reviews` | 本人申请列表（含状态、原成绩、核准成绩、教师回复） |
 | POST | `/api/student/reviews` | `{ "batchId": "3001", "reason": "申请复核该门课程成绩，核对卷面分。" }` → 200；理由 5–300 字 |
 
-- 只能对**已公布且已录入**的成绩申请；同一批次已有 `pending` 或 `approved` 申请时返回 409 `REVIEW_EXISTS`；`rejected` 后可重新申请。
-- 申请状态：`pending` 待处理 → `approved` 已核准 / `rejected` 已驳回；核准后教师重新确认批次变为 `completed`。
+- 只能对**已公布且已录入**的成绩申请；本人同一批次已有 `pending`、`proposed` 或旧版 `approved` 申请时返回 409 `REVIEW_EXISTS`；`rejected` 后可重新申请。
+- 教师送审后状态为 `proposed`，学生查询时拟更正分和教师回复隐藏。管理员批准后变为 `completed`，任一环节驳回后为 `rejected`。
 - 学生只能读自己的申请；访问教师复核接口返回 403。
 
 ### 5.6 `GET /api/metrics`（仅 admin）
@@ -424,6 +424,17 @@ POST /api/admin/users/{username}/reset-password
 运行指标快照：`data.http` 含 `count/errors/avgMs/p50Ms/p90Ms/p95Ms/p99Ms/maxMs`，`data.jvm` 含 `heapUsedMb/heapCommittedMb/heapMaxMb/processors/uptimeSec`，`data.slowSql` 为最近 50 条超过 `xjt.metrics.slow-sql-ms`（默认 200 ms）的 SQL 摘要（不含参数值）。详见 [performance-observability.md](performance-observability.md)。
 
 ---
+
+### 5.7 版本历史与平行班对比
+
+教师批次路径前缀为 `/api/courses/{code}/batches/{klass}`，推荐使用 `id-批次编号` 定位。
+
+| 请求 | 结果 |
+|---|---|
+| GET `/history` | 当前批次的历史版本号、操作者与时间，按版本降序 |
+| GET `/history?revision=N` | 当前版本 version、名单兼容标记 compatible 及成绩和备注差异 changes |
+| POST `/history/{revision}/restore`，请求体 `{"version":13}` | 重新计算差异，按当前版本生成新草稿。过期或名单变化返回 409，已公布返回 403 |
+| GET `/api/insights` | 教师额外获得 comparisons，含本批均分、其他班加权均分、参照人数、差值与提示标志。学生对应数组为空 |
 
 ## 6. 服务端承担的业务规则
 

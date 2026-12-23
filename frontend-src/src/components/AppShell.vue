@@ -52,11 +52,11 @@ async function logout() {
   <div class="app shell" :class="{ 'no-side': isStudent, 'student-shell': isStudent, 'workspace-shell': nav === 'workspace' }">
     <header class="topbar">
       <a
-        class="brand"
+        class="brand" aria-label="学绩台"
         href="#"
         @click.prevent="navigate(isStudent ? 'my-grades' : 'teacher-home')"
       >
-        <BrandMark />学绩台
+        <BrandMark /><span class="brand-name">学绩台</span>
       </a>
 
       <nav class="location" aria-label="面包屑">
