@@ -49,14 +49,14 @@ jobs:
         working-directory: frontend-src
         run: |
           npx playwright install --with-deps chromium
-          node e2e.mjs ../target/xuejitai-backend-1.2.0.jar
+          node e2e.mjs ../target/xuejitai-backend-1.5.0.jar
 
       - name: Smoke test the packaged application
         env:
           SPRING_DATASOURCE_URL: 'jdbc:h2:mem:xjt_ci;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1'
         run: |
           base_url=http://127.0.0.1:18090
-          java -jar target/xuejitai-backend-1.2.0.jar --server.address=127.0.0.1 --server.port=18090 > target/ci-server.log 2>&1 &
+          java -jar target/xuejitai-backend-1.5.0.jar --server.address=127.0.0.1 --server.port=18090 > target/ci-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
 

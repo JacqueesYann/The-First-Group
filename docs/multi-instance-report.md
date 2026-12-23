@@ -6,7 +6,7 @@
 | 脚本 | `tools/multi-instance-check.py` |
 | 实例 | A `127.0.0.1:18101`、B `127.0.0.1:18102` |
 | 数据 | 两个进程共享同一 H2 文件库（`AUTO_SERVER=TRUE`），隔离样本库 |
-| 复跑 | `python tools/multi-instance-check.py --jar target/xuejitai-backend-1.2.0.jar --h2-jar <H2驱动.jar> --db-dir target/multi-lt --fresh` |
+| 复跑 | `python tools/multi-instance-check.py --jar target/xuejitai-backend-1.5.0.jar --h2-jar <H2驱动.jar> --db-dir target/multi-lt --fresh` |
 
 ## 1. 已存在账号 T0012
 

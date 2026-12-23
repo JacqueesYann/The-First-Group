@@ -4,7 +4,7 @@
 |---|---|
 | 时间 | 2026-12-21 |
 | 脚本 | `tools/load-test.py`（同一份脚本、同一组参数） |
-| 应用包 | `target/xuejitai-backend-1.2.0.jar`（JDK 17，Java 8 目标） |
+| 应用包 | `target/xuejitai-backend-1.2.0.jar`（JDK 17，Java 8 目标；本次数据为当时版本所测，复跑请用当前 `1.5.0`） |
 | H2 | 2.1.214 文件库，`MODE=MySQL`，`AUTO_SERVER=TRUE`，隔离数据目录 |
 | MySQL | 8.4.11 隔离实例，随机初始化数据目录，`db/mysql/01-schema.sql` + `02-seed.sql` |
 | 场景 | 2000 名学生 / 2000 行 CSV 导入 / 200 并发同版本保存 |
@@ -35,10 +35,10 @@
 
 ```powershell
 # H2
-python tools/load-test.py http://127.0.0.1:18094 --jar target/xuejitai-backend-1.2.0.jar --h2-jar <H2驱动.jar> --db-dir target/lt-h2 --port 18094 --fresh --report target/load-test-h2-report.md
+python tools/load-test.py http://127.0.0.1:18094 --jar target/xuejitai-backend-1.5.0.jar --h2-jar <H2驱动.jar> --db-dir target/lt-h2 --port 18094 --fresh --report target/load-test-h2-report.md
 
 # MySQL（把路径换成实际 MySQL 安装目录）
-python tools/load-test.py http://127.0.0.1:18093 --jar target/xuejitai-backend-1.2.0.jar --mysql-bin D:\dev\mysql-8.4.11\bin --db-dir target/mysql-lt --port 18093 --db-port 3307 --fresh
+python tools/load-test.py http://127.0.0.1:18093 --jar target/xuejitai-backend-1.5.0.jar --mysql-bin D:\dev\mysql-8.4.11\bin --db-dir target/mysql-lt --port 18093 --db-port 3307 --fresh
 ```
 
 原始输出分别见 `target/load-test-h2-report.md` 与 `target/load-test-mysql-report.md`（由脚本生成，不入库）。
