@@ -18,7 +18,7 @@
 
   <groupId>com.xuejitai</groupId>
   <artifactId>xuejitai-backend</artifactId>
-  <version>1.4.0</version>
+  <version>1.5.0</version>
   <name>xuejitai-backend</name>
   <description>学绩台 · 学生成绩管理系统后端</description>
 

@@ -1,29 +1,16 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import Icon from './Icon.vue'
-import {desk, refreshDesk, seen} from '../services/desk.js'
 import { go } from '../services/router.js'
-import { listNotifications, markAllRead, markRead, unreadCount } from '../services/notifications.js'
+import { listNotifications, markAllRead, markRead, refreshDesk, unreadCount } from '../services/notifications.js'
 import { store } from '../services/store.js'
 
 const trigger = ref(null)
 const open = ref(false)
 const props = defineProps({ beforeNavigate: Function })
-/** 触发重新计算已读状态（localStorage 变更后） */
-const tick = ref(0)
 
-const items = computed(() => {
-  tick.value
-  return desk.value?.items ?? listNotifications()
-})
-const unread = computed(() => {
-  tick.value
-  return desk.value ? items.value.filter(x => !x.read).length : unreadCount()
-})
-
-function refresh() {
-  tick.value += 1
-}
+const items = computed(() => listNotifications())
+const unread = computed(() => unreadCount())
 
 function toggle() {
   open.value = !open.value
@@ -35,16 +22,12 @@ function close() {
 }
 
 function onMarkAll() {
-  if (desk.value) return seen(items.value)
   markAllRead()
-  refresh()
 }
 
 function openItem(item) {
   if (props.beforeNavigate && !props.beforeNavigate()) return
-  if (desk.value) seen([item])
-  else markRead(item.id)
-  refresh()
+  markRead(item.id)
   close()
   if (item.params?.klass) {
     store.selected.klass = item.params.klass

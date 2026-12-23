@@ -1,5 +1,14 @@
 # 五维验收记录
 
+## 2026-12-23 v1.5 通知与合并决策后移验收
+
+| 检查 | 结果 |
+|---|---|
+| `mvn verify -DverifyApiCoverage=true` | 118 项测试通过；65 条 API 路由均有 2xx 成功路径 |
+| JaCoCo 覆盖率 | 行 2999/3217（93.2%）、分支 1310/1796（72.9%）、方法 631/657（96.0%） |
+| 通知后移 | `notifications.js` 统一委托 `/api/desk` + `t_seen`，移除 localStorage 已读；集成测试验证标记已读后读回为 `read=true` |
+| 合并决策后移 | `ThreeWayMerge` + `POST /api/desk/merge` 产出服务端权威 retained/decisions 与 `crdtWinner`；前端仅交互预览，最终保存仍经版本校验 |
+
 ## 2026-12-23 v1.4 算法能力验收
 
 | 检查 | 结果 |

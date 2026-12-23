@@ -9,7 +9,6 @@ import { go, route, guardHistory } from '../services/router.js'
 import { changes, classes, findBatch, findClass, findCourse, notify, pushChange, store } from '../services/store.js'
 import { PASS_LINE, batchStats } from '../data/mock.js'
 import { plainText } from '../services/text.js'
-import { reconcile } from '../services/review.js'
 import {post as comparePost} from '../services/http.js'
 import { readBatch, previewGradesCsv, loadTeacher } from '../services/remote.js'
 import {
@@ -657,12 +656,21 @@ async function conflictReload() {
   const target = batch.value
   pending.value = true
   try {
-    const result = await comparePost('/api/desk/compare?code=' + encodeURIComponent(courseCode.value) + '&batch=' + target.id, target.grades)
-    if (result.data?.changed?.length) notify('服务器已变更 ' + result.data.changed.length + ' 条原有记录，请核对', 'info')
+    const payload = {
+      original: target.grades,
+      scores: Object.fromEntries(draftScores),
+      remarks: Object.fromEntries(draftRemarks),
+    }
+    const result = await comparePost('/api/desk/merge?code=' + encodeURIComponent(courseCode.value) + '&batch=' + target.id, payload)
     if (target !== batch.value) return
     if (result.status !== 200) return notify(result.message || '刷新失败，已保留输入', 'error')
-    const { batch: view, grades } = result.data
-    merge.value = { target, view, grades, ...reconcile(target.grades, draftScores, grades, view.status === 'confirmed', draftRemarks) }
+    const data = result.data
+    merge.value = {
+      target, view: data.view, grades: data.grades,
+      retained: new Map(Object.entries(data.retained || {})),
+      retainedRemarks: new Map(Object.entries(data.retainedRemarks || {})),
+      decisions: data.decisions || [],
+    }
     if (!merge.value.decisions.length) applyMerge()
   } finally {
     pending.value = false
@@ -1380,7 +1388,7 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
             <tbody><tr v-for="d in merge.decisions" :key="d.field + d.no">
               <td>{{ d.name }} · {{ d.no }} · {{ d.field === 'remark' ? '备注' : '成绩' }}</td><td>{{ d.before ?? '空' }}</td><td>{{ d.local ?? '空' }}</td><td>{{ d.server ?? '空' }}</td>
               <td><select v-model="d.choice" :aria-label="d.no + (d.field === 'remark' ? ' 采用备注' : ' 采用成绩')">
-                <option disabled value="">{{ d.reason || '请选择' }}</option>
+                <option disabled value="">{{ d.reason || (d.crdtWinner !== undefined ? '服务端建议：' + (d.crdtWinner || '空') : '请选择') }}</option>
                 <option v-if="!d.reason" value="local">本地</option>
                 <option value="server">{{ d.reason ? '放弃本地修改' : '服务器' }}</option>
               </select></td>

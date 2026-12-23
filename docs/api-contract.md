@@ -1,11 +1,11 @@
-# 学绩台 · 后端接口契约 v1.4
+# 学绩台 · 后端接口契约 v1.5
 
 ## 角色边界（2026-12-23）
 
 教师端含学籍管理员 admin。普通教师的班级列表与名单按负责班级或教学批次授权，班级写入、学生档案写入、学籍流水及未分班名单仅 admin 可访问。教师聚合接口对后两项返回空数组。课程、成绩及课程审计均按任课人隔离。
 
 
-> 状态：定稿 v1.4（2026-12-23）
+> 状态：定稿 v1.5（2026-12-23）
 > 适用：`xuejitai-backend`（Spring Boot 2.7 + MyBatis-Plus + H2/MySQL）
 > 唯一事实源：本文件。前端与后端的分歧一律以本文为准；改接口先改本文并升版本，再改代码。
 
@@ -458,9 +458,9 @@ POST /api/admin/users/{username}/reset-password
 
 ---
 
-## 7. 算法能力接口（只读计算，2026-12-23）
+## 8. 算法与服务端权威决策接口（2026-12-23）
 
-五个算法方向均落在 `com.xuejitai.algo`，通过以下接口提供可复测计算；均为只读、不改动业务数据，越权返回 403 `FORBIDDEN`。算法设计与验证见 [algorithms.md](algorithms.md)。
+算法方向落在 `com.xuejitai.algo`，通过以下接口提供可复测计算；均为只读、不改动业务数据，越权返回 403 `FORBIDDEN`。算法设计与验证见 [algorithms.md](algorithms.md)。
 
 | 方法 | 路径 | 角色 | 说明 |
 |---|---|---|---|
@@ -470,9 +470,18 @@ POST /api/admin/users/{username}/reset-password
 | GET | `/api/algo/risk` | teacher / student | 基于本人/本人课程各学期已公布成绩的 `assessment`（风险分/等级/斜率/口径）与 `terms` |
 | POST | `/api/algo/schedule` | teacher | `{ intervals }` 为 `[[start,end],...]` 时间区间，返回最少资源数 `minRooms` 与无冲突时段分配 `slots` |
 
+### 8.1 服务端权威合并决策
+
+| 方法 | 路径 | 角色 | 说明 |
+|---|---|---|---|
+| POST | `/api/desk/merge?code=&batch=` | teacher | `{ original, scores, remarks }` 为客户端打开时的成绩快照与未保存编辑；服务端以向量时钟三方比较产出 `retained` / `retainedRemarks` / `decisions`（含 `crdtWinner` 建议）、`autoMerged`、`conflicts`、`authoritative=true` |
+
+- 合并决策由服务端产出，前端只做交互预览；最终保存仍经 `PUT /courses/{code}/batches/{klass}/grades` 的版本号条件更新与审计。
+- 通知与已读状态统一以后端 `/api/desk`（读 `t_seen`）与 `/api/desk/read`（写 `t_seen`）为准，前端不再用 localStorage 记录已读。
+
 ---
 
-## 8. 版本记录
+## 9. 版本记录
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
@@ -481,5 +490,6 @@ POST /api/admin/users/{username}/reset-password
 | v1.2 | 2026-12-16 | 成绩录入备注、CSV 导入导出、学生成绩复核预览与并发恢复；登录返回 `mustChangePassword`，统一版本基线 |
 | v1.3 | 2026-12-21 | 学生成绩复核申请闭环（提交/核准/驳回/重新确认完成）与审计；`GET /api/metrics` 运行指标；未知账号限流改为共享表；学生成绩行补充 `batchId` / `klass` |
 | v1.4 | 2026-12-23 | 新增 `/api/algo/*` 五个只读算法能力接口（单元格 CRDT 合并、统计排名升级、CSV 智能建议、学业风险、约束求解），见 [algorithms.md](algorithms.md) |
+| v1.5 | 2026-12-23 | 新增 `POST /api/desk/merge` 服务端权威三方合并决策（`ThreeWayMerge`）；通知与已读统一到 `/api/desk` + `t_seen`，前端移除 localStorage 已读 |
 
 > 2026-12-16 文档勘误：更正「不做防爆破」「只提示不拦截」「初始口令 123456」等与当前实现不符的旧表述，补充 `PASSWORD_CHANGE_REQUIRED` 错误码。接口路径与请求响应结构未变化，版本号保持 v1.2。

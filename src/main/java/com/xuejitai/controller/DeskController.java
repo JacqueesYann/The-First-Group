@@ -87,6 +87,39 @@ public class DeskController {
         return ApiResponse.ok(detail);
     }
 
+    /**
+     * 服务端权威合并决策：以 base/local/server 三方比较产出 retained 与 decisions，
+     * 前端只做交互预览；最终保存仍走版本号条件更新与审计。
+     */
+    @PostMapping("/merge")
+    @Transactional(readOnly = true)
+    public ApiResponse merge(@RequestParam String code, @RequestParam long batch,
+                             @RequestBody Map<String, Object> body) {
+        Guards.teacher();
+        Map<String, Object> detail = batches.detail(code, "id-" + batch);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> original = body.get("original") instanceof List
+                ? (List<Map<String, Object>>) body.get("original") : new ArrayList<Map<String, Object>>();
+        @SuppressWarnings("unchecked")
+        Map<String, String> localScores = body.get("scores") instanceof Map
+                ? (Map<String, String>) body.get("scores") : new HashMap<String, String>();
+        @SuppressWarnings("unchecked")
+        Map<String, String> localRemarks = body.get("remarks") instanceof Map
+                ? (Map<String, String>) body.get("remarks") : new HashMap<String, String>();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> latest = (List<Map<String, Object>>) detail.get("grades");
+        Map<String, Object> view = (Map<String, Object>) detail.get("batch");
+        boolean locked = "confirmed".equals(String.valueOf(view.get("status")));
+
+        com.xuejitai.algo.ThreeWayMerge.Result merged =
+                com.xuejitai.algo.ThreeWayMerge.reconcile(original, localScores, localRemarks, latest, locked);
+        return ApiResponse.ok(map(
+                "view", view, "grades", latest,
+                "retained", merged.retained, "retainedRemarks", merged.retainedRemarks,
+                "decisions", merged.decisions, "autoMerged", merged.autoMerged,
+                "conflicts", merged.conflicts, "authoritative", true));
+    }
+
     @PostMapping("/read")
     @Transactional
     public ApiResponse read(@RequestBody List<String> keys) {

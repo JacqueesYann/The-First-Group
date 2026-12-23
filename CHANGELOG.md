@@ -5,6 +5,21 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号为应用版本（`pom.xml` / `frontend-src/package.json`）。
 
+## [1.5.0] - 2026-12-23
+
+### 新增
+
+- `ThreeWayMerge` 与 `POST /api/desk/merge`：以向量时钟表达 base/local/server 三方，服务端产出权威合并决策 `retained` / `retainedRemarks` / `decisions`（含 `crdtWinner` 建议）；前端 `WorkspacePage.vue` 只做交互预览，最终保存仍经服务端版本号条件更新与审计。
+- 通知后移：`notifications.js` 统一委托 `/api/desk` + `t_seen`，移除 localStorage 已读状态；`NotificationPanel.vue` 去掉双路径分支，消除跨设备口径分裂。
+
+### 变更
+
+- 接口契约升至 v1.5；`review.js` 的 `reconcile` 仅保留为原始口径对照，不再主导 API 模式合并决策。
+
+### 验证
+
+- `mvn verify -DverifyApiCoverage=true`：118 项测试通过，65 条 API 路由均有 2xx 成功路径；JaCoCo 行/分支/方法覆盖 93.2% / 72.9% / 96.0%。前端 3 项单测与构建通过。
+
 ## [1.4.0] - 2026-12-23
 
 ### 新增

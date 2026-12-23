@@ -4,7 +4,7 @@
 |---|---|
 | 文档版本 | v1.0 |
 | 更新时间 | 2026-12-23 |
-| 适用版本 | 1.4.0 |
+| 适用版本 | 1.5.0 |
 | 相关文档 | [api-contract.md](api-contract.md)、[architecture.md](architecture.md)、[testing.md](testing.md)、[acceptance-rubric.md](acceptance-rubric.md) |
 
 ## 1. 数据特点与算法取舍
@@ -29,7 +29,14 @@
 - 规则：每个 `(学号, 字段)` 是一个 LWW-Register；向量时钟严格支配时取因果后继；并发同值去重；并发异值按确定性 tie-break `(actor, wallClock, value)` 裁决。
 - 性质：合并构成交换、结合、幂等的半格，保证任意副本以任意顺序合并收敛到同一结果。
 - 验证：`CellCrdtTest` 枚举三版本全排列验证收敛性，集成测试校验并发冲突输出。
-- 端点：`POST /api/algo/cell-merge`。
+- 端点：`POST /api/algo/cell-merge`（算法演示）；主路径为 `ThreeWayMerge` + `POST /api/desk/merge`（见下）。
+
+#### 1.1 合并决策后移（服务端权威主路径）
+
+- 类：`ThreeWayMerge`，以向量时钟表达 base/local/server 三方：服务端未改该字段则 `localCell` 支配 `serverCell`，可自动重放进入 `retained`；双方都改则并发，进入 `decisions` 并给出 `CellCrdt` 确定性裁决建议 `crdtWinner`。
+- 前端 `WorkspacePage.vue` 保存遇到 `VERSION_CONFLICT` 时调用 `POST /api/desk/merge`，把合并决策交给服务端；`review.js` 的 `reconcile` 仅保留为单元测试中的原始口径对照，不再主导 API 模式。
+- 最终保存仍走 `BatchService` 版本号条件更新与审计，保证「服务端产出决策 + 服务端校验落库」闭环。
+- 通知侧同样后移：`notifications.js` 统一委托 `/api/desk` + `t_seen`，移除 localStorage 已读，消除跨设备口径分裂。
 
 ### 方向 2：统计与排名升级
 
@@ -68,14 +75,14 @@
 
 | 指标 | 结果 |
 |---|---:|
-| 测试总数 | 115 项通过 |
-| API 路由 2xx 覆盖 | 64/64 |
-| JaCoCo 行覆盖 | 2915/3136（93.0%） |
-| JaCoCo 分支覆盖 | 1274/1748（72.9%） |
-| JaCoCo 方法覆盖 | 624/650（96.0%） |
+| 测试总数 | 118 项通过 |
+| API 路由 2xx 覆盖 | 65/65 |
+| JaCoCo 行覆盖 | 2999/3217（93.2%） |
+| JaCoCo 分支覆盖 | 1310/1796（72.9%） |
+| JaCoCo 方法覆盖 | 631/657（96.0%） |
 
 ## 4. 边界与后续
 
 - 这些算法提升的是「与课程级数据匹配的算法复杂度」，不引入大数据框架或过度工程。
-- CRDT 目前以纯算法与离线合并端点提供，尚未替换 `BatchService` 的整批版本号主路径；后续可在试点验证后逐步接入双窗口实时协同。
+- 合并决策已通过 `ThreeWayMerge` + `/api/desk/merge` 后移到服务端主路径；最终保存仍沿用 `BatchService` 的整批版本号条件更新，尚未改为单元格级实时协同（可作为后续试点方向）。
 - 风险评分与离群检测属于统计假设，需在真实课程试点中校准权重与阈值，见 [product-research.md](product-research.md) 第 11、12 节。

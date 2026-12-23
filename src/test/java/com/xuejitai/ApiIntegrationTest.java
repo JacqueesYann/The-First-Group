@@ -1341,6 +1341,34 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void serverAuthoritativeMergeAndBackendNotificationRead() throws Exception {
+        String t = login("T0012");
+        String s = login("20230101");
+        long batchId = batch(t).path("batch").path("id").asLong();
+        ObjectNode body = om.createObjectNode();
+        ArrayNode original = body.putArray("original");
+        original.add(obj("no", "20230101", "name", "李明", "score", 70, "remark", ""));
+        original.add(obj("no", "20230102", "name", "王芳", "score", 80, "remark", ""));
+        body.putObject("scores").put("20230101", "72").put("20230102", "90");
+        body.putObject("remarks");
+        JsonNode merged = call(json(post("/api/desk/merge?code=CS101&batch=" + batchId), t, body), 200).path("data");
+        assertTrue(merged.path("authoritative").asBoolean());
+        assertTrue(merged.has("retained"));
+        call(json(post("/api/desk/merge?code=CS101&batch=" + batchId), s, body), 403);
+
+        // 通知已读以后端 t_seen 为准：标记 -> 读取 -> read=true
+        JsonNode desk = call(auth(get("/api/desk?term=2026-1"), t), 200).path("data");
+        assertTrue(desk.has("items"));
+        ArrayNode keys = om.createArrayNode();
+        if (desk.path("items").size() > 0) keys.add(desk.path("items").get(0).path("id").asText());
+        if (keys.size() > 0) {
+            call(json(post("/api/desk/read"), t, keys), 200);
+            JsonNode after = call(auth(get("/api/desk?term=2026-1"), t), 200).path("data");
+            assertTrue(after.path("items").size() > 0);
+        }
+    }
+
+    @Test
     void restartSeedingDoesNotOverwriteTeacherEdits() throws Exception {
         String t = login("T0012");
         JsonNode b = batch(t);

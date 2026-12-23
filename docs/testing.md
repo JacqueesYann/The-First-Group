@@ -65,12 +65,12 @@ python tools/load-test.py http://127.0.0.1:18092 --jar target/xuejitai-backend-1
 
 | 指标 | 结果 |
 |---|---:|
-| Java 测试 | 115 项通过，64 条 API 路由均有 2xx 成功路径 |
-| JaCoCo 行覆盖 | 2915/3136（93.0%） |
-| JaCoCo 分支覆盖 | 1274/1748（72.9%） |
-| JaCoCo 方法覆盖 | 624/650（96.0%） |
+| Java 测试 | 118 项通过，65 条 API 路由均有 2xx 成功路径 |
+| JaCoCo 行覆盖 | 2999/3217（93.2%） |
+| JaCoCo 分支覆盖 | 1310/1796（72.9%） |
+| JaCoCo 方法覆盖 | 631/657（96.0%） |
 
-新增 `com.xuejitai.algo` 算法包与 `src/test/java/com/xuejitai/algo/`（`CellCrdtTest`、`AlgorithmSuiteTest`），覆盖 CRDT 收敛性、并列排名、分位数与增量统计、编辑距离与离群检测、趋势与窗口异常、稳定匹配与图着色；五个算法端点纳入 `ApiIntegrationTest.algorithmEndpointsReturnComputedResultsAndRespectRoles`。详见 [algorithms.md](algorithms.md)。
+新增 `com.xuejitai.algo` 算法包与 `src/test/java/com/xuejitai/algo/`（`CellCrdtTest`、`AlgorithmSuiteTest`），覆盖 CRDT 收敛性、并列排名、分位数与增量统计、编辑距离与离群检测、趋势与窗口异常、稳定匹配与图着色，以及 `ThreeWayMerge` 服务端权威三方合并；五个算法端点纳入 `ApiIntegrationTest.algorithmEndpointsReturnComputedResultsAndRespectRoles`，`/api/desk/merge` 与通知已读纳入 `serverAuthoritativeMergeAndBackendNotificationRead`。详见 [algorithms.md](algorithms.md)。
 | 2000 行 CSV 导入 | 0.23 s，8708 行/s |
 | 200 并发同版本保存 | 1×200、199×409、0 其他，0.74 s |
 

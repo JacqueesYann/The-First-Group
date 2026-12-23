@@ -128,6 +128,41 @@ class AlgorithmSuiteTest {
     }
 
     @Test
+    void threeWayMergeAutoReplaysOnlyWhenServerUnchanged() {
+        List<Map<String, Object>> base = new ArrayList<Map<String, Object>>();
+        base.add(CellCrdt.ApiView.of("no", "20230101", "name", "甲", "score", 70, "remark", ""));
+        base.add(CellCrdt.ApiView.of("no", "20230102", "name", "乙", "score", 80, "remark", ""));
+        List<Map<String, Object>> latest = new ArrayList<Map<String, Object>>();
+        latest.add(CellCrdt.ApiView.of("no", "20230101", "name", "甲", "score", 70, "remark", ""));
+        latest.add(CellCrdt.ApiView.of("no", "20230102", "name", "乙", "score", 85, "remark", ""));
+
+        Map<String, String> scores = new HashMap<String, String>();
+        scores.put("20230101", "72"); // 服务端未改 -> 自动保留
+        scores.put("20230102", "90"); // 服务端改为 85 -> 并发冲突
+        ThreeWayMerge.Result result = ThreeWayMerge.reconcile(base, scores,
+                new HashMap<String, String>(), latest, false);
+        assertEquals("72", result.retained.get("20230101"));
+        assertEquals(1, result.autoMerged);
+        assertEquals(1, result.decisions.size());
+        assertEquals("20230102", result.decisions.get(0).get("no"));
+        assertTrue(result.decisions.get(0).containsKey("crdtWinner"));
+    }
+
+    @Test
+    void threeWayMergeRespectsLockedAndIdentityChanges() {
+        List<Map<String, Object>> base = new ArrayList<Map<String, Object>>();
+        base.add(CellCrdt.ApiView.of("no", "20230101", "name", "甲", "score", 70, "remark", ""));
+        List<Map<String, Object>> latest = new ArrayList<Map<String, Object>>();
+        latest.add(CellCrdt.ApiView.of("no", "20230101", "name", "乙", "score", 70, "remark", ""));
+        Map<String, String> scores = new HashMap<String, String>();
+        scores.put("20230101", "72");
+        assertEquals("姓名变更", ThreeWayMerge.reconcile(base, scores, new HashMap<String, String>(), latest, false)
+                .decisions.get(0).get("reason"));
+        assertEquals("已公布", ThreeWayMerge.reconcile(base, scores, new HashMap<String, String>(), base, true)
+                .decisions.get(0).get("reason"));
+    }
+
+    @Test
     void intervalGraphColoringAndBacktracking() {
         List<int[]> intervals = Arrays.asList(new int[]{1, 4}, new int[]{2, 5}, new int[]{6, 8}, new int[]{3, 7});
         assertEquals(3, Allocation.minRooms(intervals));

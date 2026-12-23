@@ -145,7 +145,8 @@
 | 服务 | `src/services/http.js` | fetch 封装，把后端 `{code,message,data}` 归一化为页面使用的结构 |
 | 服务 | `src/services/remote.js` | 取数映射与写接口封装 |
 | 服务 | `src/services/store.js` / `boot.js` | `store.mode`：启动探测 `/api/health`，可达进入 API 模式，不可达显示重试入口；开发可显式 `?mock=1` |
-| 服务 | `src/services/review.js` | 双窗口并发冲突的逐字段合并算法（分数与备注独立三方比较） |
+| 服务 | `src/services/review.js` | 原始三方合并口径对照（API 模式已由服务端 `ThreeWayMerge` + `/api/desk/merge` 产出权威决策，前端仅交互预览） |
+| 服务 | `src/services/notifications.js`、`desk.js` | 通知统一入口：API 模式委托 `/api/desk` + `t_seen`，MOCK 模式内存推导，不写 localStorage |
 | 服务 | `src/services/router.js` | 前端路由与权限跳转 |
 | 状态 | `src/state/registry.js`、`src/data/mock.js` | MOCK 模式数据与页面状态 |
 | 样式 | `src/styles/*.css` | 设计令牌、基础样式、页面与交互样式 |
@@ -169,6 +170,6 @@
 
 - 停留在 Spring Boot 2.7 / Java 8：本机与随包 JRE 均为 Java 8。
 - 无状态 HMAC token + 账号 `token_version` 吊销，不引入会话表。
-- 业务判定全部放在服务端，前端本地变更只作为交互优化。
-- 批次写入统一使用版本号条件更新，冲突时返回双版本号供对比合并。
+- 业务判定全部放在服务端，前端本地变更只作为交互优化；合并决策与通知已读均已后移（见 [algorithms.md](algorithms.md)）。
+- 批次写入统一使用版本号条件更新；冲突时由服务端 `/api/desk/merge` 产出权威合并方案，前端只做交互预览。
 - H2 与 MySQL 保持表结构同构，靠追加式脚本而非框架迁移管理 MySQL 变更。
