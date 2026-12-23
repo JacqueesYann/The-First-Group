@@ -5,6 +5,22 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号为应用版本（`pom.xml` / `frontend-src/package.json`）。
 
+## [1.4.0] - 2026-12-23
+
+### 新增
+
+- `com.xuejitai.algo` 算法包与 `/api/algo/*` 五个只读算法能力接口，对应五个提升方向（详见 [docs/algorithms.md](docs/algorithms.md)）：
+  - `VectorClock` + `CellCrdt`：单元格级向量时钟与状态型 CRDT 合并，收敛、可交换、幂等；
+  - `AdvancedStats`：三种并列排名、线性插值分位数、标准差/偏度、Z-score、动态等级、Welford 在线增量统计；
+  - `CsvCleaner`：Levenshtein 编辑距离、模糊列映射、近似姓名建议、IQR 离群检测（只读建议）；
+  - `AcademicRisk`：最小二乘趋势、规则统计风险评分、滑动窗口审计异常检测；
+  - `Allocation`：带容量 Gale–Shapley 稳定匹配、扫描线区间图着色、回溯 CSP 排课。
+- 单元与集成测试：`CellCrdtTest`、`AlgorithmSuiteTest` 与 `ApiIntegrationTest` 新用例。
+
+### 验证
+
+- `mvn verify -DverifyApiCoverage=true`：115 项测试通过，64 条 API 路由均有 2xx 成功路径；JaCoCo 行/分支/方法覆盖 93.0% / 72.9% / 96.0%。
+
 ## [1.3.0] - 2026-12-21
 
 ### 新增

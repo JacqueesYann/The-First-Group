@@ -1,11 +1,11 @@
-# 学绩台 · 后端接口契约 v1.3
+# 学绩台 · 后端接口契约 v1.4
 
-## 角色边界（2026-12-21）
+## 角色边界（2026-12-23）
 
 教师端含学籍管理员 admin。普通教师的班级列表与名单按负责班级或教学批次授权，班级写入、学生档案写入、学籍流水及未分班名单仅 admin 可访问。教师聚合接口对后两项返回空数组。课程、成绩及课程审计均按任课人隔离。
 
 
-> 状态：定稿 v1.3（2026-12-21）
+> 状态：定稿 v1.4（2026-12-23）
 > 适用：`xuejitai-backend`（Spring Boot 2.7 + MyBatis-Plus + H2/MySQL）
 > 唯一事实源：本文件。前端与后端的分歧一律以本文为准；改接口先改本文并升版本，再改代码。
 
@@ -458,6 +458,20 @@ POST /api/admin/users/{username}/reset-password
 
 ---
 
+## 7. 算法能力接口（只读计算，2026-12-23）
+
+五个算法方向均落在 `com.xuejitai.algo`，通过以下接口提供可复测计算；均为只读、不改动业务数据，越权返回 403 `FORBIDDEN`。算法设计与验证见 [algorithms.md](algorithms.md)。
+
+| 方法 | 路径 | 角色 | 说明 |
+|---|---|---|---|
+| GET | `/api/algo/stats?code=&klass=` | teacher | 批次成绩统计升级：`moments`（均值/方差/标准差/偏度/P25/P50/P75/IQR）、`rows`（competitionRank/denseRank/zScore/dynamicGrade） |
+| POST | `/api/algo/cell-merge` | teacher | `{ left, right }` 为带向量时钟的单元格版本数组，返回收敛后的 `merged` 与需人工决策的 `conflicts` |
+| POST | `/api/algo/csv-analyze` | teacher | `{ rows }` 为 CSV 行数组，返回模糊列映射 `columns` 与 IQR 离群提示 `outliers`（只读建议） |
+| GET | `/api/algo/risk` | teacher / student | 基于本人/本人课程各学期已公布成绩的 `assessment`（风险分/等级/斜率/口径）与 `terms` |
+| POST | `/api/algo/schedule` | teacher | `{ intervals }` 为 `[[start,end],...]` 时间区间，返回最少资源数 `minRooms` 与无冲突时段分配 `slots` |
+
+---
+
 ## 8. 版本记录
 
 | 版本 | 日期 | 变更 |
@@ -466,5 +480,6 @@ POST /api/admin/users/{username}/reset-password
 | v1.1 | 2026-12-10 | 学籍档案字段（入学年份/专业/状态）与学籍异动流水；新增 `PATCH /students/{no}/enrollment`、`GET /status-changes` |
 | v1.2 | 2026-12-16 | 成绩录入备注、CSV 导入导出、学生成绩复核预览与并发恢复；登录返回 `mustChangePassword`，统一版本基线 |
 | v1.3 | 2026-12-21 | 学生成绩复核申请闭环（提交/核准/驳回/重新确认完成）与审计；`GET /api/metrics` 运行指标；未知账号限流改为共享表；学生成绩行补充 `batchId` / `klass` |
+| v1.4 | 2026-12-23 | 新增 `/api/algo/*` 五个只读算法能力接口（单元格 CRDT 合并、统计排名升级、CSV 智能建议、学业风险、约束求解），见 [algorithms.md](algorithms.md) |
 
 > 2026-12-16 文档勘误：更正「不做防爆破」「只提示不拦截」「初始口令 123456」等与当前实现不符的旧表述，补充 `PASSWORD_CHANGE_REQUIRED` 错误码。接口路径与请求响应结构未变化，版本号保持 v1.2。

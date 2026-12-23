@@ -13,18 +13,19 @@
 5. [`user-stories.md`](user-stories.md) — 按角色拆分的用户故事与可测验收标准。
 6. [`api-contract.md`](api-contract.md) — 接口契约（唯一事实源）。
 7. [`architecture.md`](architecture.md) — 系统结构、请求链路与关键机制。
-8. [`database.md`](database.md) — 表结构、关系与迁移脚本。
-9. [`security.md`](security.md) — 安全机制、威胁与已知风险。
-10. [`deployment.md`](deployment.md) — 部署、配置、升级与运维。
-11. [`testing.md`](testing.md) — 测试策略、测试资产与复测方法。
-12. [`load-test-report.md`](load-test-report.md) — 2000 行 CSV 导入与 200 并发保存的实测记录。
-13. [`user-guide.md`](user-guide.md) — 教师、学生、管理员操作手册。
-14. [`demo-script.md`](demo-script.md) — 验收/答辩演示脚本。
-15. [`decisions.md`](decisions.md) — 关键决策记录（ADR）。
-16. [`risk-register.md`](risk-register.md) — 风险与假设登记。
-17. [`project-plan.md`](project-plan.md) — 里程碑与分工。
-18. [`acceptance-rubric.md`](acceptance-rubric.md) / [`grade-review.md`](grade-review.md) — 验收证据与复测路径。
-19. [`delivery-checklist.md`](delivery-checklist.md) — 交付清单。
+8. [`algorithms.md`](algorithms.md) — 数据特点与五个算法方向（CRDT、统计排名、CSV 清洗、学业预警、约束求解）。
+9. [`database.md`](database.md) — 表结构、关系与迁移脚本。
+10. [`security.md`](security.md) — 安全机制、威胁与已知风险。
+11. [`deployment.md`](deployment.md) — 部署、配置、升级与运维。
+12. [`testing.md`](testing.md) — 测试策略、测试资产与复测方法。
+13. [`load-test-report.md`](load-test-report.md) — 2000 行 CSV 导入与 200 并发保存的实测记录。
+14. [`user-guide.md`](user-guide.md) — 教师、学生、管理员操作手册。
+15. [`demo-script.md`](demo-script.md) — 验收/答辩演示脚本。
+16. [`decisions.md`](decisions.md) — 关键决策记录（ADR）。
+17. [`risk-register.md`](risk-register.md) — 风险与假设登记。
+18. [`project-plan.md`](project-plan.md) — 里程碑与分工。
+19. [`acceptance-rubric.md`](acceptance-rubric.md) / [`grade-review.md`](grade-review.md) — 验收证据与复测路径。
+20. [`delivery-checklist.md`](delivery-checklist.md) — 交付清单。
 
 ## 2. 文档清单与权威级别
 
@@ -37,6 +38,7 @@
 | [grade-review.md](grade-review.md) | 成绩复核、并发冲突恢复与验证记录 | 业务说明 | 教师、测试 |
 | [product-research.md](product-research.md) | 调研背景、用户画像、同类产品与替代方案汇总（含能力对照矩阵）、定位、路线图与假设 | 产品论证（结论为待验证假设） | 产品、评审 |
 | [architecture.md](architecture.md) | 分层结构、请求链路、前后端协作、关键机制 | 架构说明 | 开发、维护 |
+| [algorithms.md](algorithms.md) | 数据特点与五个算法方向的设计、复杂度和验证 | 算法说明 | 开发、评审 |
 | [database.md](database.md) | 表结构、关系、索引、迁移脚本 | 数据设计说明 | 开发、运维 |
 | [security.md](security.md) | 认证鉴权、口令与 token、权限矩阵、已知风险 | 安全说明 | 开发、运维 |
 | [deployment.md](deployment.md) | 交付包、配置项、MySQL 切换、旧库升级、故障排查 | 部署操作手册 | 运维、交付 |

@@ -1289,6 +1289,58 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void algorithmEndpointsReturnComputedResultsAndRespectRoles() throws Exception {
+        String t = login("T0012");
+        String s = login("20230101");
+
+        // 方向 2：统计与排名
+        JsonNode stats = call(auth(get("/api/algo/stats").param("code", "CS101").param("klass", KLASS), t), 200).path("data");
+        assertTrue(stats.path("moments").has("median"));
+        assertTrue(stats.path("rows").size() > 0);
+        call(auth(get("/api/algo/stats").param("code", "CS101").param("klass", KLASS), s), 403);
+
+        // 方向 1：单元格级 CRDT 合并（并发不同值应给出确定性结果与冲突）
+        ArrayNode left = om.createArrayNode();
+        ArrayNode right = om.createArrayNode();
+        left.add(obj("no", "20230101", "field", "score", "value", "70", "actor", "T0012",
+                "clock", obj("T0012", 1), "wallClock", 100));
+        right.add(obj("no", "20230101", "field", "score", "value", "90", "actor", "T0099",
+                "clock", obj("T0099", 1), "wallClock", 50));
+        JsonNode merged = call(json(post("/api/algo/cell-merge"), t,
+                obj("left", left, "right", right)), 200).path("data");
+        assertEquals(1, merged.path("merged").size());
+        assertEquals(1, merged.path("conflicts").size());
+        call(json(post("/api/algo/cell-merge"), s, obj("left", left, "right", right)), 403);
+
+        // 方向 3：CSV 智能建议（模糊列映射 + 离群提示）
+        ArrayNode rows = om.createArrayNode();
+        rows.add(om.createArrayNode().add("学号").add("姓名").add("成绩"));
+        rows.add(om.createArrayNode().add("20230101").add("王建国").add("85"));
+        rows.add(om.createArrayNode().add("20230102").add("李小明").add("84"));
+        rows.add(om.createArrayNode().add("20230103").add("陈静").add("86"));
+        rows.add(om.createArrayNode().add("20230104").add("刘洋").add("85"));
+        rows.add(om.createArrayNode().add("20230105").add("孙悦").add("20"));
+        JsonNode csv = call(json(post("/api/algo/csv-analyze"), t, obj("rows", rows)), 200).path("data");
+        assertEquals(2, csv.path("columns").path("成绩").asInt());
+        assertEquals(1, csv.path("outliers").size());
+
+        // 方向 4：学业风险趋势（学生只能看自己）
+        JsonNode risk = call(auth(get("/api/algo/risk"), s), 200).path("data");
+        assertTrue(risk.path("assessment").has("risk"));
+        call(auth(get("/api/algo/risk"), t), 200);
+
+        // 方向 5：约束求解（重叠区间求最少考场数）
+        ArrayNode intervals = om.createArrayNode();
+        intervals.add(om.createArrayNode().add(1).add(4));
+        intervals.add(om.createArrayNode().add(2).add(5));
+        intervals.add(om.createArrayNode().add(6).add(8));
+        JsonNode schedule = call(json(post("/api/algo/schedule"), t, obj("intervals", intervals)), 200).path("data");
+        assertEquals(2, schedule.path("minRooms").asInt());
+        assertEquals(3, schedule.path("slots").size());
+        call(json(post("/api/algo/schedule"), s, obj("intervals", intervals)), 403);
+    }
+
+    @Test
     void restartSeedingDoesNotOverwriteTeacherEdits() throws Exception {
         String t = login("T0012");
         JsonNode b = batch(t);
