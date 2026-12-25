@@ -5,6 +5,18 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号为应用版本（`pom.xml` / `frontend-src/package.json`）。
 
+说明：`[Unreleased]` 为尚未发布、不改变应用构建版本的文档与规范变更；`[1.2.1]` 为未单独发版的中间工程增强，实际随 `1.3.0` 一并交付。
+
+## [Unreleased]
+
+### 文档
+
+- 2026-12-23 测试文档修订与 CI 版本统一：`docs/testing.md` 补充 v1.5 基线、验证证据索引与覆盖边界；CI 打包版本统一为 `1.5.0`（提交 `27c750d`）。
+- 2026-12-25 UI 截图规范与用户手册配图：新增 `docs/ui-screenshot-guide.md`、`tools/capture-ui-screenshots.mjs` 与 `docs/images/ui/` 14 张截图，重写 `docs/user-guide.md` 并嵌入（提交 `74bc27c`）。
+- 2026-12-25 业务中心文档补录（应用版本仍为 `1.5.0`）：
+  - P0：`docs/api-contract.md` 新增 `/api/requests`、`/api/registration`、`/api/insights` 三组接口并升至 v1.6；同步修订 `docs/requirements-spec.md`、`docs/user-guide.md`、`docs/database.md`、`docs/delivery-checklist.md`。
+  - P1：同步修订 `docs/architecture.md`、`docs/deployment.md`、`docs/security.md`、`docs/acceptance-rubric.md`、`docs/user-stories.md`（新增 US-15~US-17）、`docs/demo-script.md`、`docs/risk-register.md`（登记业务中心 MySQL 未实测风险）。
+
 ## [1.5.0] - 2026-12-23
 
 ### 新增
@@ -41,6 +53,12 @@
 ### 新增
 
 - 学生成绩复核申请闭环（FR-23 / US-13）：学生提交与查询、教师核准/驳回、核准后批次自动退回草稿并更正成绩、重新确认后申请自动完成，全过程写入 `kind=review` 审计；新增 `t_grade_review` 与 `db/mysql/06-upgrade-grade-review.sql`。
+- 业务中心（顶部弹窗，三页签）四阶段功能：
+  - 申请审批：发布审核、成绩复核、休学/复学申请与审批，`/api/requests`、`t_request`，支持批次版本校验（409 `STALE`）、待处理防重（409 `PENDING`）、禁止审批本人与角色分流（`publish`/`suspended`/`enrolled` 由管理员审批，`review` 由批次任课教师审批）。
+  - 选课与考试：`/api/registration`、`t_offering`（名额，0 停止选课）、`t_elective`（学生自主选修）、`t_exam`（补考/重修报名与单独记分，保留原成绩）；并发争抢最后名额仅一人成功（`ConcurrencyTest.lastSeatGoesToOnlyOneStudent`）。
+  - 分析与帮扶：`/api/insights`、`t_support`，按已公布成绩统计学期趋势、提示异常分布（≥3 条且全班同分或至少半数不及格），低分记录按「方案 → 学生反馈 → 结案」闭环跟进。
+  - 通知与待办：持久化已读表 `t_seen`，统一教师待办与成绩分布统计（后续在 1.5.0 中后移到 `/api/desk` 服务端派生）。
+- MySQL 业务中心增量脚本 `db/mysql/05-academic-workflows.sql`：新增 `t_seen`、`t_request`、`t_offering`、`t_exam`、`t_elective`、`t_support` 6 张表；H2 启动自动补表，本轮未在 MySQL 实测（README 已注明）。
 - 运行观测接口 `GET /api/metrics`（仅 admin）：请求耗时分布、JVM 内存、慢 SQL 摘要；`config/SlowSqlInterceptor` 记录超过 200 ms 的 SQL 模板（不含参数值）。
 - `tools/multi-instance-check.py` 与 `docs/multi-instance-report.md`：两个进程共享同一 H2 文件库，验证同账号与未知账号的登录锁定一致。
 - `docs/load-test-comparison.md`：同一脚本在隔离 H2 与 MySQL 8.4 上的压测对比。
@@ -57,7 +75,7 @@
 - H2：2000 行 CSV 导入 0.29 s（6991 行/s）；MySQL 8.4：1.22 s（1639 行/s）；两者 200 并发保存均为 1×200 / 199×409。
 - 多实例：A 失败 3 次 + B 失败 2 次后，两实例均返回 429；数据库清零后两实例均可登录。
 
-## 2026-12-17 工程增强（1.2.0 之后）
+## [1.2.1] - 2026-12-17 工程增强（未单独发版，已并入 1.3.0）
 
 ### 新增
 
@@ -123,7 +141,7 @@
 - 接口契约升至 v1.1；新生入学、转班、删除班级自动写入异动记录。
 - README 接口一览与代码对齐（补齐 7 个接口，修正 logout 说明）。
 
-## 2026-12-07 ~ 2026-12-08 累积优化（v1.1 之前，无独立版本号）
+## [1.1.0 之前] 2026-12-07 ~ 2026-12-08 累积优化（无独立版本号）
 
 原始逐条记录保留在 `README.md`「优化修改记录」第 1–22 条，主要内容：
 

@@ -2,17 +2,18 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v1.0 |
-| 更新时间 | 2026-12-16 |
-| 权威来源 | `src/main/resources/schema-h2.sql`、`db/mysql/01-schema.sql`（字段以脚本为准） |
+| 文档版本 | v1.5 |
+| 更新时间 | 2026-12-23 |
+| 适用版本 | 1.5.0 |
+| 权威来源 | `src/main/resources/schema-h2.sql`、`db/mysql/01-schema.sql` 与 `db/mysql/05-academic-workflows.sql`（字段以脚本为准） |
 | 相关文档 | [architecture.md](architecture.md)、[deployment.md](deployment.md) |
 
 ## 1. 通用约定
 
 - 库：H2 文件库 `./data/xuejitai`（`MODE=MySQL`）或 MySQL 库 `xuejitai`（utf8mb4）。两套脚本表结构同构。
-- 主键：`id BIGINT`，由 MyBatis-Plus `assign_id`（雪花算法）生成，不依赖数据库自增。
+- 主键：`id BIGINT`，由 MyBatis-Plus `assign_id`（雪花算法）生成，不依赖数据库自增。业务中心例外：`t_request.id` 为服务端生成的 UUID 字符串，`t_seen`、`t_offering`、`t_exam`、`t_elective`、`t_support` 使用业务键或复合主键。
 - 表之间**不建外键**，引用关系由服务层保证；因此删除操作都是显式业务规则（如删除班级不级联删学生与批次）。
-- 时间字段以字符串存储（`VARCHAR`，格式 `yyyy-MM-dd HH:mm` 或 ISO-8601 锁定截止时间），由服务端生成，前端只展示。
+- 时间字段多数以字符串存储（`VARCHAR`，格式 `yyyy-MM-dd HH:mm` 或 ISO-8601 锁定截止时间），由服务端生成，前端只展示；业务中心 6 张表的 `created_at` / `handled_at` / `updated_at` 使用数据库 `TIMESTAMP`（默认当前时间），以脚本为准。
 - 审计表 `t_change`、`t_status_change` 只增不改，没有更新/删除接口。
 - 冗余快照字段：`t_grade.student_name`、`t_batch.class_name`、`t_student.former_class`。姓名在改学生姓名时同步更新，并由 `NameReconciler` 在非生产档启动时兜底校正。
 
@@ -118,7 +119,7 @@
 | `from_value` / `to_value` | VARCHAR(120) | 变更前后值 |
 | `reason` | VARCHAR(240) | 原因 |
 | `tone` | VARCHAR(16) | 前端色值标识 |
-| `kind` | VARCHAR(16) | 类型：`score` 改分 / `batch` 批次与成员 / `auth` 账号 |
+| `kind` | VARCHAR(16) | 类型：`score` 改分 / `batch` 批次与成员 / `auth` 账号 / `review` 成绩复核（含申请审批与重新确认完成） |
 | `operator` | VARCHAR(50) | 操作人显示名 |
 | `created_at` | VARCHAR(30) | 发生时间 |
 
@@ -195,6 +196,87 @@
 索引：`idx_review_student(student_no, created_at)`、`idx_review_course(course_code, status)`、`idx_review_batch(batch_id, status)`。
 状态流转与审计见 [grade-review-flow.md](grade-review-flow.md)。
 
+### 2.13 通知已读 `t_seen`
+
+记录账号对派生通知的已读状态，跨设备一致（前端不再使用 localStorage）。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `account` | VARCHAR(32) | 登录名（教师工号 / 学号） |
+| `event_key` | VARCHAR(80) | 通知键，格式 `batch-<批次ID>-<版本>`，由 `/api/desk` 派生、`/api/desk/read` 写入 |
+
+主键：`PRIMARY KEY(account, event_key)`；单次写入最多 500 条。
+
+### 2.14 申请审批 `t_request`
+
+业务中心「申请审批」记录：发布审核、成绩复核、休学/复学申请及处理结果。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | VARCHAR(36) PK | 服务端生成的 UUID 字符串 |
+| `kind` | VARCHAR(20) | `publish` 发布审核 / `review` 成绩复核 / `suspended` 休学 / `enrolled` 复学 |
+| `applicant` | VARCHAR(32) | 申请人登录名 |
+| `handler` | VARCHAR(32) NULL | 审批人登录名；`review` 在提交时记为批次任课教师，审批完成时更新为实际处理人 |
+| `batch_id` | BIGINT NULL | 关联批次；休学/复学为空 |
+| `revision` | INT NULL | 送审（或申请）时的批次版本，审批通过时校验仍一致，否则 `409 STALE` |
+| `subject` | VARCHAR(80) | 事项摘要（如课程名称、休学/复学） |
+| `reason` | VARCHAR(300) | 申请说明（1–300 字） |
+| `state` | VARCHAR(20) | `pending` 处理中 / `approved` 已通过 / `rejected` 已驳回 |
+| `answer` | VARCHAR(300) NULL | 处理意见（1–300 字） |
+| `created_at` | TIMESTAMP | 申请时间（默认当前时间） |
+| `handled_at` | TIMESTAMP NULL | 处理时间 |
+| `pending_key` | VARCHAR(120) UNIQUE NULL | 待处理防重键 `kind:applicant:batch_id`（休学/复学 `batch_id` 为空）；审批完成后清空，允许重新申请 |
+
+> 同类型、同申请人、同批次仅允许一条 `pending` 记录（由 `pending_key` 唯一约束保证）。发布审核通过不改变批次状态；成绩复核通过会调用批次 `reopen` 退回草稿并撤销公布；休学/复学通过会更新 `t_student.status` 并写学籍异动。
+
+### 2.15 选课名额 `t_offering`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `batch_id` | BIGINT PK | 批次 ID（一个批次一条名额配置） |
+| `capacity` | INT | 总名额；`0` 表示停止选课。未配置时学生端不显示该批次；不能小于现有人数 |
+
+### 2.16 补考与重修 `t_exam`
+
+单独记录不及格课程的补考/重修报名与结果，不回写 `t_grade.score`。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `batch_id` | BIGINT | 批次 ID |
+| `student_no` | VARCHAR(32) | 学号 |
+| `kind` | VARCHAR(20) | `makeup` 补考 / `retake` 重修 |
+| `original_score` | INT | 报名时的原成绩（低于 60） |
+| `result_score` | INT NULL | 补考/重修结果成绩（0–100）；仅教师对已确认批次录入一次 |
+| `created_at` | TIMESTAMP | 报名时间（默认当前时间） |
+
+主键：`PRIMARY KEY(batch_id, student_no, kind)`，同批次同类型不可重复报名。
+
+### 2.17 学生选修关系 `t_elective`
+
+记录学生通过业务中心自主选课加入的批次，用于区分教师带入的成员与本人选修，支撑退课判定。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `batch_id` | BIGINT | 批次 ID |
+| `student_no` | VARCHAR(32) | 学号 |
+| `grade_id` | BIGINT | 选课时创建的 `t_grade.id`（成绩为 NULL） |
+
+主键：`PRIMARY KEY(batch_id, student_no)`。退课时仅删除本人选修且 `t_grade.score`、`remark` 均为空的行。
+
+### 2.18 学业帮扶 `t_support`
+
+业务中心「分析与帮扶」的跟进记录，按成绩行一一对应。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `grade_id` | BIGINT PK | 成绩行 ID（`t_grade.id`） |
+| `plan_text` | VARCHAR(300) | 教师帮扶方案（成绩低于 60 才可制定） |
+| `feedback` | VARCHAR(300) NULL | 学生反馈 |
+| `outcome` | VARCHAR(300) NULL | 教师结案结果（须已有反馈） |
+| `updated_at` | TIMESTAMP | 最近更新时间（默认当前时间） |
+
+流转：`plan_text` → `feedback` → `outcome` 逐级写入，不可跳步或重复（重复操作返回 `409 STATE`）。
+
 ## 3. 逻辑关系
 
 ```
@@ -208,6 +290,13 @@ t_student(student_no) ──1:N── t_grade(student_no)        （按批次成
 t_student(student_no) ──1:N── t_status_change(student_no)（学籍轨迹，按时间倒序）
 t_course(code) ──1:N── t_change(course_code)             （审计，按课程归属隔离）
 t_semester(id) ──1:N── t_batch(semester_id) / t_student_course(semester_id)
+t_batch(id) ──1:1── t_offering(batch_id)                  （选课名额）
+t_batch(id) ──1:N── t_exam(batch_id, student_no)          （补考/重修，单独记分）
+t_batch(id) ──1:N── t_elective(batch_id, student_no)      （学生自主选修）
+t_grade(id) ──1:1── t_elective(grade_id)
+t_grade(id) ──1:0..1── t_support(grade_id)                （学业帮扶）
+t_user(username) ──1:N── t_request(applicant / handler)   （申请与审批）
+t_user(username) ──1:N── t_seen(account)                  （通知已读）
 ```
 
 关键业务口径：
@@ -225,6 +314,8 @@ t_semester(id) ──1:N── t_batch(semester_id) / t_student_course(semester_
 | MySQL 全新初始化 | `db/mysql/01-schema.sql` → `02-seed.sql` | **01 会 DROP 重建全部表**，只用于全新库 |
 | MySQL 1.0/1.1 旧库升 1.2 | `db/mysql/03-grade-remark.sql` → `db/mysql/04-upgrade-1.2.sql` | 仅补缺失列、可重复执行；新增列默认 `owner_no=''`、`credits=2`，需复核归属与学分 |
 | MySQL 1.2 旧库升 1.3 | `db/mysql/05-upgrade-login-attempt.sql` → `db/mysql/06-upgrade-grade-review.sql` | 补建未知账号限流表与成绩复核申请表；可重复执行，先备份 |
+| MySQL 业务中心增量 | `db/mysql/05-academic-workflows.sql` | 新增 `t_seen`、`t_request`、`t_offering`、`t_exam`、`t_elective`、`t_support` 6 张表，均 `IF NOT EXISTS` 可重复执行，执行前先备份。**注意编号冲突**：该文件与 `05-upgrade-login-attempt.sql` 同为 `05-` 前缀，脚本内容互不重叠，升级时按完整文件名执行，建议在 `03`、`04`、`05-upgrade-login-attempt.sql`、`06` 之后执行 |
+| H2 旧库补业务中心表 | `src/main/resources/schema-h2.sql` | 应用启动自动执行 `CREATE TABLE IF NOT EXISTS`，无需手工迁移 |
 | 旧库批次缺少学期 | `tools/BatchTermMigration.java` | 按批次生成待确认清单并人工填写学期映射，见 [deployment.md](deployment.md) |
 | 种子生成 | `tools/gen-seed.py` | 同一数据源生成 H2 与 MySQL 两份种子 |
 

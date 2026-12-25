@@ -17,7 +17,22 @@
 | JaCoCo 覆盖率 | 行 2915/3136（93.0%）、分支 1274/1748（72.9%）、方法 624/650（96.0%） |
 | 五个算法方向 | 单元格 CRDT 收敛性（全排列验证）、统计排名升级、CSV 智能清洗、学业风险与审计异常、约束求解，单元与集成测试均通过，见 [algorithms.md](algorithms.md) |
 
+## 2026-12-23 业务中心补验（覆盖 1.3–1.5）
+
+业务中心随 1.3.0 交付时未单列验收条目；以下依据 v1.5 代码、自动化测试与 H2 迁移脚本补验，并标注未验证边界。
+
+| 检查 | 结果 |
+|---|---|
+| 申请审批（`/api/requests`） | `ApiIntegrationTest` 覆盖：学生休学申请提交、重复提交 409 `PENDING`、本人审批 403、管理员通过后 `t_student.status` 变为 `suspended`、重复处理 409 `CLOSED`；教师发布审核提交与管理员审批后由教师确认发布；`review` 申请经任课教师通过后批次退回 `draft` |
+| 选课与考试（`/api/registration`） | `ApiIntegrationTest.selectionAndMakeup`：名额设置、选课、重复选 409、退课、再选、0 分不可退 400、补考报名、教师录入结果且原成绩仍为 0；`ConcurrencyTest.lastSeatGoesToOnlyOneStudent`：并发争抢最后名额仅一人成功 |
+| 分析与帮扶（`/api/insights`） | `ApiIntegrationTest.supportNeedsFeedbackAndIsScopedToStudent`：制定方案、未反馈结案 409、他人成绩 404、学生反馈后教师结案并可读回结果 |
+| 浏览器端 | `frontend-src/e2e.mjs` 验证教师（1366px）与学生（390px）打开业务中心弹窗、进入「选课与考试」「分析与帮扶」页签接口返回 200，弹窗无横向溢出；审批与帮扶的完整点击流程未纳入自动化 |
+| 路由覆盖 | v1.5 基线 65 条 API 路由均具备 2xx 成功路径（含业务中心、复核、算法、指标与 desk 合并） |
+| 数据库 | H2 启动执行 `schema-h2.sql` 自动创建 `t_seen`、`t_request`、`t_offering`、`t_exam`、`t_elective`、`t_support` 6 表；MySQL 增量脚本 `db/mysql/05-academic-workflows.sql` 尚未在 MySQL 实测，已登记于 [risk-register.md](risk-register.md) R-12 |
+
 ## 2026-12-21 v1.3 增强验收
+
+补充说明：本版本同时交付业务中心四阶段功能，其验收记录见上方「2026-12-23 业务中心补验」。
 
 | 检查 | 结果 |
 |---|---|

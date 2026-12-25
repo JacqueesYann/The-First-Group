@@ -1,11 +1,11 @@
-# 学绩台 · 后端接口契约 v1.5
+# 学绩台 · 后端接口契约 v1.6
 
 ## 角色边界（2026-12-23）
 
 教师端含学籍管理员 admin。普通教师的班级列表与名单按负责班级或教学批次授权，班级写入、学生档案写入、学籍流水及未分班名单仅 admin 可访问。教师聚合接口对后两项返回空数组。课程、成绩及课程审计均按任课人隔离。
 
 
-> 状态：定稿 v1.5（2026-12-23）
+> 状态：定稿 v1.6（2026-12-23）
 > 适用：`xuejitai-backend`（Spring Boot 2.7 + MyBatis-Plus + H2/MySQL）
 > 唯一事实源：本文件。前端与后端的分歧一律以本文为准；改接口先改本文并升版本，再改代码。
 
@@ -60,6 +60,12 @@
 | 404 | `NOT_FOUND` | 资源不存在（统一中性表述，不泄漏细节） |
 | 409 | `CLASS_EXISTS` / `STUDENT_NO_EXISTS` / `COURSE_CODE_EXISTS` | 唯一键冲突 |
 | 409 | `VERSION_CONFLICT` | 批次版本落后（`data.serverVersion` / `data.clientVersion`） |
+| 409 | `STALE` | 申请关联的批次已变化，需驳回后重新申请或刷新批次 |
+| 409 | `PENDING` | 同类型、同申请人、同批次已有待处理申请 |
+| 409 | `CLOSED` | 申请已处理，不可重复审批 |
+| 409 | `UNAVAILABLE` | 选课不可选、名额已满或已选课 |
+| 409 | `EXISTS` | 该成绩已有帮扶方案 |
+| 409 | `STATE` | 帮扶进度已变化，请刷新 |
 | 500 | `SIMULATED_FAILURE` | 开发模式专用：请求头 `X-Simulate-Failure: 1` 时登录返回该错误 |
 
 ---
@@ -439,6 +445,11 @@ POST /api/admin/users/{username}/reset-password
 | 账号与角色 | `t_user` 单表；角色取自库，登录名只作为 key |
 | 归档班级不级联 | 学生 `class_id` 置空，批次保持原班级 ID，成绩保留 |
 | 转班不迁移成绩 | 只改学生当前归属；原班批次成员与成绩不动，不自动加入新班批次（详见 4.3 转班口径） |
+| 送审先审后发 | 发布审核通过只校验批次版本与归属，不改变批次状态；仍需任课教师在工作台确认公布 |
+| 复核通过撤公布 | 申请中心 `review` 通过后整批退回草稿（撤销公布），教师修正并重新确认后才重新可见 |
+| 选课名额与在读约束 | 仅本班在读学生可选；名额为 0 或已满不可选；只能退本人选修且未录入分数与备注的课程 |
+| 补考重修保留原成绩 | `t_exam` 单独记录报名与结果，不回写 `t_grade.score` |
+| 帮扶闭环 | 低于 60 分才可制定方案；方案 → 学生反馈 → 教师结案逐级推进，不允许跳步或重复 |
 
 ---
 
@@ -481,7 +492,123 @@ POST /api/admin/users/{username}/reset-password
 
 ---
 
-## 9. 版本记录
+## 9. 业务中心接口（v1.6 补录）
+
+业务中心由顶部「业务中心」弹窗承载，包含申请审批、选课与考试、分析与帮扶三组接口。接口实现随 1.5.0 交付，本文补录并对应契约 v1.6。
+
+### 9.1 申请审批 `/api/requests`
+
+#### `GET /api/requests`
+
+角色：已登录教师 / 管理员 / 学生。返回当前账号可见的申请记录与可申请批次选项。
+
+```json
+{ "code": "OK", "data": {
+  "admin": true,
+  "records": [ {
+    "id": "6f0c…", "kind": "publish", "applicant": "T0012", "handler": "A0001",
+    "batch_id": 3001, "batch_ref": "3001", "revision": 7, "subject": "数据结构",
+    "reason": "第 7 版草稿送审", "state": "pending", "answer": null,
+    "created_at": "…", "handled_at": null,
+    "preview": [ { "student_no": "20230101", "score": 88 } ]
+  } ],
+  "options": [ { "id": "3001", "name": "数据结构", "class_name": "计算机2101", "semester_id": "2026-1" } ]
+} }
+```
+
+- `records` 范围为「本人提交的申请」加「本人审批范围内的申请」：教师/学生仅见 `handler=本人` 的记录；管理员（`admin=true`）可见 `handler=本人` 或 `kind<>'review'` 的记录。按创建时间倒序。
+- 管理员查看 `pending` 的 `publish` 申请时，附带 `preview`：该批次在送审版本 `revision` 下的成绩快照（`student_no`、`score`，按学号排序）。
+- `options`：学生为本人已有成绩的已确认批次；教师/管理员为本人任课的草稿批次。
+
+#### `POST /api/requests`
+
+请求体：
+
+```json
+{ "kind": "publish", "reason": "第 7 版草稿送审", "batch": "3001" }
+```
+
+| `kind` | 提交角色 | 前置条件 | 需 `batch` |
+|---|---|---|---|
+| `suspended` 休学 | student | 当前学籍为 `enrolled` | 否 |
+| `enrolled` 复学 | student | 当前学籍为 `suspended` | 否 |
+| `review` 成绩复核 | student | 批次已确认且本人在该批次有成绩行 | 是 |
+| `publish` 发布审核 | teacher（admin 提交返回 400「请由授课教师发起送审」） | 批次为草稿且本人任课 | 是 |
+
+- `reason` 必填，1–300 字，超限或为空返回 400。
+- `review` / `publish` 的 `batch` 不在可申请范围时返回 404「无可申请的批次」。提交时对批次行加锁复核版本，版本已变化返回 409 `STALE`；通过后记录的 `revision` 为送审时的批次版本。
+- `review` 的审批人 `handler` 记为批次任课教师；`publish` 的审批人为学籍管理员。
+- 同类型、同申请人、同批次仅允许一条待处理申请（`pending_key` 唯一），重复提交返回 409 `PENDING`。
+- 成功返回 `data: { "id": "<申请ID>" }`。
+
+#### `POST /api/requests/{id}/decision`
+
+请求体 `{ "answer": "处理意见", "state": "approved" }`：`answer` 1–300 字；`state` 取 `approved` / `rejected`，其他值返回 400。
+
+- 权限：`review` 仅该批次的任课教师（`handler`）可审批，其他教师返回 404「申请不存在」；`publish` / `suspended` / `enrolled` 仅学籍管理员可审批，其他角色返回 403。
+- 不可审批本人提交的申请 → 403 `FORBIDDEN`「不可审批本人提交的申请」。
+- 申请不是 `pending` → 409 `CLOSED`「已处理」。
+- `state=approved` 时：
+  - `suspended` / `enrolled`：以 `answer` 为原因更新该生学籍状态，按 4.3 写入异动与变更审计；
+  - `publish`：复核批次版本仍为 `revision` 且仍由申请人任课，否则 409 `STALE`「批次已变化，请驳回后重新申请」；通过本身不改变批次状态，由教师在课程工作台确认公布；
+  - `review`：复核批次版本仍为 `revision` 且任课教师为当前审批人，否则 409 `STALE`；通过后调用批次 `reopen`，整批退回草稿并撤销公布，教师修正后需重新确认公布。
+- 处理完成后写入 `handler`（当前处理人）与 `handled_at`，清空 `pending_key`，同一事项、批次可重新申请。
+- 成功返回 `data: { "state": "approved" }`。
+
+### 9.2 选课与考试 `/api/registration`
+
+#### `GET /api/registration`
+
+角色：学生 / 教师 / 管理员。只读返回当前账号范围内的选课与考试数据。
+
+| 字段 | 说明 |
+|---|---|
+| `courses` | 未确认（`status<>'confirmed'`）批次。`bid`（字符串批次 ID）、`name`、`class_name`、`semester_id`、`capacity`（未设置时为空）、`used_count`（已选人数，即批次成绩行数）、`joined_count`（本人已加入行数）、`removable`（本人选修且成绩为空的行数）。学生仅返回 `capacity>0` 且本人在该批次的班级、学籍为在读的批次；教师/管理员仅返回本人任课批次 |
+| `failures` | 已确认且 `score<60` 的成绩行：`bid`、`name`、`student_no`、`score`、`semester_id`。学生仅本人，教师仅本人课程 |
+| `exams` | 补考/重修记录：`bid`、`name`、`kind`、`student_no`、`original_score`、`result_score`。学生仅本人，教师仅本人课程 |
+
+#### `POST /api/registration/{id}`
+
+请求体 `{ "op": "...", "value": "80", "no": "20230101", "kind": "makeup" }`，成功返回 `data: { "saved": true }`。批次不存在返回 404「无此批次」；写入时对批次行加锁。
+
+| 调用角色 | `op` | 参数 | 规则 |
+|---|---|---|---|
+| 教师（限本人任课批次，否则 404） | `capacity` | `value` 为 0–9999 的整数字符串 | 设置或更新 `t_offering.capacity`；填 0 表示停止选课（不再对学生开放）。已确认批次，或 `value>0` 且小于当前已选人数 → 400「容量不能小于现有人数」 |
+| 教师（限本人任课批次） | `result` | `value`（成绩）、`no`、`kind`（`makeup`/`retake`） | 仅已确认批次；`value` 为 0–100 整数；仅当对应 `t_exam` 记录 `result_score` 为空时写入一次，否则 400「请检查补考记录和分值」。不回写 `t_grade.score` |
+| 学生 | `makeup` / `retake` | 无 | 仅已确认批次且本人在该批次成绩 `< 60`；同批次同类型未重复报名。否则 400「已报名或不符合条件」。记录报名时原分 `original_score` |
+| 学生 | `join` | 无 | 批次未确认、本人在批次所属班级且学籍为 `enrolled`、名额已设置且未满、本人尚未加入，否则 409 `UNAVAILABLE`。成功后插入空成绩的 `t_grade` 与 `t_elective`，批次状态在 `empty`/`draft` 间同步并 `version+1` |
+| 学生 | `drop` | 无 | 仅批次未确认，且只能退本人经 `t_elective` 选修、成绩为 `null` 且备注为空的课程；否则 400「只能退出自己选修且未录入成绩和备注的课程」。0 分视为已录入。成功后批次状态同步并 `version+1` |
+
+- 已确认批次拒绝学生 `join` / `drop`，返回 400「成绩已发布」。
+- 角色不符由权限校验返回 403；未知 `op` 返回 400「操作无效」。
+
+### 9.3 分析与帮扶 `/api/insights`
+
+#### `GET /api/insights`
+
+角色：学生 / 教师 / 管理员。只统计 `status='confirmed'` 且 `score is not null` 的成绩；学生限本人，教师/管理员限本人任课课程。
+
+| 字段 | 说明 |
+|---|---|
+| `terms` | 按 `semester_id` 倒序聚合：`semester_id`、`total`（有效成绩数）、`mean_score`（算术平均分，保留 1 位小数）、`failed`（`<60` 人数） |
+| `anomalies` | 仅教师/管理员返回，学生恒为空数组：按批次分组，有效成绩数 ≥ 3 且「全班同分」或「至少半数不及格」；字段 `semester_id`、`name`、`class_name`、`total`、`reason` |
+| `cases` | 成绩 `< 60` 或已有帮扶记录的成绩行：`gid`（成绩 ID 字符串）、`semester_id`、`name`、`student_no`、`score`、`plan_text`、`feedback`、`outcome` |
+
+#### `POST /api/insights/{id}`
+
+请求体 `{ "action": "plan", "note": "每周安排一次答疑" }`，`note` 1–300 字，成功返回 `data: { "saved": true }`。`{id}` 为成绩 ID，须在当前账号可见范围内，否则 404「未找到可见成绩」。
+
+| `action` | 角色 | 前置状态 | 结果 |
+|---|---|---|---|
+| `plan` | 教师 / 管理员 | 成绩 `< 60` 且尚无帮扶记录 | 写入 `t_support.plan_text`；成绩 `>=60` → 400「成绩未触发预警」；已有方案 → 409 `EXISTS` |
+| `reply` | 学生 | 已有方案且 `feedback` 为空 | 写入学生反馈 `feedback` |
+| `close` | 教师 / 管理员 | 已有反馈且 `outcome` 为空 | 写入结案结果 `outcome` |
+
+- 状态不满足（重复反馈、未反馈即结案等）返回 409 `STATE`「进度已变化，请刷新」；其他角色调用对应动作返回 403。
+
+---
+
+## 10. 版本记录
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
@@ -491,5 +618,6 @@ POST /api/admin/users/{username}/reset-password
 | v1.3 | 2026-12-21 | 学生成绩复核申请闭环（提交/核准/驳回/重新确认完成）与审计；`GET /api/metrics` 运行指标；未知账号限流改为共享表；学生成绩行补充 `batchId` / `klass` |
 | v1.4 | 2026-12-23 | 新增 `/api/algo/*` 五个只读算法能力接口（单元格 CRDT 合并、统计排名升级、CSV 智能建议、学业风险、约束求解），见 [algorithms.md](algorithms.md) |
 | v1.5 | 2026-12-23 | 新增 `POST /api/desk/merge` 服务端权威三方合并决策（`ThreeWayMerge`）；通知与已读统一到 `/api/desk` + `t_seen`，前端移除 localStorage 已读 |
+| v1.6 | 2026-12-23 | 补录业务中心三组接口：`/api/requests`（申请审批）、`/api/registration`（选课与考试）、`/api/insights`（分析与帮扶）；新增错误码 `STALE`/`PENDING`/`CLOSED`/`UNAVAILABLE`/`EXISTS`/`STATE` 与对应业务规则。接口实现随 1.5.0 交付，本次仅补文档 |
 
 > 2026-12-16 文档勘误：更正「不做防爆破」「只提示不拦截」「初始口令 123456」等与当前实现不符的旧表述，补充 `PASSWORD_CHANGE_REQUIRED` 错误码。接口路径与请求响应结构未变化，版本号保持 v1.2。

@@ -2,11 +2,11 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v1.0 |
-| 更新时间 | 2026-12-16 |
-| 相关文档 | [product-research.md](product-research.md)、[security.md](security.md)、[testing.md](testing.md)、[deployment.md](deployment.md) |
+| 文档版本 | v1.1 |
+| 更新时间 | 2026-12-23 |
+| 相关文档 | [product-research.md](product-research.md)、[security.md](security.md)、[testing.md](testing.md)、[deployment.md](deployment.md)、[acceptance-rubric.md](acceptance-rubric.md) |
 
-等级 = 可能性 × 影响，分「高 / 中 / 低」。处理状态：`应对中` / `已缓解` / `接受` / `待验证`。
+等级 = 可能性 × 影响，分「高 / 中 / 低」。处理状态：`应对中` / `已缓解` / `已解决` / `接受` / `待验证`。
 
 ## 1. 工程与交付风险
 
@@ -14,7 +14,7 @@
 |---|---|---|---|---|---|---|
 | R-01 | 仓库跟踪 `app.jar` 与 `jre/`（175 个文件），仓库体积大 | 高 | 中 | 中 | 作为 README 约定的交付包形态保留；如改用 Release 分发附件可移出版本库 | 接受 |
 | R-02 | 修改前端后未重新构建并覆盖 `app.jar`，双击启动仍是旧界面 | 中 | 中 | 中 | README 与 `deployment.md` 明确交付步骤；提交前检查静态资源与 `app.jar` 同步 | 已缓解 |
-| R-03 | MySQL 旧库迁移依赖人工执行与核对，DDL 自动提交不可回滚 | 中 | 高 | 高 | 提供幂等追加式脚本（`03`、`04`）；升级前备份并在副本演练；核对 `owner_no` 与 `credits` 后再启动 | 应对中 |
+| R-03 | MySQL 旧库迁移依赖人工执行与核对，DDL 自动提交不可回滚 | 中 | 高 | 高 | 提供幂等追加式脚本（`03`、`04`、`05-upgrade-login-attempt.sql`、`06-upgrade-grade-review.sql`、`05-academic-workflows.sql`）；升级顺序见 [deployment.md](deployment.md) §4.3；升级前备份并在副本演练；核对 `owner_no` 与 `credits` 后再启动 | 应对中 |
 | R-04 | 旧库批次缺少学期映射，批次归属错误 | 中 | 高 | 高 | `BatchTermMigration` 先出待确认清单，人工填写映射后提交；缺少/重复映射阻止升级 | 应对中 |
 | R-05 | 不存在的登录名限流计数在多实例下不共享 | 低 | 低 | 低 | 已存在账号用 `t_user.failed_attempts / locked_until`、不存在的登录名用 `t_login_attempt`，两者均原子递增、多实例共享；见 [multi-instance-report.md](multi-instance-report.md) | 已解决 |
 | R-06 | 测试覆盖存在边界，路由覆盖不等于异常穷举 | 中 | 中 | 中 | 在 `testing.md` 明示未覆盖项；试点期补手工验收与缺陷回归测试 | 应对中 |
@@ -23,6 +23,7 @@
 | R-09 | 远端 CI 结果未在本地复核，交付时与实际运行记录不一致 | 中 | 低 | 低 | 验收记录标注「以对应提交的 Actions 运行记录为准」；交付前核对最近一次 CI | 应对中 |
 | R-10 | H2 单文件数据损坏或误删 | 低 | 高 | 中 | 关闭写入延迟减少丢写；备份 `data/` 目录；真实使用切 MySQL | 已缓解 |
 | R-11 | 依赖版本较旧（Spring Boot 2.7、Java 8），存在停止维护风险 | 中 | 中 | 中 | 已记录升级路径（ADR-01）；上线前评估漏洞公告与升级计划 | 接受 |
+| R-12 | 业务中心 6 张表的 MySQL 增量脚本 `05-academic-workflows.sql` 未在 MySQL 实测，且与 `05-upgrade-login-attempt.sql` 同为 `05-` 前缀易误排序 | 中 | 中 | 中 | [deployment.md](deployment.md) §4.3 已列完整文件名顺序并提醒按全名执行；接入真实库前在隔离 MySQL 样本库执行并核对 6 张表与业务中心接口；后续纳入 `tools/mysql-check.mjs` | 待验证 |
 
 ## 2. 产品与业务风险（对应产品调研第 11 节）
 
@@ -45,3 +46,4 @@
 | P-01 / P-05 | 教师试点访谈与耗时对照 | 下一迭代 | 访谈记录与耗时数据 |
 | R-11 | 核对 Spring Boot 2.7 与依赖安全公告，评估升级 | 上线前 | 依赖扫描与升级记录 |
 | R-05 | 多实例部署时在隔离 MySQL 上复跑登录限流与并发保存压测 | 部署方案确定后 | `docs/load-test-report.md` 同格式压测记录 |
+| R-12 | 在隔离 MySQL 样本库执行 `05-academic-workflows.sql` 并核对 6 张表与审批/选课/帮扶接口 | 接入真实数据前 | 建表结果与接口冒烟记录 |
