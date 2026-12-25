@@ -26,6 +26,7 @@
 18. [`project-plan.md`](project-plan.md) — 里程碑与分工。
 19. [`acceptance-rubric.md`](acceptance-rubric.md) / [`grade-review.md`](grade-review.md) — 验收证据与复测路径。
 20. [`delivery-checklist.md`](delivery-checklist.md) — 交付清单。
+21. [`ui-screenshot-guide.md`](ui-screenshot-guide.md) — UI 截图整理、命名、存放与嵌入规范。
 
 ## 2. 文档清单与权威级别
 
@@ -54,10 +55,12 @@
 | [risk-register.md](risk-register.md) | 工程与产品风险、应对措施 | 风险管理 | 全员 |
 | [project-plan.md](project-plan.md) | 里程碑、进度与分工 | 项目管理 | 全员 |
 | [delivery-checklist.md](delivery-checklist.md) | 交付物与上线前检查项 | 交付清单 | 交付、验收 |
+| [ui-screenshot-guide.md](ui-screenshot-guide.md) | UI 截图范围、命名、路径、排版与一致性验收 | 配图规范 | 文档维护、演示 |
 
 ## 3. 维护约定
 
 - 接口改动先改 `api-contract.md` 并升版本，再改代码。
 - 需求变化同步 `requirements-spec.md` 与 `user-stories.md`。
+- UI 截图按 [ui-screenshot-guide.md](ui-screenshot-guide.md) 采集与嵌入，界面改版后同步重截并更新「适用版本」。
 - 验收结论只写可复测证据；未验证的内容标注「未验证」或列入 `risk-register.md`。
 - 有取舍的实现变化补一条 `decisions.md`。
