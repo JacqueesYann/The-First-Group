@@ -16,7 +16,7 @@
 | `app.jar` | 前后端一体的可执行包，静态页面已打进 `src/main/resources/static` |
 | `jre/` | 内置 Temurin JRE 8，目标机器无需安装 Java |
 | `启动系统.cmd` / `launcher.cmd` | 一键启动并打开浏览器；8090 被其他进程占用时改用 8091 |
-| `db/mysql/` | MySQL 建表、种子与追加式迁移脚本（含业务中心增量脚本 `05-academic-workflows.sql`） |
+| `db/mysql/` | MySQL 建表、种子与追加式迁移脚本（含业务中心增量脚本 `07-academic-workflows.sql`） |
 | `data/`（首次运行生成） | H2 数据文件目录，已在 `.gitignore` 中 |
 
 目标机器无需安装 Java、无需联网、无需数据库。启动脚本会等待 `/api/health` 返回 200 后打开 `http://localhost:8090`（或 8091）。
@@ -122,9 +122,9 @@ Copy-Item -Force target\xuejitai-backend-1.5.0.jar app.jar
 2. `db/mysql/04-upgrade-1.2.sql`（补 `t_user.failed_attempts/locked_until`、`t_class.owner_no`、`t_student.owner_no`、`t_course.credits`）
 3. `db/mysql/05-upgrade-login-attempt.sql`（补未知账号限流表 `t_login_attempt`）
 4. `db/mysql/06-upgrade-grade-review.sql`（补成绩复核申请表 `t_grade_review`）
-5. `db/mysql/05-academic-workflows.sql`（业务中心增量：新建 `t_seen`、`t_request`、`t_offering`、`t_exam`、`t_elective`、`t_support` 6 张表）
+5. `db/mysql/07-academic-workflows.sql`（业务中心增量：新建 `t_seen`、`t_request`、`t_offering`、`t_exam`、`t_elective`、`t_support` 6 张表）
 
-> **编号提醒**：`05-academic-workflows.sql` 与 `05-upgrade-login-attempt.sql` 同为 `05-` 前缀、内容互不重叠。不要按数字前缀排序猜测顺序，务必按上面的完整文件名执行；也可以把业务中心脚本放在最后一步。H2 旧库无需手工迁移，启动时 `schema-h2.sql` 会自动补表。
+> 以上脚本按 `03`~`07` 连续编号，按序执行即可；均为 `IF NOT EXISTS` / 补缺失列，可重复执行。H2 旧库无需手工迁移，启动时 `schema-h2.sql` 会自动补表。
 
 执行后核对：
 

@@ -5,7 +5,7 @@
 | 文档版本 | v1.5 |
 | 更新时间 | 2026-12-23 |
 | 适用版本 | 1.5.0 |
-| 权威来源 | `src/main/resources/schema-h2.sql`、`db/mysql/01-schema.sql` 与 `db/mysql/05-academic-workflows.sql`（字段以脚本为准） |
+| 权威来源 | `src/main/resources/schema-h2.sql`、`db/mysql/01-schema.sql` 与 `db/mysql/07-academic-workflows.sql`（字段以脚本为准） |
 | 相关文档 | [architecture.md](architecture.md)、[deployment.md](deployment.md) |
 
 ## 1. 通用约定
@@ -314,7 +314,7 @@ t_user(username) ──1:N── t_seen(account)                  （通知已�
 | MySQL 全新初始化 | `db/mysql/01-schema.sql` → `02-seed.sql` | **01 会 DROP 重建全部表**，只用于全新库 |
 | MySQL 1.0/1.1 旧库升 1.2 | `db/mysql/03-grade-remark.sql` → `db/mysql/04-upgrade-1.2.sql` | 仅补缺失列、可重复执行；新增列默认 `owner_no=''`、`credits=2`，需复核归属与学分 |
 | MySQL 1.2 旧库升 1.3 | `db/mysql/05-upgrade-login-attempt.sql` → `db/mysql/06-upgrade-grade-review.sql` | 补建未知账号限流表与成绩复核申请表；可重复执行，先备份 |
-| MySQL 业务中心增量 | `db/mysql/05-academic-workflows.sql` | 新增 `t_seen`、`t_request`、`t_offering`、`t_exam`、`t_elective`、`t_support` 6 张表，均 `IF NOT EXISTS` 可重复执行，执行前先备份。**注意编号冲突**：该文件与 `05-upgrade-login-attempt.sql` 同为 `05-` 前缀，脚本内容互不重叠，升级时按完整文件名执行，建议在 `03`、`04`、`05-upgrade-login-attempt.sql`、`06` 之后执行 |
+| MySQL 业务中心增量 | `db/mysql/07-academic-workflows.sql` | 新增 `t_seen`、`t_request`、`t_offering`、`t_exam`、`t_elective`、`t_support` 6 张表，均 `IF NOT EXISTS` 可重复执行，执行前先备份。按 `03` → `04` → `05-upgrade-login-attempt.sql` → `06-upgrade-grade-review.sql` → `07-academic-workflows.sql` 顺序执行 |
 | H2 旧库补业务中心表 | `src/main/resources/schema-h2.sql` | 应用启动自动执行 `CREATE TABLE IF NOT EXISTS`，无需手工迁移 |
 | 旧库批次缺少学期 | `tools/BatchTermMigration.java` | 按批次生成待确认清单并人工填写学期映射，见 [deployment.md](deployment.md) |
 | 种子生成 | `tools/gen-seed.py` | 同一数据源生成 H2 与 MySQL 两份种子 |

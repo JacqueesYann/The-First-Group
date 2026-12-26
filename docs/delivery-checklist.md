@@ -14,7 +14,7 @@
 | 可执行程序 | 前后端一体包（内置静态界面） | `app.jar` | 与 `target/xuejitai-backend-1.5.0.jar` 一致 |
 | 运行环境 | 内置 JRE 8 | `jre/` | 完整目录随包解压 |
 | 启动入口 | 双击启动脚本 | `启动系统.cmd`、`launcher.cmd` | 自动选择 8090/8091 并打开浏览器 |
-| 数据库脚本 | 建表、种子、追加式迁移（含业务中心 6 表） | `db/mysql/01-schema.sql`、`02-seed.sql`、`03`~`06` 升级脚本、`05-academic-workflows.sql` | 与 [database.md](database.md) 一致；旧库按 database.md §4 顺序执行，注意两个 `05-` 前缀脚本按完整文件名区分 |
+| 数据库脚本 | 建表、种子、追加式迁移（含业务中心 6 表） | `db/mysql/01-schema.sql` ~ `07-academic-workflows.sql` | 与 [database.md](database.md) 一致；旧库按 database.md §4 顺序执行 `03`~`07` |
 | 后端源码 | Spring Boot 工程 | `src/main`、`pom.xml` | `mvn package -DskipTests` 可构建 |
 | 前端源码 | Vue 3 工程与构建产物 | `frontend-src/` | `npm ci && npm run build` 可构建 |
 | 测试资产 | Java/前端测试、浏览器回归、冒烟、多实例与 MySQL 验证 | `src/test`、`frontend-src/*.test.js`、`frontend-src/e2e.mjs`、`tools/` | 可按 [testing.md](testing.md) 复跑 |
@@ -30,12 +30,12 @@
 
 - [ ] 前端产物已重新构建并同步到 `src/main/resources/static/`（保留 `console.html`）
 - [ ] `pom.xml`、`frontend-src/package.json` 均为 `1.5.0`；`docs/api-contract.md` 为 `v1.6`（补录业务中心接口，实现随 1.5.0 交付）；`CHANGELOG.md` 最新条目与版本一致
-- [ ] `mvn --batch-mode verify -DverifyApiCoverage=true` 通过（v1.5 基线：118 项测试、65 条 API 路由均有 2xx 成功路径、JaCoCo 行/分支/方法 93.2% / 72.9% / 96.0%）
+- [ ] `mvn --batch-mode verify -DverifyApiCoverage=true` 通过（v1.5 基线：118 项测试、64 条 API 路由均有 2xx 成功路径、JaCoCo 行/分支/方法 93.2% / 72.9% / 96.0%）
 - [ ] `node --test frontend-src/review.test.js` 通过（3 项）
 - [ ] `node frontend-src/e2e.mjs app.jar` 通过（或记录未执行原因）
 - [ ] 隔离 H2 上 `python tools/api-smoke-test.py` 通过
 - [ ] 需要验证多实例共享限流时，`python tools/multi-instance-check.py --jar target/xuejitai-backend-1.5.0.jar --h2-jar <H2驱动jar> --db-dir target/multi-lt --fresh` 通过
-- [ ] 需要交付 MySQL 时，`node tools/mysql-check.mjs` 通过；旧库按顺序执行 `05-academic-workflows.sql` 与 `06-upgrade-grade-review.sql` 后核对 6 张业务中心表（或记录未执行原因）
+- [ ] 需要交付 MySQL 时，`node tools/mysql-check.mjs` 通过；旧库按顺序执行 `05-upgrade-login-attempt.sql`、`06-upgrade-grade-review.sql`、`07-academic-workflows.sql` 后核对 6 张业务中心表（或记录未执行原因）
 - [ ] 界面或样式改动后已按 `docs/ui-screenshot-guide.md` 重截 `docs/images/ui/` 14 张截图并核对文档引用
 - [ ] 根目录 `app.jar` 已用最新构建覆盖
 
@@ -67,7 +67,7 @@
 ### 2.4 数据
 
 - [ ] 已备份目标库（H2 为 `data/` 目录，MySQL 为完整备份）
-- [ ] MySQL 旧库已按顺序执行 `03`、`04`、`05-upgrade-login-attempt.sql`、`06-upgrade-grade-review.sql`、`05-academic-workflows.sql`，核对 `owner_no`、`credits`、原分数与备注，并确认 `t_seen`、`t_request`、`t_offering`、`t_exam`、`t_elective`、`t_support` 6 张表存在
+- [ ] MySQL 旧库已按顺序执行 `03`、`04`、`05-upgrade-login-attempt.sql`、`06-upgrade-grade-review.sql`、`07-academic-workflows.sql`，核对 `owner_no`、`credits`、原分数与备注，并确认 `t_seen`、`t_request`、`t_offering`、`t_exam`、`t_elective`、`t_support` 6 张表存在
 - [ ] 批次学期映射无缺失或重复
 - [ ] 已确认备份可在副本恢复（生产环境强烈建议）
 

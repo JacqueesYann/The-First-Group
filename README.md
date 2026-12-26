@@ -14,9 +14,9 @@
 
 **选课与预警规则**  学生只能退出自己选修且尚未录入分数和备注的课程，0 分也算已录入。学期分析只统计已公布的课程批次，低于 60 分触发跟进提示。至少有 3 条成绩时，全班同分或至少半数不及格会提示教师复核。
 
-**已有数据库升级**  H2 启动时自动补表。使用已有 MySQL 1.2 库时，请先备份并确认目标库，再执行[业务中心增量脚本](db/mysql/05-academic-workflows.sql)。该脚本新增 6 张表，本轮尚未在 MySQL 上实测。
+**已有数据库升级**  H2 启动时自动补表。使用已有 MySQL 1.2 库时，请先备份并确认目标库，再执行[业务中心增量脚本](db/mysql/07-academic-workflows.sql)。该脚本新增 6 张表，本轮尚未在 MySQL 上实测。
 
-**本地验证**  隔离 H2 下 95 项 Java 测试通过，52/52 条 API 路由有成功响应。3 项前端测试和随包 Java 8 的 [Playwright 回归](frontend-src/e2e.mjs)通过，包括教师桌面端、学生手机宽度和成绩冲突处理。此次本地构建未运行 JaCoCo。
+**本地验证**  隔离 H2 下 118 项 Java 测试通过，64/64 条 API 路由均有 2xx 成功路径，90 次真实 HTTP 调用全部成功；JaCoCo 行/分支/方法覆盖 93.1% / 72.9% / 95.9%。前端单元测试与随包 Java 8 的 [Playwright 回归](frontend-src/e2e.mjs)通过，包括教师桌面端、学生手机宽度和成绩冲突处理。详见[全接口测试报告](docs/api-test-report.md)与[测试说明](docs/testing.md)。
 
 ## 2026-12-16 更新：M1–M5 界面与交互重构
 
@@ -55,7 +55,7 @@
 本轮在 Windows Chrome、隔离 H2 和 Vite MOCK 环境验收。前端构建通过，前端合并测试 2 项、Maven 测试 72 项、API 冒烟测试 62 项均通过。浏览器检查覆盖 390 至 1920px 的六种宽度，并验证了教师保存、确认公布和学生查分流程。M5 未复测真实 MySQL、其他浏览器或移动真机。
 
 - [完整验收报告](docs/M5-acceptance.md) · [测试证据与启动包校验值](docs/M5-evidence.json)
-- [开发交接说明](docs/DEV.md) · [设计源文件](docs/Xuejitai-Design.pen) · [组员交接包](docs/Xuejitai-Handoff.zip)。登录页和学生页的设计画板仍是旧版，最新界面见交接包中的 `previews/`。
+- [开发交接说明](docs/DEV.md) · [设计源文件](docs/Xuejitai-Design.pen) · [组员交接包](docs/Xuejitai-Handoff.zip)。登录页和学生页的设计画板仍是旧版，交接包内 `previews/` 为 M5 阶段界面快照；当前 1.5.0 界面见 [用户手册](docs/user-guide.md) 中嵌入的 14 张截图与 [UI 截图规范](docs/ui-screenshot-guide.md)。
 - [M1–M3-4 提交](https://github.com/JacqueesYann/The-First-Group/commit/fecef17cded6308f0bfc21613905fa11d366f14c) · [M4–M5 提交](https://github.com/JacqueesYann/The-First-Group/commit/6b20c1220b3fc24890d895afbbaa1fa048844843)
 
 教师在「课程工作台」可先导出 CSV，再用「导入 CSV → 预览并核对」检查覆盖分数、跨及格线变化和漏报。**请保留模板首行的学期、课程与批次标识。旧文件需重新导出模板后复制成绩。** **有成绩的行必须保留正确的学号和姓名**。保存草稿遇到版本冲突时，点击「对比并合并」，选择需要保留的分数，再保存。详见[复测步骤及结果](docs/grade-review.md)。
@@ -67,8 +67,8 @@
 | 类别 | 文档 |
 |---|---|
 | 产品与需求 | [产品调研](docs/product-research.md)、[需求规格](docs/requirements-spec.md)、[用户故事与验收标准](docs/user-stories.md) |
-| 接口与设计 | [接口契约（唯一事实源）](docs/api-contract.md)、[架构设计](docs/architecture.md)、[数据库设计](docs/database.md)、[关键决策记录](docs/decisions.md) |
-| 质量与验收 | [测试说明](docs/testing.md)、[五维验收记录](docs/acceptance-rubric.md)、[H2/MySQL 压测对比](docs/load-test-comparison.md)、[多实例一致性验证](docs/multi-instance-report.md)、[运行观测](docs/performance-observability.md)、[成绩复核说明](docs/grade-review.md)、[风险登记册](docs/risk-register.md) |
+| 接口与设计 | [接口契约（唯一事实源）](docs/api-contract.md)、[架构设计](docs/architecture.md)、[数据库设计](docs/database.md)、[算法说明](docs/algorithms.md)、[关键决策记录](docs/decisions.md) |
+| 质量与验收 | [测试说明](docs/testing.md)、[全接口测试报告](docs/api-test-report.md)、[五维验收记录](docs/acceptance-rubric.md)、[H2/MySQL 压测对比](docs/load-test-comparison.md)、[多实例一致性验证](docs/multi-instance-report.md)、[运行观测](docs/performance-observability.md)、[成绩复核说明](docs/grade-review.md)、[风险登记册](docs/risk-register.md)、[UI 截图规范](docs/ui-screenshot-guide.md) |
 | 业务流程 | [成绩复核申请](docs/grade-review-flow.md) |
 | 部署与使用 | [部署运维手册](docs/deployment.md)、[使用手册](docs/user-guide.md)、[演示脚本](docs/demo-script.md)、[交付清单](docs/delivery-checklist.md) |
 | 协作与治理 | [贡献指南](CONTRIBUTING.md)、[变更日志](CHANGELOG.md)、[项目计划](docs/project-plan.md)、[MIT License](LICENSE) |
@@ -125,12 +125,12 @@ MySQL 使用 Connector/J 和现有 JDBC URL，用户名与口令通过 `XJT_DB_U
 
 后端 + 前端界面已经打在一起：**启动后打开 `http://localhost:8090` 就是完整系统**，六个页面用的是真实接口和真实数据库，不再是 MOCK 数据。
 
-接口：登录鉴权、教师首页概览、班级与学生、学籍档案与异动记录、课程与批次、成绩录入/保存/确认/只读、成员增删、变更记录、学生成绩。
+接口：登录鉴权与改密、教师首页概览、班级与学生、学籍档案与异动记录、课程与批次、成绩录入/保存/确认/只读/CSV 导入导出、成员增删、变更记录、学生成绩与成绩单导出、业务中心（申请审批/选课与考试/分析与帮扶）、成绩复核、通知与服务端权威合并、算法能力与运行观测。
 
 - 接口契约（唯一事实源）：[docs/api-contract.md](docs/api-contract.md)
 - 用户故事与验收标准：[docs/user-stories.md](docs/user-stories.md)
 - 全部文档索引：[docs/README.md](docs/README.md)
-- 技术栈：Java 8 · Spring Boot 2.7.18 · MyBatis-Plus 3.5.3 · H2（MySQL 兼容模式，免安装）
+- 技术栈：Java 8 · Spring Boot 2.7.18 · MyBatis-Plus 3.5.3.2 · H2（MySQL 兼容模式，免安装）
 - 真实 MySQL：`db/mysql/01-schema.sql` + `02-seed.sql`，切换见下文
 
 > 为什么不是 Spring Boot 3：SB3 要求 JDK 17+，本机只有 JDK 8。除 `javax→jakarta` 外，代码与 SB3 写法一致，换 JDK 17 后改父版本即可。
@@ -166,12 +166,12 @@ MySQL 使用 Connector/J 和现有 JDBC URL，用户名与口令通过 `XJT_DB_U
 ```powershell
 mvn package -DskipTests
 # PowerShell 下 -D... 必须加引号，否则会报「找不到或无法加载主类 .encoding=UTF-8」
-java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.2.0.jar
+java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.5.0.jar
 ```
 
 > `启动系统.cmd` 启动的是根目录 **`app.jar`**，不是 `target/` 里的包。改完代码后若仍双击启动，需先把新包拷过去：  
-> `Copy-Item -Force target\xuejitai-backend-1.2.0.jar app.jar`，再关掉旧进程后重新双击。
-> cmd.exe 里也可以写成：`java -Dfile.encoding=UTF-8 -jar target\xuejitai-backend-1.2.0.jar`（cmd 不强制引号）。
+> `Copy-Item -Force target\xuejitai-backend-1.5.0.jar app.jar`，再关掉旧进程后重新双击。
+> cmd.exe 里也可以写成：`java -Dfile.encoding=UTF-8 -jar target\xuejitai-backend-1.5.0.jar`（cmd 不强制引号）。
 
 - **可视化界面**：<http://localhost:8090> —— 六个页面 + 真实接口（前端产物已打进 jar）
 - **接口调试台**：<http://localhost:8090/console.html>
@@ -189,9 +189,9 @@ java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.2.0.jar
 | 学生 | `20230101` | `123456` | 李明，计算机2101 |
 | 停用学生 | `20230110` | `123456` | 郑楠：账号停用 + 无班级归属 |
 
-学号即登录名；在班级页新增学生时账号会同步创建（初始口令 `123456`）。
+学号即登录名；在班级页新增学生时账号会同步创建（初始口令为随机生成的 10 位数字，仅向创建者展示一次）。新学生首次登录会强制修改口令，未改密前仅可调用 `/api/auth/password` 与 `/api/auth/logout`。
 
-> 根路径 `/` 是接口调试台（`src/main/resources/static/index.html`），可以直接点按钮登录并查看各接口的真实返回。
+> 根路径 `/` 是六页可视化界面（`src/main/resources/static/index.html`）；接口调试台是 `/console.html`（`src/main/resources/static/console.html`），可以直接点按钮登录并查看各接口的真实返回。
 
 ## 3. 接口一览（全部 `/api` 前缀）
 
@@ -200,6 +200,7 @@ java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.2.0.jar
 | GET | `/desk` | 查询教师待办、分布或学生成绩通知 |
 | POST | `/desk/read` | 按账号保存通知已读状态 |
 | POST | `/desk/compare` | 核对冲突批次的最新成绩与变更记录 |
+| POST | `/desk/merge` | 服务端向量时钟三方合并，给出权威合并建议 |
 | GET | `/requests` | 查询可申请批次和审批记录 |
 | POST | `/requests` | 提交送审、复核或休复学申请 |
 | POST | `/requests/{id}/decision` | 审批并保存处理意见 |
@@ -207,6 +208,16 @@ java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.2.0.jar
 | POST | `/registration/{id}` | 设置名额、选退课、报名或登记考试结果 |
 | GET | `/insights` | 查询学期趋势、异常提示与帮扶记录 |
 | POST | `/insights/{id}` | 制定方案、提交反馈或结案 |
+| GET | `/student/reviews` | 学生查询本人的成绩复核申请 |
+| POST | `/student/reviews` | 学生提交成绩复核申请 |
+| GET | `/teacher/reviews` | 教师查询待核准或已处理的复核申请 |
+| POST | `/teacher/reviews/{id}/approve` | 教师核准复核申请（批次退回草稿） |
+| POST | `/teacher/reviews/{id}/reject` | 教师驳回复核申请 |
+| GET | `/algo/stats` · `/algo/risk` | 统计排名、分布与学业风险/窗口异常 |
+| POST | `/algo/cell-merge` · `/algo/csv-analyze` · `/algo/schedule` | 单元格 CRDT 合并、CSV 清洗与约束求解 |
+| GET | `/metrics` | 运行观测：耗时分布、JVM 内存与慢 SQL（仅 admin） |
+| POST | `/admin/users/{username}/unlock` | 管理员解锁账号并清零失败次数 |
+| POST | `/admin/users/{username}/reset-password` | 管理员重置口令（随机初始口令） |
 | POST | `/auth/login` | 登录，返回 token（`X-Simulate-Failure: 1` 可演示 500） |
 | POST | `/auth/logout` | 退出（当前账号所有设备的 token 立即失效） |
 | GET | `/auth/me` | 当前身份 |
@@ -230,15 +241,17 @@ java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.2.0.jar
 | POST | `.../members` | 加入成员（已确认批次自动退回草稿） |
 | DELETE | `.../members/{no}` | 移出成员（已确认 403） |
 | GET | `/semesters` · `/student/grades?semester=` | 学生学期与成绩 |
+| GET | `/student/transcript.csv` | 导出学生全学期成绩单 CSV（仅本人） |
 | POST | `/auth/password` | 修改口令（校验原口令，成功后旧 token 失效） |
 | GET | `/changes` · `/changes/page` | 变更记录（仅教师；page 支持筛选与分页） |
 | PATCH/DELETE | `/courses/{code}` | 课程改名 / 删除（有批次的课程不能删） |
 | POST/DELETE | `/courses/{code}/batches` · `.../batches/{klass}` | 开设 / 删除批次（有成绩的批次不能删） |
 | POST | `.../batches/{klass}/reopen` | 已确认批次退回草稿（仅教师，版本冲突 409） |
 | GET | `.../batches/{klass}/grades.csv` | 导出成绩 CSV（UTF-8 BOM，Excel 不乱码） |
+| POST | `.../batches/{klass}/grades/preview?version=N` | 预览 CSV 导入差异与冲突（不写入数据库） |
 | POST | `.../batches/{klass}/grades/import?version=N` | 导入 CSV（整份校验，出错全部不写入） |
 
-请求/响应细节、错误码、字段含义见 [docs/api-contract.md](docs/api-contract.md)。
+请求/响应细节、错误码、字段含义见 [docs/api-contract.md](docs/api-contract.md)；全部 64 条路由的实测成功记录见 [docs/api-test-report.md](docs/api-test-report.md)。
 
 ## 4. 业务红线落在哪
 
@@ -261,9 +274,9 @@ java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.2.0.jar
 python tools/api-smoke-test.py
 ```
 
-按契约逐条断言：登录四种结果、越权 401/403、KPI 与种子一致、班级 CRUD 与重复拒绝、成绩非法值、版本冲突、缺项确认、只读、加成员退回草稿、学生端公布口径、历史学期。当前 **59 项全部通过**。
+按契约逐条断言：登录四种结果、越权 401/403、KPI 与种子一致、班级 CRUD 与重复拒绝、成绩非法值、版本冲突、缺项确认、只读、加成员退回草稿、学生端公布口径、历史学期。当前 **63 项全部通过**（详见 [测试说明](docs/testing.md)）；v1.5 新增接口由 `ApiIntegrationTest` 与 [全接口测试报告](docs/api-test-report.md) 覆盖。
 
-> 脚本会改数据；跑完删 `data/` 重启即可复位。
+> 脚本会改数据；只对隔离实例执行，跑完删 `data/` 重启即可复位。
 
 ## 6. 切到真实 MySQL 5.7
 
@@ -271,7 +284,7 @@ python tools/api-smoke-test.py
 
 1. DBeaver / Navicat 里依次执行 `db/mysql/01-schema.sql`、`db/mysql/02-seed.sql`
 2. 改 `src/main/resources/application-mysql.yml` 里的连接信息
-3. 启动加参数（PowerShell）：`java -jar target/xuejitai-backend-1.2.0.jar --spring.profiles.active=mysql`
+3. 启动加参数（PowerShell）：`java -jar target/xuejitai-backend-1.5.0.jar --spring.profiles.active=mysql`
 
 MySQL 档里已把 `spring.sql.init.mode` 设为 `never`，避免应用反复执行 DDL。
 
@@ -280,16 +293,18 @@ MySQL 档里已把 `spring.sql.init.mode` 设为 `never`，避免应用反复执
 ```
 xuejitai-backend/
 ├─ docs/api-contract.md        接口契约（先改这里再改代码）
-├─ db/mysql/                   01-schema.sql、02-seed.sql（MySQL 5.7）
+├─ db/mysql/                   01-schema.sql、02-seed.sql 及 03~07 增量迁移脚本
 ├─ tools/gen-seed.py           生成 H2/MySQL 两份种子（同一数据源）
 ├─ tools/api-smoke-test.py     接口自测
+├─ tools/capture-ui-screenshots.mjs  采集 14 张 UI 截图到 docs/images/ui/
 ├─ src/main/resources/static/index.html      根路径：六页可视化界面（前端构建产物）
 ├─ src/main/resources/static/assets/         界面用到的 JS/CSS
 ├─ src/main/resources/static/console.html    接口调试台
 ├─ 启动系统.cmd                一键启动（双击）
 └─ src/main/java/com/xuejitai/
-   ├─ controller/              只做收发（Auth/Teacher/Class/Course/Student）
-   ├─ service/                 判定与业务规则
+   ├─ controller/              参数收发与角色守卫（Auth/Teacher/Class/Course/Student/Desk/Request/Registration/Insights/Algo/Metrics/Admin/Review 等）
+   ├─ service/                 判定与业务规则（含 GradeReviewService）
+   ├─ algo/                    向量时钟 CRDT、统计排名、CSV 清洗、学业风险与约束求解
    ├─ mapper/                  MyBatis-Plus BaseMapper
    ├─ entity/                  表结构映射
    ├─ common/                  统一响应、异常、统计口径、角色守卫
@@ -312,7 +327,7 @@ xuejitai-backend/
 - **交付 / 演示**：后端托管（`http://localhost:8090`）→ 真实数据，右下角显示「真实后端」，状态切换器隐藏；
 - **日常开发**：`frontend-src` 里 `npm run dev`（Vite，默认 `http://localhost:5173`）+ 后端 `8090`；`vite.config.js` 已把 `/api` 代理到后端，探测成功后进入 API 模式；后端不可达时显示重试入口。开发预览可显式添加 `?mock=1`。
 
-写操作：页面先本地变更（即时反馈），再调接口；被拒绝则提示并重新拉取。**确认公布前会先把未保存成绩存草稿**——后端按库校验，不按界面。
+写操作：成绩格等即时编辑场景先给出本地反馈，提交以服务端响应为准，提交期间按钮置为待处理；被拒绝则提示并重新拉取。**确认公布前会先把未保存成绩存草稿**——后端按库校验，不按界面。
 
 ### 8.1 日常开发（推荐：前后端分开跑）
 
@@ -333,7 +348,7 @@ npm install
 # 仓库根目录
 mvn spring-boot:run
 # 或已有 jar 时：
-# java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.2.0.jar
+# java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.5.0.jar
 ```
 
 **终端 B — 前端（改 Vue 自动热更新，一般不必重启）**
@@ -381,21 +396,19 @@ Copy-Item -Force frontend-src\dist\assets\* src\main\resources\static\assets\
 ```powershell
 mvn package -DskipTests
 # 开发直接跑 target 包：
-java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.2.0.jar
+java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.5.0.jar
 # 若仍用「启动系统.cmd」，必须先覆盖交付副本：
-Copy-Item -Force target\xuejitai-backend-1.2.0.jar app.jar
+Copy-Item -Force target\xuejitai-backend-1.5.0.jar app.jar
 ```
 
 > - **PowerShell** 里 JVM 参数 `-D...` 要加引号；漏掉会报 `找不到或无法加载主类 .encoding=UTF-8`。  
-> - **cmd.exe** 可用：`java -Dfile.encoding=UTF-8 -jar target\xuejitai-backend-1.2.0.jar`。
+> - **cmd.exe** 可用：`java -Dfile.encoding=UTF-8 -jar target\xuejitai-backend-1.5.0.jar`。
 > - `启动系统.cmd` 只认根目录 `app.jar`：只更新 `static/` 或只生成 `target/*.jar` 而不覆盖 `app.jar`，双击启动仍是旧界面。  
 > - 换包前先关掉旧的「Xuejitai server」窗口，避免 8090 仍被旧进程占用；浏览器建议 Ctrl+F5。
 
-# The-First-Group
-
 ## 优化修改记录
 
-> 每完成一项优化，在此追加一行并单独提交一次。
+> 以下为 2026-12-07 ~ 2026-12-23 的历史记录；每完成一项优化，在此追加一行并单独提交一次。当前状态以正文及 [CHANGELOG.md](CHANGELOG.md) 为准。
 
 | 序号 | 修改时间 | 对应优化项 | 修改内容 |
 |---|---|---|---|
@@ -448,5 +461,5 @@ Copy-Item -Force target\xuejitai-backend-1.2.0.jar app.jar
 | 47 | 2026-12-21 | 分析与帮扶 | 新增学期趋势、异常提示与帮扶反馈，更新交付包。详见 [PR #8](https://github.com/JacqueesYann/The-First-Group/pull/8)。 |
 | 48 | 2026-12-21 | 多实例一致性、运行观测与成绩复核闭环 | 新增 `t_login_attempt` 共享表并迁移未知账号限流，彻底消除多实例差异；`tools/multi-instance-check.py` 两实例验证通过。新增 H2/MySQL 压测对比、JVM 内存/请求耗时/慢 SQL 观测接口 `GET /api/metrics`。实现学生成绩复核申请闭环（提交/核准/驳回/重新确认完成）与审计，接口契约升至 v1.3，应用版本统一为 1.3.0。 |
 | 49 | 2026-12-23 | 同类产品描述汇总 | 将分散在验收、复核、决策文档的同类产品描述汇总到 `docs/product-research.md` 第 6 节：逐项描述 Moodle 成绩簿、教学平台、教务系统、Excel/共享表格、邮件/聊天工具的类型定位、成绩能力、局限与差异化，新增 8 维能力对照矩阵与定位边界总结，其余文档改为交叉引用。 |
-| 50 | 2026-12-23 | 五个算法方向落地 | 新增 `com.xuejitai.algo` 算法包与 `/api/algo/*` 五个只读能力接口：单元格级向量时钟 CRDT 合并、统计排名升级（并列排名/分位数/标准差/Z-score/Welford 增量）、CSV 智能清洗（编辑距离/模糊列映射/IQR 离群）、学业风险与审计窗口异常、约束求解（稳定匹配/区间图着色/回溯 CSP）。版本统一为 1.4.0；115 项测试通过、64 条路由覆盖、行覆盖 93.0%。详见 [算法说明](docs/algorithms.md)。 |
-| 51 | 2026-12-23 | 通知与合并决策后移 | 新增 `ThreeWayMerge` 与 `POST /api/desk/merge`，合并决策由服务端以向量时钟三方比较产出（含 CRDT 建议），前端仅交互预览，最终保存仍经服务端版本校验；`notifications.js` 统一委托 `/api/desk` + `t_seen`，移除 localStorage 已读状态，消除跨设备口径分裂。版本统一为 1.5.0；118 项测试通过、65 条路由覆盖、行覆盖 93.2%。 |
+| 50 | 2026-12-23 | 五个算法方向落地 | 新增 `com.xuejitai.algo` 算法包与 `/api/algo/*` 五个无持久化副作用的算法能力接口（2 个 GET、3 个 POST）：单元格级向量时钟 CRDT 合并、统计排名升级（并列排名/分位数/标准差/Z-score/Welford 增量）、CSV 智能清洗（编辑距离/模糊列映射/IQR 离群）、学业风险与审计窗口异常、约束求解（稳定匹配/区间图着色/回溯 CSP）。版本统一为 1.4.0；115 项测试通过、64 条路由覆盖、行覆盖 93.0%。详见 [算法说明](docs/algorithms.md)。 |
+| 51 | 2026-12-23 | 通知与合并决策后移 | 新增 `ThreeWayMerge` 与 `POST /api/desk/merge`，合并决策由服务端以向量时钟三方比较产出（含 CRDT 建议），前端仅交互预览，最终保存仍经服务端版本校验；`notifications.js` 统一委托 `/api/desk` + `t_seen`，移除 localStorage 已读状态，消除跨设备口径分裂。版本统一为 1.5.0；118 项测试通过、64 条路由覆盖、行覆盖 93.2%（当时快照；最新复测见 [全接口测试报告](docs/api-test-report.md)）。 |

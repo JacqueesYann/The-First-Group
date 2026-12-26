@@ -2,10 +2,10 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v1.0 |
-| 更新时间 | 2026-12-16 |
-| 当前版本 | 1.2.0 |
-| 相关文档 | [requirements-spec.md](requirements-spec.md)、[risk-register.md](risk-register.md)、[delivery-checklist.md](delivery-checklist.md) |
+| 文档版本 | v1.5 |
+| 更新时间 | 2026-12-26 |
+| 当前版本 | 1.5.0（接口契约 v1.6） |
+| 相关文档 | [requirements-spec.md](requirements-spec.md)、[risk-register.md](risk-register.md)、[delivery-checklist.md](delivery-checklist.md)、[api-test-report.md](api-test-report.md) |
 
 ## 1. 里程碑（据仓库记录整理）
 
@@ -17,11 +17,15 @@
 | 复核与移动端 | 2026-12-14 前后 | 成绩复核、双窗口并发恢复、移动端交互与五维验收 | `docs/grade-review.md`、提交 `75d1a4b`、`598df89` |
 | v1.2.0 | 2026-12-16 | 备注与按字段合并、CSV 批次标识、学籍管理员权限分离、管理员账号维护、学生成绩单导出、真实浏览器回归与 CI、MySQL 迁移脚本 | 契约 v1.2、`acceptance-rubric.md`、`CHANGELOG.md` |
 | 文档补齐 | 2026-12-16 | 用户故事、五维验收、产品调研、工程文档集（架构/数据库/部署/安全/测试/使用/决策/需求/风险/交付/演示） | `docs/` 目录 |
+| v1.3.0 | 2026-12-21 | 业务中心（申请审批、选课与考试、分析与帮扶）、通知与已读后移到服务端、服务端合并决策、多实例共享登录限流、运行观测 `/api/metrics`、成绩复核闭环 | 契约 v1.3、`db/mysql/07-academic-workflows.sql`、`multi-instance-report.md` |
+| v1.4.0 | 2026-12-23 | `com.xuejitai.algo` 算法包与 `/api/algo/*` 五个能力接口、同类产品能力对照矩阵 | 契约 v1.4、`docs/algorithms.md`、`docs/product-research.md` |
+| v1.5.0 | 2026-12-23 | 合并决策后移到 `ThreeWayMerge` 与 `/api/desk/merge`、通知统一委托 `/api/desk` + `t_seen`、移除 localStorage 已读 | 契约 v1.5、`CHANGELOG.md` |
+| 文档与验证补强 | 2026-12-23 ~ 2026-12-26 | 文档与代码一致性 P0/P1 修订；UI 截图规范与 14 张界面图嵌入用户手册；64 条路由逐条实测成功报告；MySQL 增量脚本编号去重 | `docs/ui-screenshot-guide.md`、`docs/api-test-report.md`、`docs/images/ui/`、`CHANGELOG.md` |
 
 ## 2. 当前状态
 
-- 功能：MVP 范围（[requirements-spec.md](requirements-spec.md) FR-01~FR-21）已实现；FR-22 部分实现；FR-23 成绩复核闭环已实现。
-- 质量：Java 测试、接口路由覆盖、前端单元测试、Playwright 浏览器回归、隔离 MySQL 验证与冒烟脚本均已建立，结果记录在 [acceptance-rubric.md](acceptance-rubric.md)。
+- 功能：[requirements-spec.md](requirements-spec.md) FR-01~FR-31 已实现，包括 FR-22 服务端通知已读、FR-23 成绩复核闭环、FR-24~FR-29 业务中心、FR-30 算法能力接口与 FR-31 运行观测。
+- 质量：118 项 Java 测试通过、64/64 条 API 路由均有 2xx 成功路径（90 次真实 HTTP 调用全部成功）、JaCoCo 行/分支/方法覆盖 93.1% / 72.9% / 95.9%；前端单测与构建、Playwright 浏览器回归、隔离 MySQL 验证与冒烟脚本均已建立，结果记录在 [acceptance-rubric.md](acceptance-rubric.md) 与 [api-test-report.md](api-test-report.md)。
 - 发布：`main` 分支保持可构建；CI 在推送/PR 时执行构建与回归，远端结论以对应提交的 Actions 运行记录为准。
 
 ## 3. 团队分工
@@ -49,10 +53,10 @@
 | 优先级 | 事项 | 说明 | 依赖 |
 |---|---|---|---|
 | P1 | 真实课程试点 | 1–2 门课程、2–3 名教师、1 个班级，2 周试点，记录耗时与返工次数并访谈 | 需真实课程数据与教师配合 |
-| P1 | 成绩复核申请增强（FR-23） | 附件上传、多人会签、跨学期批量复核 | 试点反馈 |
-| P1 | 通知面板完善（FR-22） | 由本地推导改为服务端可读状态或统一消息入口 | 与成绩复核申请一并设计 |
+| P1 | 成绩复核申请增强（FR-23） | 在已实现闭环基础上补充附件上传、多人会签、跨学期批量复核 | 试点反馈 |
 | P1 | 生产数据初始化与权限配置 | 按学校名单初始化班级/学生/教师/学期，核对 `owner_no` 与 `credits` | 学校提供数据 |
-| P2 | 多实例部署适配 | 登录限流改为共享存储、健康探测与备份运维规范化 | 部署环境确定 |
+| P1 | 业务中心 MySQL 增量脚本实测 | 在隔离 MySQL 8.4 上执行 `05-upgrade-login-attempt.sql` ~ `07-academic-workflows.sql` 并核对 6 张新表 | 隔离 MySQL 环境 |
+| P2 | 多实例部署与备份运维规范化 | 共享登录限流已实现；补齐健康探测、备份恢复演练与运维手册 | 部署环境确定 |
 | P2 | 性能与可访问性专项 | 大名单与并发用户压测；键盘导航与读屏检查 | 试点反馈 |
 | P2 | 管理员账号界面 | 受控的账号管理入口，替代手工 SQL 授权 | 权限模型评审 |
 

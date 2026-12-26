@@ -59,6 +59,20 @@
 | [ui-screenshot-guide.md](ui-screenshot-guide.md) | UI 截图范围、命名、路径、排版与一致性验收 | 配图规范 | 文档维护、演示 |
 | [api-test-report.md](api-test-report.md) | 全部 API 路由的隔离实例实测成功记录（64/64） | 验证证据 | 开发、测试、评审 |
 
+## 2.1 历史归档与交付附件
+
+以下文件保留合并前分支与 M1–M5 阶段的验收/设计证据，记录的是**当时版本**的口径；与当前 1.5.0 正文冲突时以上表文档为准。
+
+| 文件 | 性质 | 适用口径 |
+|---|---|---|
+| [DEV.md](DEV.md) | 开发交接说明 | M1–M5 阶段；其中 `previews/` 指交接包内图示，当前界面以 [ui-screenshot-guide.md](ui-screenshot-guide.md) 与 [用户手册](user-guide.md) 配图为准 |
+| [M5-acceptance.md](M5-acceptance.md) | M1–M5 界面与交互验收报告 | 合并前个人分支验收，启动包校验值对应当时构建 |
+| [M5-evidence.json](M5-evidence.json) | M5 测试证据与启动包校验值 | 与上项同一构建快照 |
+| [design-system-m1.md](design-system-m1.md) | M1 设计系统说明 | 对应 1.2.0 阶段界面基线 |
+| [Xuejitai-Design.pen](Xuejitai-Design.pen) | 设计源文件 | 登录页与学生页画板仍为旧版 |
+| [Xuejitai-Handoff.zip](Xuejitai-Handoff.zip) | 组员交接包（含 `previews/` 界面快照） | M5 阶段界面快照 |
+| `images/ui/` | 当前 14 张 UI 截图 | 1.5.0，规范见 [ui-screenshot-guide.md](ui-screenshot-guide.md) |
+
 ## 3. 维护约定
 
 - 接口改动先改 `api-contract.md` 并升版本，再改代码。

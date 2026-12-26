@@ -4,7 +4,7 @@
 
 | 检查 | 结果 |
 |---|---|
-| `mvn verify -DverifyApiCoverage=true` | 118 项测试通过；65 条 API 路由均有 2xx 成功路径 |
+| `mvn verify -DverifyApiCoverage=true` | 118 项测试通过；64 条 API 路由均有 2xx 成功路径 |
 | JaCoCo 覆盖率 | 行 2999/3217（93.2%）、分支 1310/1796（72.9%）、方法 631/657（96.0%） |
 | 通知后移 | `notifications.js` 统一委托 `/api/desk` + `t_seen`，移除 localStorage 已读；集成测试验证标记已读后读回为 `read=true` |
 | 合并决策后移 | `ThreeWayMerge` + `POST /api/desk/merge` 产出服务端权威 retained/decisions 与 `crdtWinner`；前端仅交互预览，最终保存仍经版本校验 |
@@ -27,8 +27,8 @@
 | 选课与考试（`/api/registration`） | `ApiIntegrationTest.selectionAndMakeup`：名额设置、选课、重复选 409、退课、再选、0 分不可退 400、补考报名、教师录入结果且原成绩仍为 0；`ConcurrencyTest.lastSeatGoesToOnlyOneStudent`：并发争抢最后名额仅一人成功 |
 | 分析与帮扶（`/api/insights`） | `ApiIntegrationTest.supportNeedsFeedbackAndIsScopedToStudent`：制定方案、未反馈结案 409、他人成绩 404、学生反馈后教师结案并可读回结果 |
 | 浏览器端 | `frontend-src/e2e.mjs` 验证教师（1366px）与学生（390px）打开业务中心弹窗、进入「选课与考试」「分析与帮扶」页签接口返回 200，弹窗无横向溢出；审批与帮扶的完整点击流程未纳入自动化 |
-| 路由覆盖 | v1.5 基线 65 条 API 路由均具备 2xx 成功路径（含业务中心、复核、算法、指标与 desk 合并） |
-| 数据库 | H2 启动执行 `schema-h2.sql` 自动创建 `t_seen`、`t_request`、`t_offering`、`t_exam`、`t_elective`、`t_support` 6 表；MySQL 增量脚本 `db/mysql/05-academic-workflows.sql` 尚未在 MySQL 实测，已登记于 [risk-register.md](risk-register.md) R-12 |
+| 路由覆盖 | v1.5 基线 64 条 API 路由均具备 2xx 成功路径（含业务中心、复核、算法、指标与 desk 合并）；90 次真实 HTTP 调用逐条实测见 [api-test-report.md](api-test-report.md) |
+| 数据库 | H2 启动执行 `schema-h2.sql` 自动创建 `t_seen`、`t_request`、`t_offering`、`t_exam`、`t_elective`、`t_support` 6 表；MySQL 增量脚本 `db/mysql/07-academic-workflows.sql` 尚未在 MySQL 实测，已登记于 [risk-register.md](risk-register.md) R-12 |
 
 ## 2026-12-21 v1.3 增强验收
 

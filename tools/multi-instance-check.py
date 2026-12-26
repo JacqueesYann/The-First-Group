@@ -7,7 +7,7 @@
 3. 数据库清零后，两个实例都可以正常登录。
 
 用法：
-    python tools/multi-instance-check.py --jar target/xuejitai-backend-1.2.0.jar \
+    python tools/multi-instance-check.py --jar target/xuejitai-backend-1.5.0.jar \
         --h2-jar <H2驱动.jar> --db-dir target/multi-lt --port-a 18101 --port-b 18102 --fresh
 """
 import argparse

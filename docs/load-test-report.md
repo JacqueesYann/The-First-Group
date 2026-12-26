@@ -4,7 +4,7 @@
 |---|---|
 | 时间 | 2026-12-17 10:05:30 |
 | 目标 | `http://127.0.0.1:18092`（隔离实例，非业务库） |
-| 应用包 | `target/xuejitai-backend-1.2.0.jar` |
+| 应用包 | `target/xuejitai-backend-1.2.0.jar`（2026-12-17 历史快照；当前版本为 1.5.0，复跑请用当前包） |
 | 环境 | Windows，系统 JDK 17，隔离 H2 文件库，`seed` 数据 + 临时压测数据 |
 | 复跑脚本 | `tools/load-test.py` |
 | 原始输出 | `target/load-test-report.md`（由脚本生成，不入库） |

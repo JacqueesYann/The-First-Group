@@ -33,10 +33,11 @@ npm run dev
 ## 3. 文档与契约优先
 
 1. **接口先改契约**：`docs/api-contract.md` 是唯一事实源。新增或改变接口行为时，先改契约并升版本，再改代码。
-2. 需求变化同步更新 `docs/user-stories.md`；验收结果写入 `docs/acceptance-rubric.md`。
-3. 架构、数据库、部署、安全、测试相关变更分别更新对应文档（见 [docs/README.md](docs/README.md)）。
+2. 需求变化同步更新 `docs/user-stories.md`；验收结果写入 `docs/acceptance-rubric.md` 与 `docs/api-test-report.md`。
+3. 架构、数据库、部署、安全、测试相关变更分别更新对应文档（见 [docs/README.md](docs/README.md)）；涉及数据库表结构时同步 `db/mysql/` 增量脚本与 `docs/database.md`。
 4. 有取舍的决策记录到 [docs/decisions.md](docs/decisions.md)。
-5. 版本号在 `pom.xml`、`frontend-src/package.json`、`docs/api-contract.md` 三处保持一致。
+5. 版本号在 `pom.xml`、`frontend-src/package.json`、`docs/api-contract.md` 三处保持一致；交付包 `app.jar` 与文档中的发布时间口径同步更新。
+6. 界面改版后按 [docs/ui-screenshot-guide.md](docs/ui-screenshot-guide.md) 用 `tools/capture-ui-screenshots.mjs` 重截并更新 `docs/user-guide.md` 中的配图与图注。
 
 ## 4. 分支与提交
 
@@ -67,10 +68,10 @@ node frontend-src/e2e.mjs app.jar
 
 ## 6. 代码约定
 
-- `controller` 只做参数收发与角色守卫，业务判定放在 `service`。
+- `controller` 负责参数收发与角色守卫，业务判定尽量放在 `service`；业务中心控制器（`RequestController`、`RegistrationController`、`InsightsController`、`GradeReviewController`）在方法上用 `@Transactional` 编排事务边界与状态校验，并借助版本号条件更新、唯一约束处理并发，属于既有约定，不要为了形式把事务边界机械拆散。
 - 角色校验统一使用 `common/Guards`：`admin()`、`teacher()`、`student()`；越权返回中性 `403 FORBIDDEN`。
 - 统一响应壳 `{ code, message, data }`；业务错误通过 `ApiException` 抛出，由 `GlobalExceptionHandler` 转换。
-- 涉及批次写入的操作必须带版本号条件更新（见 `BatchService#persist`），冲突返回 `409 VERSION_CONFLICT`。
+- 涉及批次写入的操作必须带版本号条件更新（见 `BatchService#persist`），冲突返回 `409 VERSION_CONFLICT`；业务中心涉及审批与名额竞争时还需校验审批人归属、重复申请与名额并发，详见 [docs/api-contract.md](docs/api-contract.md) 第 9 节。
 - 审计表 `t_change`、`t_status_change` 只允许插入，不提供更新/删除接口。
 - 新接口需补充 `src/test` 集成测试，并保证 `-DverifyApiCoverage=true` 覆盖到成功路径。
 - 前端页面只读 `store.data`，数据层改造集中在 `frontend-src/src/services/`，不绕过 `http.js` 直接 fetch。
@@ -80,4 +81,4 @@ node frontend-src/e2e.mjs app.jar
 
 `.github/workflows/verify.yml` 在推送 `main`、修复分支及 PR 时执行：构建前端并同步到 `src/main/resources/static` →
 `mvn verify -DverifyApiCoverage=true` → Playwright 浏览器回归 → 启动打包产物执行 `tools/api-smoke-test.py`，
-并上传 `target/xuejitai-backend-1.2.0.jar` 与 `target/api-coverage.txt`。
+并上传 `target/xuejitai-backend-1.5.0.jar` 与 `target/api-coverage.txt`。

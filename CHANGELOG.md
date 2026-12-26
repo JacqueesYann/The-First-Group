@@ -16,6 +16,8 @@
 - 2026-12-25 业务中心文档补录（应用版本仍为 `1.5.0`）：
   - P0：`docs/api-contract.md` 新增 `/api/requests`、`/api/registration`、`/api/insights` 三组接口并升至 v1.6；同步修订 `docs/requirements-spec.md`、`docs/user-guide.md`、`docs/database.md`、`docs/delivery-checklist.md`。
   - P1：同步修订 `docs/architecture.md`、`docs/deployment.md`、`docs/security.md`、`docs/acceptance-rubric.md`、`docs/user-stories.md`（新增 US-15~US-17）、`docs/demo-script.md`、`docs/risk-register.md`（登记业务中心 MySQL 未实测风险）。
+- 2026-12-26 全接口实测成功报告：新增 `docs/api-test-report.md`，记录 64/64 条路由、90 次真实 HTTP 调用全部成功（提交 `645d2ec`）。
+- 2026-12-26 文档问题修订：消除 MySQL 增量脚本编号冲突（`05-academic-workflows.sql` 重命名为 `07-academic-workflows.sql` 并同步全部引用）；修正 `README.md` 的 jar 版本、初始口令、根路径、MyBatis-Plus 版本、接口一览与文档导航；更新 `CONTRIBUTING.md`、`docs/project-plan.md`、`docs/README.md`、`docs/testing.md`；跨文档统一为 64 条路由口径。
 
 ## [1.5.0] - 2026-12-23
 
@@ -30,13 +32,13 @@
 
 ### 验证
 
-- `mvn verify -DverifyApiCoverage=true`：118 项测试通过，65 条 API 路由均有 2xx 成功路径；JaCoCo 行/分支/方法覆盖 93.2% / 72.9% / 96.0%。前端 3 项单测与构建通过。
+- `mvn verify -DverifyApiCoverage=true`：118 项测试通过，64 条 API 路由均有 2xx 成功路径；JaCoCo 行/分支/方法覆盖 93.2% / 72.9% / 96.0%。前端 3 项单测与构建通过。
 
 ## [1.4.0] - 2026-12-23
 
 ### 新增
 
-- `com.xuejitai.algo` 算法包与 `/api/algo/*` 五个只读算法能力接口，对应五个提升方向（详见 [docs/algorithms.md](docs/algorithms.md)）：
+- `com.xuejitai.algo` 算法包与 `/api/algo/*` 五个无持久化副作用的算法能力接口，对应五个提升方向（详见 [docs/algorithms.md](docs/algorithms.md)）：
   - `VectorClock` + `CellCrdt`：单元格级向量时钟与状态型 CRDT 合并，收敛、可交换、幂等；
   - `AdvancedStats`：三种并列排名、线性插值分位数、标准差/偏度、Z-score、动态等级、Welford 在线增量统计；
   - `CsvCleaner`：Levenshtein 编辑距离、模糊列映射、近似姓名建议、IQR 离群检测（只读建议）；
@@ -58,7 +60,7 @@
   - 选课与考试：`/api/registration`、`t_offering`（名额，0 停止选课）、`t_elective`（学生自主选修）、`t_exam`（补考/重修报名与单独记分，保留原成绩）；并发争抢最后名额仅一人成功（`ConcurrencyTest.lastSeatGoesToOnlyOneStudent`）。
   - 分析与帮扶：`/api/insights`、`t_support`，按已公布成绩统计学期趋势、提示异常分布（≥3 条且全班同分或至少半数不及格），低分记录按「方案 → 学生反馈 → 结案」闭环跟进。
   - 通知与待办：持久化已读表 `t_seen`，统一教师待办与成绩分布统计（后续在 1.5.0 中后移到 `/api/desk` 服务端派生）。
-- MySQL 业务中心增量脚本 `db/mysql/05-academic-workflows.sql`：新增 `t_seen`、`t_request`、`t_offering`、`t_exam`、`t_elective`、`t_support` 6 张表；H2 启动自动补表，本轮未在 MySQL 实测（README 已注明）。
+- MySQL 业务中心增量脚本 `db/mysql/07-academic-workflows.sql`：新增 `t_seen`、`t_request`、`t_offering`、`t_exam`、`t_elective`、`t_support` 6 张表；H2 启动自动补表，本轮未在 MySQL 实测（README 已注明）。
 - 运行观测接口 `GET /api/metrics`（仅 admin）：请求耗时分布、JVM 内存、慢 SQL 摘要；`config/SlowSqlInterceptor` 记录超过 200 ms 的 SQL 模板（不含参数值）。
 - `tools/multi-instance-check.py` 与 `docs/multi-instance-report.md`：两个进程共享同一 H2 文件库，验证同账号与未知账号的登录锁定一致。
 - `docs/load-test-comparison.md`：同一脚本在隔离 H2 与 MySQL 8.4 上的压测对比。

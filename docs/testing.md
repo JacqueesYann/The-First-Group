@@ -4,9 +4,9 @@
 |---|---|
 | 文档版本 | v1.5 |
 | 更新时间 | 2026-12-23 |
-| 相关文档 | [acceptance-rubric.md](acceptance-rubric.md)、[user-stories.md](user-stories.md)、[api-contract.md](api-contract.md) |
+| 相关文档 | [acceptance-rubric.md](acceptance-rubric.md)、[api-test-report.md](api-test-report.md)、[ui-screenshot-guide.md](ui-screenshot-guide.md)、[user-stories.md](user-stories.md)、[api-contract.md](api-contract.md) |
 
-最近一次执行结果以 [acceptance-rubric.md](acceptance-rubric.md) 为准；本文只描述测试资产、运行方式与覆盖边界。
+最近一次执行结果以 [api-test-report.md](api-test-report.md) 与 [acceptance-rubric.md](acceptance-rubric.md) 为准；本文只描述测试资产、运行方式与覆盖边界。
 
 ## 1. 测试分层
 
@@ -16,7 +16,7 @@
 | 服务测试 | `GradeCsvServiceTest` | 同上 | CSV 导出格式、BOM、防公式注入、GBK/UTF-8 导入、整份校验、版本与只读约束 |
 | 控制器测试 | `HealthControllerTest` | 同上 | 探活正常与数据库不可用时 503 |
 | 算法单元测试 | `CellCrdtTest`、`AlgorithmSuiteTest` | 同上 | 向量时钟与 LWW-Register CRDT 全排列收敛、三种并列排名与分位数、Welford 增量统计、编辑距离与模糊列映射/IQR 离群、趋势与窗口异常、稳定匹配与图着色、`ThreeWayMerge` 服务端权威三方合并 |
-| 集成测试 | `ApiIntegrationTest` | 同上 | 内嵌 H2 + 真实种子，覆盖登录与改密、已存在/未知账号共享限流与锁定、角色越权、成绩保存/确认/退回、成员变更、学籍编辑与流水、成绩复核闭环、五个 `/api/algo/*` 算法端点、`GET /api/metrics` 运行观测、`/api/desk/merge` 服务端权威合并与通知后端已读、学生公布口径；每个用例事务回滚 |
+| 集成测试 | `ApiIntegrationTest` | 同上 | 内嵌 H2 + 真实种子，覆盖登录与改密、已存在/未知账号共享限流与锁定、角色越权、成绩保存/确认/退回、成员变更、学籍编辑与流水、业务中心（`/api/requests`、`/api/registration`、`/api/insights` 的审批状态机、选课名额与帮扶闭环）、成绩复核闭环、五个 `/api/algo/*` 算法端点、`GET /api/metrics` 运行观测、`/api/desk/merge` 服务端权威合并与通知后端已读、学生公布口径；每个用例事务回滚 |
 | 数据库迁移测试 | `H2SchemaUpgradeTest` | 同上 | H2 追加式幂等升级脚本重复执行 |
 | 并发测试 | `ConcurrencyTest` | 同上 | 6 线程同版本并发保存只允许 1 个成功、其余 409 |
 | 路由覆盖 | `ApiCoverage`（`-DverifyApiCoverage=true` 启用） | `mvn verify -DverifyApiCoverage=true` | 校验每条 Spring 路由存在 2xx 成功路径，明细写入 `target/api-coverage.txt` |
@@ -25,6 +25,7 @@
 | 多实例一致性 | `tools/multi-instance-check.py` | `python tools/multi-instance-check.py --jar ... --h2-jar ... --fresh` | 两进程共享同一 H2 文件库，验证已存在账号与未知账号的登录失败/锁定跨实例一致、清零后恢复 |
 | 前端单元测试 | `frontend-src/review.test.js` | `node --test frontend-src/review.test.js` | 原始口径 `review.js` 的逐字段三方合并（保留零分与清空、跳过同值、隔离双方修改、移出与改名、已公布不重放、分数与备注独立合并）；API 模式下权威合并已后移到服务端 `ThreeWayMerge`，此单测仅作 MOCK/原始口径对照 |
 | 浏览器端到端 | `frontend-src/e2e.mjs` | `node frontend-src/e2e.mjs app.jar` | 随包 JRE + 隔离 H2 上验证双窗口冲突、刷新备注、跨学期 CSV 拦截、导入回查、学生草稿隔离、390px 查分与成绩单下载 |
+| UI 截图采集 | `tools/capture-ui-screenshots.mjs` | `node tools/capture-ui-screenshots.mjs` | 隔离 H2 启动 `app.jar`，按 [ui-screenshot-guide.md](ui-screenshot-guide.md) 采集 14 张界面图到 `docs/images/ui/`，用于 [user-guide.md](user-guide.md) 配图 |
 | 接口冒烟 | `tools/api-smoke-test.py` | `python tools/api-smoke-test.py <base_url>` | 按契约逐条断言主流程与主要错误码；`--production` 用于生产配置样本库 |
 | 真实 MySQL 验证 | `tools/mysql-check.mjs` | `node tools/mysql-check.mjs` | 隔离 MySQL 8.4 实例：初始化、旧表迁移脚本重复执行、`mysql,prod` 启动、并发、重启持久性 |
 | 持续集成 | `.github/workflows/verify.yml` | 推送或 PR 自动触发 | 前端构建与单测 → Maven verify（含覆盖检查）→ Playwright 回归 → 启动打包产物跑冒烟，上传 jar 与覆盖报告 |
@@ -77,7 +78,7 @@ python tools/multi-instance-check.py --jar target/xuejitai-backend-1.5.0.jar --h
 
 | 指标 | 结果 |
 |---|---:|
-| Java 测试 | 118 项通过，65 条 API 路由均有 2xx 成功路径 |
+| Java 测试 | 118 项通过，64 条 API 路由均有 2xx 成功路径 |
 | JaCoCo 行覆盖 | 2999/3217（93.2%） |
 | JaCoCo 分支覆盖 | 1310/1796（72.9%） |
 | JaCoCo 方法覆盖 | 631/657（96.0%） |
