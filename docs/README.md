@@ -27,6 +27,7 @@
 19. [`acceptance-rubric.md`](acceptance-rubric.md) / [`grade-review.md`](grade-review.md) — 验收证据与复测路径。
 20. [`delivery-checklist.md`](delivery-checklist.md) — 交付清单。
 21. [`ui-screenshot-guide.md`](ui-screenshot-guide.md) — UI 截图整理、命名、存放与嵌入规范。
+22. [`api-test-report.md`](api-test-report.md) — 全部 64 条 API 路由的实测成功记录。
 
 ## 2. 文档清单与权威级别
 
@@ -56,6 +57,7 @@
 | [project-plan.md](project-plan.md) | 里程碑、进度与分工 | 项目管理 | 全员 |
 | [delivery-checklist.md](delivery-checklist.md) | 交付物与上线前检查项 | 交付清单 | 交付、验收 |
 | [ui-screenshot-guide.md](ui-screenshot-guide.md) | UI 截图范围、命名、路径、排版与一致性验收 | 配图规范 | 文档维护、演示 |
+| [api-test-report.md](api-test-report.md) | 全部 API 路由的隔离实例实测成功记录（64/64） | 验证证据 | 开发、测试、评审 |
 
 ## 3. 维护约定
 
