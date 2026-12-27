@@ -18,6 +18,7 @@
   - P1：同步修订 `docs/architecture.md`、`docs/deployment.md`、`docs/security.md`、`docs/acceptance-rubric.md`、`docs/user-stories.md`（新增 US-15~US-17）、`docs/demo-script.md`、`docs/risk-register.md`（登记业务中心 MySQL 未实测风险）。
 - 2026-12-26 全接口实测成功报告：新增 `docs/api-test-report.md`，记录 64/64 条路由、90 次真实 HTTP 调用全部成功（提交 `645d2ec`）。
 - 2026-12-26 文档问题修订：消除 MySQL 增量脚本编号冲突（`05-academic-workflows.sql` 重命名为 `07-academic-workflows.sql` 并同步全部引用）；修正 `README.md` 的 jar 版本、初始口令、根路径、MyBatis-Plus 版本、接口一览与文档导航；更新 `CONTRIBUTING.md`、`docs/project-plan.md`、`docs/README.md`、`docs/testing.md`；跨文档统一为 64 条路由口径。
+- 2026-12-27 竞品优势对比：`docs/product-research.md` 升至 v1.2，新增第 14 节「市面同类软件对比与项目核心优势」，对照 Moodle 成绩簿、雨课堂/超星学习通、高校教务系统、Excel/在线协作表格与邮件聊天工具，归纳 10 项核心优势与可复测证据；同步更新 `docs/README.md` 索引。
 
 ## [1.5.0] - 2026-12-23
 
