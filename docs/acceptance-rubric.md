@@ -1,5 +1,33 @@
 # 五维验收记录
 
+## 2026-12-28 业务中心完整性验证
+
+本地源码基线 `f555e15`。Java 测试使用 JDK 17，浏览器与 MySQL 测试使用仓库交付的 `app.jar` 和随包 Java 8。以下结果来自隔离测试数据。
+
+| 检查 | 实测结果 |
+|---|---|
+| 构建与接口 | Maven verify 通过，95 项 Java 测试，失败、错误、跳过均为 0。52/52 条路由有 2xx 响应，生成 JaCoCo 报告。前端 3 项单测通过。 |
+| 升级与恢复 | 在独立 MySQL 8.0.44 实例还原旧结构，升级到 1.2 后用 mysqldump 备份并恢复到第二个库。比对全部成绩行一致。连续执行两次 05 脚本，业务表从 0 张增至 6 张，原成绩和备注保持一致。 |
+| 通知 | Chrome 独立会话读取同一账号已读记录，另一学生同一事件仍未读。MySQL 与应用重启后已读记录仍在。 |
+| 申请审批 | 手机宽度学生提交复核，教师通过，学生可见处理意见。MySQL 实测撤回后学生看不到分数，重新送审后未经批准发布返回 409，管理员在 Chrome 中展开预览、核对学生分数并批准后教师可重新公布。H2 另覆盖休学申请重复提交、越权审批及重复处理。 |
+| 选课与考试 | H2 与 MySQL 两名学生争抢一个名额均得到一个 200 和一个 409，仅录入一人。MySQL 退课后人数归零，补考成绩 72 与原分 55 分开保存。 |
+| 分析与帮扶 | 教师制定方案、学生反馈、教师结案在 Chrome 和 MySQL 均通过。H2 验证未反馈不能结案、其他学生不能代为反馈。 |
+
+复跑命令（PowerShell，在仓库根目录，已安装 Chrome、前端依赖及 MySQL 8 客户端和服务端）：
+
+```powershell
+mvn verify "-DverifyApiCoverage=true"
+node --test frontend-src/review.test.js
+$env:XJT_BROWSER = 'chrome'
+$env:JAVA_EXE = (Resolve-Path jre/bin/java.exe).Path
+node frontend-src/e2e.mjs
+$env:MYSQL_BIN = Split-Path (Get-Command mysqld.exe).Source
+$env:XJT_CHECK_UI = '1'
+node tools/mysql-check.mjs
+```
+
+范围限制：独立 Chrome 会话和手机宽度模拟未覆盖实体多设备。未验证 MySQL 5.7、生产数据、多实例部署或真实课程试用。路由成功次数不代表所有异常分支均已覆盖。
+
 ## 2026-12-17 并发负载与覆盖率补测
 
 | 检查 | 结果 |

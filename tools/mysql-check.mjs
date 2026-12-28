@@ -1,4 +1,5 @@
 // Windows, Node 20+, MySQL 8.0 / 8.4. Only starts a private server in a new directory.
+import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -71,7 +72,7 @@ async function boot(first) {
     unlinkSync(init)
     // Reconstruct the previous schema only in this disposable server.
     const schema = readFileSync('db/mysql/01-schema.sql','utf8')
-    sql(schema.replace(/^ +(?:remark|owner_no|failed_attempts|locked_until|credits) +.*$/gm, ''))
+    sql(schema.split('CREATE TABLE IF NOT EXISTS t_seen')[0].replace(/^ +(?:remark|owner_no|failed_attempts|locked_until|credits) +.*$/gm, ''))
     sql('USE xuejitai;\n'+readFileSync('db/mysql/02-seed.sql','utf8'))
     const column = "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='xuejitai' AND table_name='t_grade' AND column_name='remark'"
     assert.equal(sql(column),'0')
@@ -86,6 +87,21 @@ async function boot(first) {
     assert.equal(sql("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='xuejitai' AND ((table_name='t_user' AND column_name IN ('failed_attempts','locked_until')) OR (table_name IN ('t_student','t_class') AND column_name='owner_no') OR (table_name='t_course' AND column_name='credits'))"),'5')
     assert.equal(sql("SELECT remark FROM xuejitai.t_grade WHERE id=6001"),'旧库复核')
     console.log('PASS: old schema, repeated migration and preserved score + remark')
+    const workflowCount = () => sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='xuejitai' AND table_name IN ('t_seen','t_request','t_offering','t_exam','t_elective','t_support')")
+    assert.equal(workflowCount(),'0')
+    const grades = schemaName => sql('SELECT * FROM '+schemaName+'.t_grade ORDER BY id')
+    const before = grades('xuejitai')
+    const dump = run(join(bin,'mysqldump.exe'), ['--no-defaults','--protocol=TCP','-h',host,'-P',String(dbPort),
+      '-uroot','--ssl-mode=REQUIRED','--single-transaction','--set-gtid-purged=OFF','xuejitai'],
+      {env:{...process.env,MYSQL_TEST_LOGIN_FILE:join(dir,'unused.mylogin.cnf'),MYSQL_PWD:admin}})
+    sql('CREATE DATABASE restored CHARACTER SET utf8mb4; USE restored;\n'+dump)
+    assert.equal(grades('restored'),before)
+    const workflows = 'USE xuejitai;\n'+readFileSync('db/mysql/05-academic-workflows.sql','utf8')
+    sql(workflows)
+    assert.equal(workflowCount(),'6')
+    sql(workflows)
+    assert.equal(grades('xuejitai'),before)
+    console.log('PASS: backup restore, 05 migration twice, six tables, all grade rows preserved')
     sql("CREATE USER 'xjt'@'127.0.0.1' IDENTIFIED BY '"+password+"' REQUIRE SSL; GRANT SELECT,INSERT,UPDATE,DELETE ON xuejitai.* TO 'xjt'@'127.0.0.1';")
   }
   app = start(resolve('jre/bin/java.exe'), ['-jar','app.jar','--spring.profiles.active=mysql,prod',
@@ -124,6 +140,30 @@ try {
   run(mysqld,[...flags,'--initialize-insecure','--console'])
   writeFileSync(init,"ALTER USER 'root'@'localhost' IDENTIFIED BY '"+admin+"';\n")
   await boot(true)
+  const teacher=await login('T0012'), learner=await login('20230201')
+  const event=(await api('/desk',learner)).items.find(x=>x.id.startsWith('batch-3005-'))
+  assert.ok(event && !event.read)
+  await api('/desk/read',learner,[event.id])
+  const support='/insights/6079'
+  await api(support,teacher,{action:'plan',note:'复习'})
+  await api(support,learner,{action:'reply',note:'已完成'})
+  await api(support,teacher,{action:'close',note:'已跟进'})
+  assert.ok(JSON.stringify(await api('/insights',learner)).includes('已跟进'))
+  await api('/registration/3005',learner,{op:'makeup'})
+  await api('/registration/3005',teacher,{op:'result',value:72,kind:'makeup',no:'20230201'})
+  assert.equal(sql('SELECT original_score,result_score FROM xuejitai.t_exam WHERE batch_id=3005'),'55\t72')
+  console.log('PASS: desk, support feedback and makeup')
+  sql("INSERT INTO xuejitai.t_batch(id,course_id,class_id,semester_id,class_name,status,version) VALUES(9812345,2001,1001,'test-seat','并发班','empty',0)")
+  const seat='/registration/9812345'
+  await api(seat,teacher,{op:'capacity',value:1})
+  const candidates=await Promise.all(['20230101','20230102'].map(login))
+  const attempts=await Promise.all(candidates.map(token=>api(seat,token,{op:'join'},'POST',0)))
+  assert.deepEqual(attempts.map(x=>x.status).sort(),[200,409])
+  const seatsTaken=()=>sql('SELECT COUNT(*) FROM xuejitai.t_grade WHERE batch_id=9812345')
+  assert.equal(seatsTaken(),'1')
+  await api(seat,candidates[attempts.findIndex(x=>x.status===200)],{op:'drop'})
+  assert.equal(seatsTaken(),'0')
+  console.log('PASS: last seat 200/409, one enrollee, drop released seat')
   const ordinary=await login('T0012')
   await api('/status-changes',ordinary,undefined,'GET',403)
   sql("UPDATE xuejitai.t_user SET role='admin',token_version=COALESCE(token_version,0)+1 WHERE username='T0012'")
@@ -177,6 +217,48 @@ try {
   assert.equal(snapshot(),'11\t'+score+'\tconfirmed')
   assert.equal(await studentGrade(await login('20230101')),score)
   console.log('PASS: published score after MySQL + application restart',score,'v11')
+  const student=await login('20230101')
+  assert.ok((await api('/desk',await login('20230201'))).items.some(x=>x.id===event.id && x.read))
+  const reviewer=await login('T0012')
+  const review=await api('/requests',student,{kind:'review',batch:'3001',reason:'复核'})
+  const approve={state:'approved',answer:'核对通过'}
+  await api('/requests/'+review.id+'/decision',reviewer,approve)
+  assert.equal(await studentGrade(student),null)
+  sql("UPDATE xuejitai.t_user SET role='teacher',token_version=token_version+1 WHERE username='T0012'")
+  sql("INSERT INTO xuejitai.t_user(id,username,password,role,display_name,status) VALUES(9001,'T0099','123456','admin','审核人','active')")
+  const owner=await login('T0012'), approver=await login('T0099')
+  const revision=(await api(batch,owner)).batch.version
+  const request=await api('/requests',owner,{kind:'publish',batch:'3001',reason:'重新送审'})
+  await api(batch+'/confirm',owner,{version:revision},'POST',409)
+  if (process.env.XJT_CHECK_UI === '1') {
+    const {chromium}=createRequire(resolve('frontend-src/package.json'))('playwright')
+    const browser=await chromium.launch({channel:process.env.XJT_BROWSER || undefined})
+    try {
+      const page=await browser.newPage()
+      page.setDefaultTimeout(10000)
+      await page.goto(new URL(base).origin)
+      await page.getByPlaceholder('请输入登录名').fill('T0099')
+      await page.getByPlaceholder('请输入口令').fill('123456')
+      await page.locator('.login-submit').click()
+      await page.getByRole('button',{name:'业务中心',exact:true}).click()
+      const card=page.locator('dialog.center article').filter({hasText:'重新送审'})
+      await card.locator('summary').click()
+      await card.getByText('20230101 · '+score,{exact:true}).waitFor()
+      await card.getByPlaceholder('填写处理意见').fill(approve.answer)
+      const [decision]=await Promise.all([
+        page.waitForResponse(r=>r.url()===base+'/requests/'+request.id+'/decision'),
+        card.getByRole('button',{name:'通过',exact:true}).click()
+      ])
+      assert.equal(decision.status(),200)
+      await card.getByText(/处理人 T0099 · 核对通过/).waitFor()
+      console.log('PASS: administrator preview and approval in browser')
+    } finally { await browser.close() }
+  } else {
+    await api('/requests/'+request.id+'/decision',approver,approve)
+  }
+  await api(batch+'/confirm',owner,{version:revision})
+  assert.equal(await studentGrade(student),score)
+  console.log('PASS: persisted read state, review, withdrawal, approval gate and republication')
 } finally {
   if (existsSync(init)) unlinkSync(init)
   await stop()
