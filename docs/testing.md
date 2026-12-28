@@ -72,7 +72,7 @@ python tools/multi-instance-check.py --jar target/xuejitai-backend-1.5.0.jar --h
 
 ## 3.1 覆盖率与负载压测证据
 
-### v1.5 最新基线（2026-12-23）
+### v1.5 基线（2026-12-23）与最新复测（2026-12-26）
 
 执行 `mvn --batch-mode verify -DverifyApiCoverage=true`（详见 [acceptance-rubric.md](acceptance-rubric.md)）：
 
@@ -82,6 +82,8 @@ python tools/multi-instance-check.py --jar target/xuejitai-backend-1.5.0.jar --h
 | JaCoCo 行覆盖 | 2999/3217（93.2%） |
 | JaCoCo 分支覆盖 | 1310/1796（72.9%） |
 | JaCoCo 方法覆盖 | 631/657（96.0%） |
+
+2026-12-26 最新复测（见 [api-test-report.md](api-test-report.md) 与 `target/site/jacoco/jacoco.csv`）：118 项 Java 测试通过、64/64 条 API 路由具备 2xx 成功路径、90 次真实 HTTP 调用全部成功；JaCoCo 行 2988/3208（93.1%）、分支 1307/1794（72.9%）、方法 630/657（95.9%）。与 12-23 基线的细微差异来自构建时的测试/代码快照不同，结论一致。
 
 新增 `com.xuejitai.algo` 算法包与 `src/test/java/com/xuejitai/algo/`（`CellCrdtTest`、`AlgorithmSuiteTest`），覆盖 CRDT 收敛性、并列排名、分位数与增量统计、编辑距离与离群检测、趋势与窗口异常、稳定匹配与图着色，以及 `ThreeWayMerge` 服务端权威三方合并；五个算法端点纳入 `ApiIntegrationTest.algorithmEndpointsReturnComputedResultsAndRespectRoles`，`/api/desk/merge` 与通知已读纳入 `serverAuthoritativeMergeAndBackendNotificationRead`。详见 [algorithms.md](algorithms.md)。
 

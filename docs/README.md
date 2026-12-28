@@ -19,15 +19,18 @@
 11. [`deployment.md`](deployment.md) — 部署、配置、升级与运维。
 12. [`testing.md`](testing.md) — 测试策略、测试资产与复测方法。
 13. [`load-test-report.md`](load-test-report.md) — 2000 行 CSV 导入与 200 并发保存的实测记录。
-14. [`user-guide.md`](user-guide.md) — 教师、学生、管理员操作手册。
-15. [`demo-script.md`](demo-script.md) — 验收/答辩演示脚本。
-16. [`decisions.md`](decisions.md) — 关键决策记录（ADR）。
-17. [`risk-register.md`](risk-register.md) — 风险与假设登记。
-18. [`project-plan.md`](project-plan.md) — 里程碑与分工。
-19. [`acceptance-rubric.md`](acceptance-rubric.md) / [`grade-review.md`](grade-review.md) — 验收证据与复测路径。
-20. [`delivery-checklist.md`](delivery-checklist.md) — 交付清单。
-21. [`ui-screenshot-guide.md`](ui-screenshot-guide.md) — UI 截图整理、命名、存放与嵌入规范。
-22. [`api-test-report.md`](api-test-report.md) — 全部 64 条 API 路由的实测成功记录。
+14. [`load-test-comparison.md`](load-test-comparison.md) — H2 与 MySQL 的负载压测对比。
+15. [`multi-instance-report.md`](multi-instance-report.md) — 多实例共享登录限流一致性验证。
+16. [`performance-observability.md`](performance-observability.md) — 请求耗时分布、慢 SQL 与 JVM 内存观测。
+17. [`user-guide.md`](user-guide.md) — 教师、学生、管理员操作手册。
+18. [`demo-script.md`](demo-script.md) — 验收/答辩演示脚本。
+19. [`decisions.md`](decisions.md) — 关键决策记录（ADR）。
+20. [`risk-register.md`](risk-register.md) — 风险与假设登记。
+21. [`project-plan.md`](project-plan.md) — 里程碑与分工。
+22. [`acceptance-rubric.md`](acceptance-rubric.md) / [`grade-review.md`](grade-review.md) / [`grade-review-flow.md`](grade-review-flow.md) — 验收证据、成绩复核记录与状态流转。
+23. [`delivery-checklist.md`](delivery-checklist.md) — 交付清单。
+24. [`ui-screenshot-guide.md`](ui-screenshot-guide.md) — UI 截图整理、命名、存放与嵌入规范。
+25. [`api-test-report.md`](api-test-report.md) — 全部 64 条 API 路由的实测成功记录。
 
 ## 2. 文档清单与权威级别
 

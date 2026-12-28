@@ -67,6 +67,8 @@
 | 409 | `EXISTS` | 该成绩已有帮扶方案 |
 | 409 | `STATE` | 帮扶进度已变化，请刷新 |
 | 500 | `SIMULATED_FAILURE` | 开发模式专用：请求头 `X-Simulate-Failure: 1` 时登录返回该错误 |
+| 500 | `INTERNAL_ERROR` | 未预期异常，统一中性文案，不返回堆栈细节 |
+| 503 | `SERVICE_UNAVAILABLE` | 服务就绪探测失败（数据库连接不可用，`data.status = "DOWN"`） |
 
 ---
 
@@ -137,7 +139,18 @@
 
 ---
 
-## 3. 认证
+## 3. 认证与服务就绪
+
+### 3.0 `GET /api/health`
+
+无需 token，探测应用与数据库连通性，不泄漏连接串、驱动异常或数据库账号。
+
+```json
+// 200（数据库可用）
+{ "code": "OK", "message": "ok", "data": { "status": "UP", "app": "xuejitai-backend", "time": "2026-12-26 14:30" } }
+// 503（数据库不可用）
+{ "code": "SERVICE_UNAVAILABLE", "message": "服务暂时不可用", "data": { "status": "DOWN" } }
+```
 
 ### 3.1 `POST /api/auth/login`
 
@@ -203,6 +216,25 @@
   "todos": [ { "title": "CS101 × 计算机2102", "text": "全班 30 人均未录入", "action": "去录入", "course": "CS101", "kind": "missing" } ]
 } }
 ```
+
+#### `GET /api/teacher/bootstrap`（一次性取数）
+
+角色：teacher（含 admin）。前端启动时一次拉取全量数据，避免逐页多次请求；非教师返回 403 `FORBIDDEN`。
+
+```json
+{ "code": "OK", "data": {
+  "classes": [ { "id": "1", "name": "计算机2101", "tone": "primary", "count": 9,
+                 "students": [ /* Student，含 enrollYear / major / status / statusLabel / statusUpdatedAt */ ] } ],
+  "courses": [ /* Course，含批次与成绩 */ ],
+  "changes": [ /* Change，最近 20 条 */ ],
+  "statusChanges": [ /* StatusChange，最近 50 条 */ ],
+  "unassigned": [ /* 无班级归属的 Student，含学籍字段 */ ]
+} }
+```
+
+- `classes` 按教师授权范围返回，每个班级内联完整名单；普通教师仅见其负责班级或教学批次涉及的班级。
+- `changes` 与 `statusChanges` 分别为 `GET /api/changes?limit=20` 与 `GET /api/status-changes?limit=50` 的等价快照，只读。
+- 该接口为联调/首屏取数聚合，不替代各业务接口的写入与校验；写操作仍须走对应接口。
 
 ### 4.2 班级
 
@@ -485,10 +517,12 @@ POST /api/admin/users/{username}/reset-password
 
 | 方法 | 路径 | 角色 | 说明 |
 |---|---|---|---|
+| POST | `/api/desk/compare?code=&batch=` | teacher | 请求体为打开工作台时的成绩快照数组 `[{ no, name, score, remark }]`；服务端按 `batch` 批次 ID（`id-{batch}`）读取最新成绩，逐条比对 `score` / `remark` / `name` 并返回 `changed`（发生差异或已不存在的学号数组）。只读，不写库 |
 | POST | `/api/desk/merge?code=&batch=` | teacher | `{ original, scores, remarks }` 为客户端打开时的成绩快照与未保存编辑；服务端以向量时钟三方比较产出 `retained` / `retainedRemarks` / `decisions`（含 `crdtWinner` 建议）、`autoMerged`、`conflicts`、`authoritative=true` |
 
+- `POST /api/desk/compare` 返回批次详情（同 `GET /api/courses/{code}/batches/{klass}`）并在 `data` 中附加 `changed`；`code` 为课程代码，`batch` 为批次数字 ID，非教师返回 403 `FORBIDDEN`。
 - 合并决策由服务端产出，前端只做交互预览；最终保存仍经 `PUT /courses/{code}/batches/{klass}/grades` 的版本号条件更新与审计。
-- 通知与已读状态统一以后端 `/api/desk`（读 `t_seen`）与 `/api/desk/read`（写 `t_seen`）为准，前端不再用 localStorage 记录已读。
+- 通知与已读状态统一以后端 `GET /api/desk`（读 `t_seen`）与 `POST /api/desk/read`（写 `t_seen`，请求体为 `batch-{id}-{version}` 通知编号数组，单次最多 500 条）为准，前端不再用 localStorage 记录已读。
 
 ---
 
@@ -621,3 +655,5 @@ POST /api/admin/users/{username}/reset-password
 | v1.6 | 2026-12-23 | 补录业务中心三组接口：`/api/requests`（申请审批）、`/api/registration`（选课与考试）、`/api/insights`（分析与帮扶）；新增错误码 `STALE`/`PENDING`/`CLOSED`/`UNAVAILABLE`/`EXISTS`/`STATE` 与对应业务规则。接口实现随 1.5.0 交付，本次仅补文档 |
 
 > 2026-12-16 文档勘误：更正「不做防爆破」「只提示不拦截」「初始口令 123456」等与当前实现不符的旧表述，补充 `PASSWORD_CHANGE_REQUIRED` 错误码。接口路径与请求响应结构未变化，版本号保持 v1.2。
+
+> 2026-12-27 文档补录：补齐 `GET /api/health`、`GET /api/teacher/bootstrap`、`POST /api/desk/compare` 与 500 `INTERNAL_ERROR` / 503 `SERVICE_UNAVAILABLE`，使契约覆盖 [api-test-report.md](api-test-report.md) 的全部 64 条实测路由；接口实现未变化，版本号保持 v1.6。
