@@ -30,7 +30,7 @@ public class RegistrationController {
             "select concat('',b.id) as bid,c.name,b.class_name,b.semester_id,o.capacity,"
             +"(select count(*) from t_grade where batch_id=b.id) as used_count,"
             +"(select count(*) from t_grade where batch_id=b.id and student_no=?) as joined_count,"
-            +"(select count(*) from t_elective e join t_grade g on e.grade_id=g.id where e.batch_id=b.id and e.student_no=? and g.score is null) as removable"
+            +"(select count(*) from t_elective e join t_grade g on e.grade_id=g.id where e.batch_id=b.id and e.student_no=? and g.score is null and (g.remark is null or g.remark='')) as removable"
             +base+"left join t_offering o on o.batch_id=b.id where b.status<>'confirmed' and "
             +(student ? "o.capacity>0 and exists(select 1 from t_student where student_no=? and class_id=b.class_id and status='enrolled')" : "c.teacher_no=?"),user,user,user),
             "failures",db.queryForList("select concat('',b.id) as bid,c.name,g.student_no,g.score,b.semester_id"+base+

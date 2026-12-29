@@ -88,7 +88,7 @@ async function boot(first) {
     console.log('PASS: old schema, repeated migration and preserved score + remark')
     sql("CREATE USER 'xjt'@'127.0.0.1' IDENTIFIED BY '"+password+"' REQUIRE SSL; GRANT SELECT,INSERT,UPDATE,DELETE ON xuejitai.* TO 'xjt'@'127.0.0.1';")
   }
-  app = start(resolve('jre/bin/java.exe'), ['-jar','app.jar','--spring.profiles.active=mysql,prod',
+  app = start(process.env.JAVA_EXE || resolve('jre/bin/java.exe'), ['-jar',process.env.XJT_JAR || 'app.jar','--spring.profiles.active=mysql,prod',
     '--server.address='+host,'--server.port='+httpPort], 'app', {
     XJT_DB_URL:'jdbc:mysql://'+host+':'+dbPort+'/xuejitai?sslMode=REQUIRED&serverTimezone=Asia/Shanghai&characterEncoding=UTF-8',
     XJT_DB_USERNAME:'xjt',XJT_DB_PASSWORD:password,XJT_AUTH_SECRET:signing
@@ -172,8 +172,13 @@ try {
   await api(batch+'/confirm',t,{version:10})
   assert.equal(await studentGrade(s),score)
   assert.equal((await api(submit,t,csv,'POST',403)).code,'CONFIRMED_LOCKED')
+  const key='batch-3001-11'
+  assert.equal((await api('/desk/read',s,[key])).count,1)
   await stop()
   await boot(false)
+  const desk=await api('/desk',await login('20230101'))
+  assert.equal(desk.items.find(item=>item.id===key)?.read,true)
+  console.log('PASS: notification persisted after restart')
   assert.equal(snapshot(),'11\t'+score+'\tconfirmed')
   assert.equal(await studentGrade(await login('20230101')),score)
   console.log('PASS: published score after MySQL + application restart',score,'v11')

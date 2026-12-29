@@ -1,20 +1,20 @@
-# 学绩台 · 后端接口契约 v1.6
+# 学绩台 · 后端接口契约 v1.7
 
 ## 角色边界（2026-12-23）
 
 教师端含学籍管理员 admin。普通教师的班级列表与名单按负责班级或教学批次授权，班级写入、学生档案写入、学籍流水及未分班名单仅 admin 可访问。教师聚合接口对后两项返回空数组。课程、成绩及课程审计均按任课人隔离。
 
 
-> 状态：定稿 v1.6（2026-12-23）
+> 状态：v1.7（2026-12-29）
 > 适用：`xuejitai-backend`（Spring Boot 2.7 + MyBatis-Plus + H2/MySQL）
-> 唯一事实源：本文件。前端与后端的分歧一律以本文为准；改接口先改本文并升版本，再改代码。
+> 联调基线为 main 的 7ca1e89 加本轮退课列表修复。修改接口时同步调整契约和测试，文档版本与发行版本独立。
 
 
 ## 验收修订
 
 - 账号带 `mustChangePassword=true` 时，仅允许查询自身会话、改密和注销，其余认证接口返回 403 `PASSWORD_CHANGE_REQUIRED`。注销将使该账号所有设备的旧凭据失效。
 
-- 教师只可读取和修改本人名下课程、批次、成绩和课程事件。不存在与非本人课程统一返回 404 `NOT_FOUND`。班级、学生名册及其业务事件由教师共用。
+- 教师只可读取和修改本人名下课程、批次、成绩和课程事件。不存在与非本人课程统一返回 404 `NOT_FOUND`。名册按负责班级和教学批次授权，学籍流水限管理员。
 - 批次以 `(courseId, classId, semesterId)` 唯一标识。响应带 `id`、`classId`、`semesterId`。路径段支持 `id-{批次ID}`，旧班名路径只解析当前学期且必须指向现有班级。开设请求可传 `classId` 与 `semesterId`，兼容旧客户端的 `klass` 字段，遗漏学期时使用当前学期。教师聚合携带各批次学期，页面按所选学期筛选。
 - 归档班级时学生转为无班级，批次持有原班级身份。允许创建同名新班，原批次仍可按批次 ID 查询。旧批次先导出待确认清单，再逐批提交学期映射。
 - 学生端按批次成员关系查询。转班不迁移原有成员或成绩，新班由教师手动加人。已确认且有合法分数才返回 `published`，待公布分数为空。平均分、排名、不及格数只统计合法公布分数。
@@ -79,12 +79,12 @@
 ```json
 {
   "klass": "计算机2101",
-  "status": "draft",            // draft | confirmed | empty
+  "status": "draft",
   "version": 7,
-  "total": 8,                   // 已加入批次的成员数
+  "total": 8,
   "entered": 6,
-  "missing": 2,                 // 留空人数，不计入 fail
-  "fail": 2,                    // 合法且 < 60 的人数（含 0 分）
+  "missing": 2,
+  "fail": 2,
   "invalid": 0,
   "pct": 75,
   "savedAt": "09-28 15:42",
@@ -92,11 +92,21 @@
 }
 ```
 
+status 取 draft、confirmed 或 empty。total 为成员数，missing 为留空人数，fail 仅计入低于 60 的有效成绩（含 0）。
+
 ### 2.2 Course（含批次）
 
 ```json
-{ "code": "CS101", "name": "数据结构", "tone": "primary", "teacher": "王建国", "batches": [ /* Batch */ ] }
+{
+  "code": "CS101",
+  "name": "数据结构",
+  "tone": "primary",
+  "teacher": "王建国",
+  "batches": []
+}
 ```
+
+batches 数组元素见 Batch。
 
 ### 2.3 Grade（成绩行）
 
@@ -108,10 +118,28 @@
 ### 2.4 Class / Student
 
 ```json
-{ "id": 1, "name": "计算机2101", "tone": "primary", "studentCount": 9 }
-{ "no": "20230101", "name": "李明", "klass": "计算机2101", "accountStatus": "active",
-  "enrollYear": "2023", "major": "计算机科学与技术", "status": "enrolled",
-  "statusLabel": "在读", "statusUpdatedAt": null }
+{
+  "id": 1,
+  "name": "计算机2101",
+  "tone": "primary",
+  "studentCount": 9
+}
+```
+
+学生对象示例
+
+```json
+{
+  "no": "20230101",
+  "name": "李明",
+  "klass": "计算机2101",
+  "accountStatus": "active",
+  "enrollYear": "2023",
+  "major": "计算机科学与技术",
+  "status": "enrolled",
+  "statusLabel": "在读",
+  "statusUpdatedAt": null
+}
 ```
 `accountStatus`：`active` / `disabled` / `none`（无登录账号）。
 `status`：学籍状态，`enrolled` 在读 / `suspended` 休学 / `withdrawn` 退学 / `graduated` 毕业；`statusLabel` 为中文展示。
@@ -146,22 +174,53 @@
 无需 token，探测应用与数据库连通性，不泄漏连接串、驱动异常或数据库账号。
 
 ```json
-// 200（数据库可用）
-{ "code": "OK", "message": "ok", "data": { "status": "UP", "app": "xuejitai-backend", "time": "2026-12-26 14:30" } }
-// 503（数据库不可用）
-{ "code": "SERVICE_UNAVAILABLE", "message": "服务暂时不可用", "data": { "status": "DOWN" } }
+{
+  "code": "OK",
+  "message": "ok",
+  "data": {
+    "status": "UP",
+    "app": "xuejitai-backend",
+    "time": "2026-12-26 14:30"
+  }
+}
 ```
+
+```json
+{
+  "code": "SERVICE_UNAVAILABLE",
+  "message": "服务暂时不可用",
+  "data": {
+    "status": "DOWN"
+  }
+}
+```
+
+以上分别为数据库可用（200）和不可用（503）时的响应。
 
 ### 3.1 `POST /api/auth/login`
 
 ```json
-// 请求
-{ "username": "T0012", "password": "123456" }
-// 200
-{ "code": "OK", "message": "登录成功",
-  "data": { "token": "…", "username": "T0012", "role": "teacher", "displayName": "王建国",
-            "mustChangePassword": false } }
+{
+  "username": "T0012",
+  "password": "<示例旧密码>"
+}
 ```
+
+```json
+{
+  "code": "OK",
+  "message": "登录成功",
+  "data": {
+    "token": "…",
+    "username": "T0012",
+    "role": "teacher",
+    "displayName": "王建国",
+    "mustChangePassword": false
+  }
+}
+```
+
+以上分别为请求和 HTTP 200 响应。
 
 `mustChangePassword = true` 表示账号仍在使用系统分配的初始口令（教师新建学生时为 `true`），
 服务端仅放行 `/api/auth/me`、`/api/auth/password`、`/api/auth/logout`，其余认证接口返回 403 `PASSWORD_CHANGE_REQUIRED`，强制先改密。
@@ -182,12 +241,24 @@
 ### 3.4 `POST /api/auth/password`（修改口令）
 
 ```json
-// 请求
-{ "oldPassword": "123456", "newPassword": "n3w-Pass" }
-// 200
-{ "code": "OK", "message": "口令已修改，其他设备需重新登录",
-  "data": { "token": "…新 token…", "mustChangePassword": false } }
+{
+  "oldPassword": "<示例旧密码>",
+  "newPassword": "<示例新密码>"
+}
 ```
+
+```json
+{
+  "code": "OK",
+  "message": "口令已修改，其他设备需重新登录",
+  "data": {
+    "token": "…新 token…",
+    "mustChangePassword": false
+  }
+}
+```
+
+以上分别为请求和 HTTP 200 响应。
 
 | 状态 | code | 场景 |
 |---|---|---|
@@ -209,28 +280,61 @@
 首页聚合：KPI + 课程批次树 + 变更记录。
 
 ```json
-{ "code": "OK", "data": {
-  "kpi": { "courses": 4, "batches": 8, "confirmed": 2, "missing": 52, "fail": 13 },
-  "courses": [ /* Course */ ],
-  "changes": [ /* Change，最多 4 条 */ ],
-  "todos": [ { "title": "CS101 × 计算机2102", "text": "全班 30 人均未录入", "action": "去录入", "course": "CS101", "kind": "missing" } ]
-} }
+{
+  "code": "OK",
+  "data": {
+    "kpi": {
+      "courses": 4,
+      "batches": 8,
+      "confirmed": 2,
+      "missing": 52,
+      "fail": 13
+    },
+    "courses": [],
+    "changes": [],
+    "todos": [
+      {
+        "title": "CS101 × 计算机2102",
+        "text": "全班 30 人均未录入",
+        "action": "去录入",
+        "course": "CS101",
+        "kind": "missing"
+      }
+    ]
+  },
+  "message": "success"
+}
 ```
+
+以上为结构示意，省略内容包括 Course，Change，最多 4 条。
 
 #### `GET /api/teacher/bootstrap`（一次性取数）
 
-角色：teacher（含 admin）。前端启动时一次拉取全量数据，避免逐页多次请求；非教师返回 403 `FORBIDDEN`。
+角色：teacher（含 admin）。前端启动时一次拉取全量数据，避免逐页多次请求；学生返回 403 `FORBIDDEN`。
 
 ```json
-{ "code": "OK", "data": {
-  "classes": [ { "id": "1", "name": "计算机2101", "tone": "primary", "count": 9,
-                 "students": [ /* Student，含 enrollYear / major / status / statusLabel / statusUpdatedAt */ ] } ],
-  "courses": [ /* Course，含批次与成绩 */ ],
-  "changes": [ /* Change，最近 20 条 */ ],
-  "statusChanges": [ /* StatusChange，最近 50 条 */ ],
-  "unassigned": [ /* 无班级归属的 Student，含学籍字段 */ ]
-} }
+{
+  "code": "OK",
+  "data": {
+    "classes": [
+      {
+        "id": "1",
+        "name": "计算机2101",
+        "tone": "primary",
+        "count": 9,
+        "students": []
+      }
+    ],
+    "courses": [],
+    "changes": [],
+    "statusChanges": [],
+    "unassigned": []
+  },
+  "message": "success"
+}
 ```
+
+以上为结构示意，省略内容包括 Student，含 enrollYear / major / status / statusLabel / statusUpdatedAt，Course，含批次与成绩，Change，最近 20 条，StatusChange，最近 50 条，无班级归属的 Student，含学籍字段。
 
 - `classes` 按教师授权范围返回，每个班级内联完整名单；普通教师仅见其负责班级或教学批次涉及的班级。
 - `changes` 与 `statusChanges` 分别为 `GET /api/changes?limit=20` 与 `GET /api/status-changes?limit=50` 的等价快照，只读。
@@ -301,15 +405,36 @@
 #### `GET /api/courses/{code}/batches/{klass}`
 
 ```json
-{ "code": "OK", "data": {
-  "course": { "code": "CS101", "name": "数据结构", "teacher": "王建国" },
-  "batch": { /* Batch */ },
-  "grades": [ /* Grade，按学号 */ ],
-  "members": [ { "no": "20230101", "name": "李明", "klass": "计算机2101" } ],
-  "unassigned": [ { "no": "20230110", "name": "郑楠" } ],
-  "changes": [ /* Change，最多 6 条 */ ]
-} }
+{
+  "code": "OK",
+  "data": {
+    "course": {
+      "code": "CS101",
+      "name": "数据结构",
+      "teacher": "王建国"
+    },
+    "batch": {},
+    "grades": [],
+    "members": [
+      {
+        "no": "20230101",
+        "name": "李明",
+        "klass": "计算机2101"
+      }
+    ],
+    "unassigned": [
+      {
+        "no": "20230110",
+        "name": "郑楠"
+      }
+    ],
+    "changes": []
+  },
+  "message": "success"
+}
 ```
+
+以上为结构示意，省略内容包括 Batch，Grade，按学号，Change，最多 6 条。
 
 #### `PUT /api/courses/{code}/batches/{klass}/grades`
 
@@ -395,8 +520,20 @@
 | `page` / `size` | 页码从 1 开始，默认 1；每页默认 20，上限 200 |
 
 ```json
-{ "code": "OK", "data": { "items": [ /* Change */ ], "total": 57, "page": 1, "size": 20, "pages": 3 } }
+{
+  "code": "OK",
+  "data": {
+    "items": [],
+    "total": 57,
+    "page": 1,
+    "size": 20,
+    "pages": 3
+  },
+  "message": "success"
+}
 ```
+
+以上为结构示意，省略内容包括 Change。
 
 #### 成绩复核申请（教师侧）
 
@@ -520,7 +657,7 @@ POST /api/admin/users/{username}/reset-password
 | POST | `/api/desk/compare?code=&batch=` | teacher | 请求体为打开工作台时的成绩快照数组 `[{ no, name, score, remark }]`；服务端按 `batch` 批次 ID（`id-{batch}`）读取最新成绩，逐条比对 `score` / `remark` / `name` 并返回 `changed`（发生差异或已不存在的学号数组）。只读，不写库 |
 | POST | `/api/desk/merge?code=&batch=` | teacher | `{ original, scores, remarks }` 为客户端打开时的成绩快照与未保存编辑；服务端以向量时钟三方比较产出 `retained` / `retainedRemarks` / `decisions`（含 `crdtWinner` 建议）、`autoMerged`、`conflicts`、`authoritative=true` |
 
-- `POST /api/desk/compare` 返回批次详情（同 `GET /api/courses/{code}/batches/{klass}`）并在 `data` 中附加 `changed`；`code` 为课程代码，`batch` 为批次数字 ID，非教师返回 403 `FORBIDDEN`。
+- `POST /api/desk/compare` 返回批次详情（同 `GET /api/courses/{code}/batches/{klass}`）并在 `data` 中附加 `changed`；`code` 为课程代码，`batch` 为批次数字 ID，学生返回 403 `FORBIDDEN`。
 - 合并决策由服务端产出，前端只做交互预览；最终保存仍经 `PUT /courses/{code}/batches/{klass}/grades` 的版本号条件更新与审计。
 - 通知与已读状态统一以后端 `GET /api/desk`（读 `t_seen`）与 `POST /api/desk/read`（写 `t_seen`，请求体为 `batch-{id}-{version}` 通知编号数组，单次最多 500 条）为准，前端不再用 localStorage 记录已读。
 
@@ -537,21 +674,42 @@ POST /api/admin/users/{username}/reset-password
 角色：已登录教师 / 管理员 / 学生。返回当前账号可见的申请记录与可申请批次选项。
 
 ```json
-{ "code": "OK", "data": {
-  "admin": true,
-  "records": [ {
-    "id": "6f0c…", "kind": "publish", "applicant": "T0012", "handler": "A0001",
-    "batch_id": 3001, "batch_ref": "3001", "revision": 7, "subject": "数据结构",
-    "reason": "第 7 版草稿送审", "state": "pending", "answer": null,
-    "created_at": "…", "handled_at": null,
-    "preview": [ { "student_no": "20230101", "score": 88 } ]
-  } ],
-  "options": [ { "id": "3001", "name": "数据结构", "class_name": "计算机2101", "semester_id": "2026-1" } ]
-} }
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "admin": true,
+    "records": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "kind": "publish",
+        "applicant": "T0012",
+        "handler": null,
+        "batch_id": 3001,
+        "batch_ref": "3001",
+        "revision": 7,
+        "subject": "数据结构",
+        "reason": "核对发布",
+        "state": "pending",
+        "answer": null,
+        "created_at": "2026-12-29T01:00:00.000+00:00",
+        "handled_at": null,
+        "pending_key": "publish:T0012:3001",
+        "preview": [
+          {
+            "student_no": "20230101",
+            "score": 88
+          }
+        ]
+      }
+    ],
+    "options": []
+  }
+}
 ```
 
-- `records` 范围为「本人提交的申请」加「本人审批范围内的申请」：教师/学生仅见 `handler=本人` 的记录；管理员（`admin=true`）可见 `handler=本人` 或 `kind<>'review'` 的记录。按创建时间倒序。
-- 管理员查看 `pending` 的 `publish` 申请时，附带 `preview`：该批次在送审版本 `revision` 下的成绩快照（`student_no`、`score`，按学号排序）。
+- `records` 范围为「本人提交的申请」加「本人审批范围内的申请」：除本人提交外，教师/学生可见 `handler=本人` 的记录；管理员（`admin=true`）可见 `handler=本人` 或 `kind<>'review'` 的记录。按创建时间倒序。
+- 管理员查看 `pending` 的 `publish` 申请时，附带 `preview`：仅当前批次版本仍等于 `revision` 时查询实时成绩，版本变化返回空数组，并未持久化快照（`student_no`、`score`，按学号排序）。
 - `options`：学生为本人已有成绩的已确认批次；教师/管理员为本人任课的草稿批次。
 
 #### `POST /api/requests`
@@ -570,8 +728,8 @@ POST /api/admin/users/{username}/reset-password
 | `publish` 发布审核 | teacher（admin 提交返回 400「请由授课教师发起送审」） | 批次为草稿且本人任课 | 是 |
 
 - `reason` 必填，1–300 字，超限或为空返回 400。
-- `review` / `publish` 的 `batch` 不在可申请范围时返回 404「无可申请的批次」。提交时对批次行加锁复核版本，版本已变化返回 409 `STALE`；通过后记录的 `revision` 为送审时的批次版本。
-- `review` 的审批人 `handler` 记为批次任课教师；`publish` 的审批人为学籍管理员。
+- `review` / `publish` 的 `batch` 不在可申请范围时返回 404「无可申请的批次」。提交时对批次行加锁复核版本，版本已变化返回 409 `STALE`；提交时记录的 `revision` 为送审时的批次版本。
+- `review` 的审批人 `handler` 记为批次任课教师；`publish` 由学籍管理员审批，待处理时 handler 为 null。
 - 同类型、同申请人、同批次仅允许一条待处理申请（`pending_key` 唯一），重复提交返回 409 `PENDING`。
 - 成功返回 `data: { "id": "<申请ID>" }`。
 
@@ -597,13 +755,13 @@ POST /api/admin/users/{username}/reset-password
 
 | 字段 | 说明 |
 |---|---|
-| `courses` | 未确认（`status<>'confirmed'`）批次。`bid`（字符串批次 ID）、`name`、`class_name`、`semester_id`、`capacity`（未设置时为空）、`used_count`（已选人数，即批次成绩行数）、`joined_count`（本人已加入行数）、`removable`（本人选修且成绩为空的行数）。学生仅返回 `capacity>0` 且本人在该批次的班级、学籍为在读的批次；教师/管理员仅返回本人任课批次 |
+| `courses` | 未确认（`status<>'confirmed'`）批次。`bid`（字符串批次 ID）、`name`、`class_name`、`semester_id`、`capacity`（未设置时为空）、`used_count`（已选人数，即批次成绩行数）、`joined_count`（本人已加入行数）、`removable`（本人选修且分数为 NULL、备注为 NULL 或空串的行数）。学生仅返回 `capacity>0` 且本人在该批次的班级、学籍为在读的批次；教师/管理员仅返回本人任课批次 |
 | `failures` | 已确认且 `score<60` 的成绩行：`bid`、`name`、`student_no`、`score`、`semester_id`。学生仅本人，教师仅本人课程 |
 | `exams` | 补考/重修记录：`bid`、`name`、`kind`、`student_no`、`original_score`、`result_score`。学生仅本人，教师仅本人课程 |
 
 #### `POST /api/registration/{id}`
 
-请求体 `{ "op": "...", "value": "80", "no": "20230101", "kind": "makeup" }`，成功返回 `data: { "saved": true }`。批次不存在返回 404「无此批次」；写入时对批次行加锁。
+请求体 `{ "op": "result", "value": "80", "no": "20230101", "kind": "makeup" }`，成功返回 `data: { "saved": true }`。批次不存在返回 404「无此批次」；写入时对批次行加锁。
 
 | 调用角色 | `op` | 参数 | 规则 |
 |---|---|---|---|
@@ -642,6 +800,804 @@ POST /api/admin/users/{username}/reset-password
 
 ---
 
+### 9.4 工作台与业务中心调用手册
+
+以下十条与 `8 的 merge 配套。示例为独立的虚构场景，沿用 `1 认证及错误响应。GET 无请求体，POST 为 `application/json`，返回 JSON，成功均为 HTTP 200。表内 Header 适用于每个请求，示例省略凭据。
+
+| 参数名 | 所在位置 | 数据类型 | 是否必填 | 默认值 | 取值范围 | 说明 |
+|---|---|---|---|---|---|---|
+| Authorization | Header | string | 是 | 无 | Bearer 加空格和登录令牌 | 账号及角色由服务端解析 |
+| Content-Type | Header | string | POST 是 | 无 | application/json | UTF-8 |
+
+| 入口 | 学生 | 教师 | 学籍管理员 |
+|---|---|---|---|
+| desk / read | 本人已公布、本人标记 | 本人任课、本人标记 | 同教师 |
+| compare / merge | 禁止 | 本人课程 | 本人课程 |
+| requests 查询与提交 | 本人、休复学和复核 | 本人及指定复核、发起送审 | 本人、指定复核及全部非复核申请，不发起送审 |
+| decision | 禁止 | 指派给自己的复核 | 非复核及指派给自己的复核，禁止自审 |
+| registration | 本班开放批次、本人选退和考试 | 任课容量和考试结果 | 同教师 |
+| insights | 本人趋势及反馈 | 任课统计、制定和结案 | 同教师 |
+
+| HTTP 状态码 | 业务错误码 | 触发条件 | 建议处理方式 |
+|---|---|---|---|
+| 401 | UNAUTHORIZED | 未登录或令牌失效 | 重新登录 |
+| 403 | PASSWORD_CHANGE_REQUIRED | 需先改密 | 完成改密并换令牌 |
+| 403 | FORBIDDEN | 动作角色不符或自审 | 切换到有权限的账号 |
+| 404 | NOT_FOUND | 目标缺失或不在指定范围 | 从可见列表重新选择 |
+| 400 | BAD_REQUEST | 业务字段不合法 | 按下表修正 |
+| 409 | REVIEW_REQUIRED | 启用送审后当前版未获批准，调用 confirm | 重新送审并等待通过 |
+
+**数据约定**　JSON 名称区分大小写。保留 JDBC 的 snake_case 和工作台的 camelCase。计数、版本、分值为数字，标记 read、admin、saved 为布尔，其余文本和编号按示例。路径 id 分别为 UUID、批次号、成绩行号。BIGINT 在 JS 中用字符串传递，优先 batch_ref、bid、gid，勿用 Number 转换 batch_id。空列表返回 []，空分数为 null，0 分参加统计。请求记录的 batch_id、batch_ref、revision 在学籍类为空，handler、answer、handled_at、pending_key 随状态可空，preview 只在管理员查询待发布审核时附加，score 可空。capacity、result_score 及帮扶三段文本可空。时间戳按响应偏移解析并转本地时间，数据库 TIMESTAMP 受连接时区影响，MySQL 验证指定 Asia/Shanghai。批次 savedAt、confirmedAt 为可空展示文本，不能用于版本判断。
+
+**事务与兼容**　各写接口各自提交，异常回滚。列表可能在查询后变化。批次保存用 version 条件更新，409 后保留本地编辑，重读再决定。审批锁申请行，通过时核对批次版本及教师，驳回可释放过期申请。休复学通过调用 ClassService 写学籍及流水。选退锁批次，成功后版本加一，按人数变为 empty 或 draft。容量为零会隐藏学生列表入口，直接退课仍按选修归属、确认状态、分数与备注判断。考试记录独立保存。帮扶锁可见成绩行，再按空字段条件更新。除已读和相同容量设置外，不要盲目重放写请求。v1.7 保留原路径及字段，调用方应容忍附加字段。
+
+#### 工作台 · `GET /api/desk?term=2026-1`
+
+教师按学期精确匹配，批次 ID 降序。空名单加成员，有空分去录入，全录去核对。已确认批次只进分布，有效分数为分母，按 <60、60–69、70–79、80–89、90–100 返回百分比，分别四舍五入到一位，无有效分跳过。items 的 title 为课程代码与班级，action 为按钮，focus、page、params 用于跳转，accent 为样式，read 表示本人已读。
+
+| 参数名 | 所在位置 | 数据类型 | 是否必填 | 默认值 | 取值范围 | 说明 |
+|---|---|---|---|---|---|---|
+| term | Query | string | 否 | 空串 | 学期编号 | 教师省略不代表全部 |
+
+```http
+GET /api/desk?term=2026-1 HTTP/1.1
+```
+
+**HTTP 200**
+
+```json
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "items": [
+      {
+        "id": "batch-3007-0",
+        "read": false,
+        "title": "CS103 × 数据科学2202",
+        "courseName": "数据库原理",
+        "course": "CS103",
+        "klass": "数据科学2202",
+        "focus": "members",
+        "action": "加成员",
+        "accent": "accent-primary",
+        "text": "请添加课程成员",
+        "page": "workspace",
+        "params": {
+          "course": "CS103",
+          "klass": "数据科学2202",
+          "focus": "members"
+        }
+      }
+    ],
+    "distributions": [
+      {
+        "name": "CS104 × 软件工程2201",
+        "values": [
+          9.4,
+          21.9,
+          25,
+          21.9,
+          21.9
+        ]
+      }
+    ]
+  }
+}
+```
+
+异常见公共表。
+
+学生忽略 term，按本人成绩行关联所有已确认批次，通知不附带分数，分布为空。操作文字沿用录入计数规则，目标为个人成绩页。
+
+```json
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "items": [
+      {
+        "id": "batch-3001-11",
+        "read": false,
+        "title": "CS101 × 计算机2101",
+        "courseName": "数据结构",
+        "course": "CS101",
+        "klass": "计算机2101",
+        "focus": "grades",
+        "action": "去核对",
+        "accent": "accent-primary",
+        "text": "成绩已公布",
+        "page": "my-grades",
+        "params": {
+          "semester": "2026-1",
+          "course": "CS101"
+        }
+      }
+    ],
+    "distributions": []
+  }
+}
+```
+
+#### 批量已读 · `POST /api/desk/read`
+
+按账号和 batch-批次号-版本号去重写入。版本变化产生新键。只校验格式，不验证事件存在。count 为输入长度，重复键也计数。
+
+| 参数名 | 所在位置 | 数据类型 | 是否必填 | 默认值 | 取值范围 | 说明 |
+|---|---|---|---|---|---|---|
+| 根数组 | Body | string[] | 是 | 无 | 0–500 项 | 每项 batch-[0-9]+-[0-9]+ |
+
+```http
+POST /api/desk/read HTTP/1.1
+```
+
+```json
+[
+  "batch-3001-11"
+]
+```
+
+**HTTP 200**
+
+```json
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "count": 1
+  }
+}
+```
+
+异常见公共表。
+
+| HTTP 状态码 | 业务错误码 | 触发条件 | 建议处理方式 |
+|---|---|---|---|
+| 400 | BAD_REQUEST | 超过 500 或空元素、非法键 | 检查键后分批 |
+
+#### 快照比较 · `POST /api/desk/compare?code=CS101&batch=3001`
+
+只读。按输入顺序返回姓名、分数、备注变化或已移除的学号 changed，备注 null 等同空串，不列仅服务端新增者。其余字段复用第 4 节批次详情，members 为成员，unassigned 为未分班名单，changes 为历史。当前工作台冲突恢复实际调用 `8 的 merge，再由用户决定是否保存。
+
+| 参数名 | 所在位置 | 数据类型 | 是否必填 | 默认值 | 取值范围 | 说明 |
+|---|---|---|---|---|---|---|
+| code | Query | string | 是 | 无 | 任课代码 | 课程定位 |
+| batch | Query | long | 是 | 无 | 数字 ID | 不带 id- |
+| 根数组 | Body | object[] | 是 | 无 | 可空数组 | 原始快照 |
+| [].no | Body | string | 匹配需要 | 无 | 学号 | 按学号索引 |
+| [].name | Body | string | 比较需要 | 无 | 姓名 | 原姓名 |
+| [].score | Body | integer 或 null | 否 | null | 0–100 或未录 | 保持数字类型 |
+| [].remark | Body | string 或 null | 否 | 空串 | 原备注 | 字段按 Map 比较，不逐项校验 |
+
+```http
+POST /api/desk/compare?code=CS101&batch=3001 HTTP/1.1
+```
+
+```json
+[
+  {
+    "no": "20230101",
+    "name": "示例01",
+    "score": 87,
+    "remark": ""
+  }
+]
+```
+
+**HTTP 200**
+
+```json
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "course": {
+      "code": "CS101",
+      "name": "数据结构",
+      "teacher": "示例教师"
+    },
+    "batch": {
+      "id": "3001",
+      "classId": "1001",
+      "semesterId": "2026-1",
+      "klass": "计算机2101",
+      "status": "draft",
+      "version": 7,
+      "total": 8,
+      "entered": 6,
+      "missing": 2,
+      "fail": 2,
+      "invalid": 0,
+      "pct": 75,
+      "savedAt": "09-28 15:42",
+      "confirmedAt": null,
+      "avg": 62,
+      "max": 92,
+      "min": 0,
+      "bands": {
+        "fail": 2,
+        "60-69": 1,
+        "70-79": 1,
+        "80-89": 1,
+        "90-100": 1
+      }
+    },
+    "grades": [
+      {
+        "no": "20230101",
+        "name": "示例01",
+        "score": 88,
+        "remark": "",
+        "judge": "pass"
+      },
+      {
+        "no": "20230102",
+        "name": "示例02",
+        "score": 76,
+        "remark": "",
+        "judge": "pass"
+      },
+      {
+        "no": "20230103",
+        "name": "示例03",
+        "score": 92,
+        "remark": "",
+        "judge": "pass"
+      },
+      {
+        "no": "20230104",
+        "name": "示例04",
+        "score": 55,
+        "remark": "",
+        "judge": "fail"
+      },
+      {
+        "no": "20230105",
+        "name": "示例05",
+        "score": null,
+        "remark": "",
+        "judge": "missing"
+      },
+      {
+        "no": "20230106",
+        "name": "示例06",
+        "score": 0,
+        "remark": "",
+        "judge": "fail"
+      },
+      {
+        "no": "20230107",
+        "name": "示例07",
+        "score": null,
+        "remark": "",
+        "judge": "missing"
+      },
+      {
+        "no": "20230108",
+        "name": "示例08",
+        "score": 61,
+        "remark": "",
+        "judge": "pass"
+      }
+    ],
+    "members": [
+      {
+        "no": "20230101",
+        "name": "示例01",
+        "klass": "计算机2101"
+      },
+      {
+        "no": "20230102",
+        "name": "示例02",
+        "klass": "计算机2101"
+      },
+      {
+        "no": "20230103",
+        "name": "示例03",
+        "klass": "计算机2101"
+      },
+      {
+        "no": "20230104",
+        "name": "示例04",
+        "klass": "计算机2101"
+      },
+      {
+        "no": "20230105",
+        "name": "示例05",
+        "klass": "计算机2101"
+      },
+      {
+        "no": "20230106",
+        "name": "示例06",
+        "klass": "计算机2101"
+      },
+      {
+        "no": "20230107",
+        "name": "示例07",
+        "klass": "计算机2101"
+      },
+      {
+        "no": "20230108",
+        "name": "示例08",
+        "klass": "计算机2101"
+      }
+    ],
+    "unassigned": [],
+    "changes": [],
+    "changed": [
+      "20230101"
+    ]
+  }
+}
+```
+
+异常见公共表。
+
+| HTTP 状态码 | 业务错误码 | 触发条件 | 建议处理方式 |
+|---|---|---|---|
+| 404 | NOT_FOUND | 课程或批次不可见 | 按本人课程重新选择 |
+
+#### 申请列表 · `GET /api/requests`
+
+范围见 9.1。admin 表示当前角色，records 为按创建时间倒序的申请，options 为可选批次。pending_key 用于防重，客户端不生成。
+
+仅公共 Header，无其他参数。
+
+```http
+GET /api/requests HTTP/1.1
+```
+
+**HTTP 200**
+
+```json
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "admin": true,
+    "records": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "kind": "publish",
+        "applicant": "T0012",
+        "handler": null,
+        "batch_id": 3001,
+        "batch_ref": "3001",
+        "revision": 7,
+        "subject": "数据结构",
+        "reason": "核对发布",
+        "state": "pending",
+        "answer": null,
+        "created_at": "2026-12-29T01:00:00.000+00:00",
+        "handled_at": null,
+        "pending_key": "publish:T0012:3001",
+        "preview": [
+          {
+            "student_no": "20230101",
+            "score": 88
+          }
+        ]
+      }
+    ],
+    "options": []
+  }
+}
+```
+
+异常见公共表。
+
+#### 提交申请 · `POST /api/requests`
+
+前置学籍和批次条件见 9.1。返回申请 UUID。
+
+| 参数名 | 所在位置 | 数据类型 | 是否必填 | 默认值 | 取值范围 | 说明 |
+|---|---|---|---|---|---|---|
+| kind | Body | string | 是 | 无 | suspended、enrolled、review、publish | 申请类型 |
+| reason | Body | string | 是 | 无 | 去首尾空白后 1–300 | 理由 |
+| batch | Body | string | 后两类是 | 无 | options.id | 目标批次 |
+
+```http
+POST /api/requests HTTP/1.1
+```
+
+```json
+{
+  "kind": "publish",
+  "reason": "核对发布",
+  "batch": "3001"
+}
+```
+
+**HTTP 200**
+
+```json
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "id": "00000000-0000-4000-8000-000000000001"
+  }
+}
+```
+
+异常见公共表。
+
+| HTTP 状态码 | 业务错误码 | 触发条件 | 建议处理方式 |
+|---|---|---|---|
+| 400 | BAD_REQUEST | 类型、说明或学籍不符 | 检查必填项和当前状态 |
+| 404 | NOT_FOUND | 批次不可申请 | 刷新选项 |
+| 409 | PENDING | 同事项仍待审 | 等待处理 |
+| 409 | STALE | 提交时批次变化 | 重新加载 |
+
+#### 审批 · `POST /api/requests/{id}/decision`
+
+仅 pending，按 9.1 分派，返回最终 state。
+
+| 参数名 | 所在位置 | 数据类型 | 是否必填 | 默认值 | 取值范围 | 说明 |
+|---|---|---|---|---|---|---|
+| id | Path | string | 是 | 无 | 申请 UUID | 列表记录 |
+| state | Body | string | 是 | 无 | approved、rejected | 审批决定 |
+| answer | Body | string | 是 | 无 | 去首尾空白后 1–300 | 意见 |
+
+```http
+POST /api/requests/00000000-0000-4000-8000-000000000001/decision HTTP/1.1
+```
+
+```json
+{
+  "state": "approved",
+  "answer": "核对通过"
+}
+```
+
+**HTTP 200**
+
+```json
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "state": "approved"
+  }
+}
+```
+
+异常见公共表。
+
+| HTTP 状态码 | 业务错误码 | 触发条件 | 建议处理方式 |
+|---|---|---|---|
+| 400 | BAD_REQUEST | 意见空或决定无效 | 修正输入 |
+| 404 | NOT_FOUND | 申请缺失或复核未指派 | 刷新 |
+| 409 | CLOSED | 已处理 | 查看处理结果 |
+| 409 | STALE | 版本或任课人改变 | 驳回并重新提交 |
+
+#### 选课和考试列表 · `GET /api/registration`
+
+各数组范围见 9.2。joined_count、removable 是计数。exams 不按当前公布状态过滤。
+
+仅公共 Header，无其他参数。
+
+```http
+GET /api/registration HTTP/1.1
+```
+
+**HTTP 200**
+
+```json
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "courses": [
+      {
+        "bid": "3001",
+        "name": "数据结构",
+        "class_name": "计算机2101",
+        "semester_id": "2026-1",
+        "capacity": 20,
+        "used_count": 8,
+        "joined_count": 1,
+        "removable": 0
+      }
+    ],
+    "failures": [
+      {
+        "bid": "3002",
+        "name": "数据库",
+        "student_no": "20230101",
+        "score": 0,
+        "semester_id": "2025-2"
+      }
+    ],
+    "exams": [
+      {
+        "bid": "3002",
+        "name": "数据库",
+        "student_no": "20230101",
+        "kind": "retake",
+        "original_score": 0,
+        "result_score": null
+      }
+    ]
+  }
+}
+```
+
+异常见公共表。
+
+#### 选课和考试操作 · `POST /api/registration/{id}`
+
+角色和参数组合见 9.2，saved 表示本次事务成功。
+
+| 参数名 | 所在位置 | 数据类型 | 是否必填 | 默认值 | 取值范围 | 说明 |
+|---|---|---|---|---|---|---|
+| id | Path | long | 是 | 无 | bid | 批次 |
+| op | Body | string | 是 | 无 | capacity、join、drop、makeup、retake、result | 动作 |
+| value | Body | string | capacity、result 是 | 无 | 1–4 位数字 | 容量或 0–100 成绩 |
+| no | Body | string | result 是 | 无 | 报名学号 | 学生 |
+| kind | Body | string | result 是 | 无 | makeup、retake | 考试类别 |
+
+```http
+POST /api/registration/3001 HTTP/1.1
+```
+
+```json
+{
+  "op": "capacity",
+  "value": "20"
+}
+```
+
+**HTTP 200**
+
+```json
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "saved": true
+  }
+}
+```
+
+异常见公共表。
+
+| HTTP 状态码 | 业务错误码 | 触发条件 | 建议处理方式 |
+|---|---|---|---|
+| 400 | BAD_REQUEST | 已公布选退、非本人选修、已有分或备注、考试重复或参数错误 | 核对状态和动作 |
+| 404 | NOT_FOUND | 批次缺失或非任课人设置 | 重选 |
+| 409 | UNAVAILABLE | 非本班在读、重复或无名额 | 刷新容量和名单 |
+
+#### 教学分析 · `GET /api/insights`
+
+统计见 9.3。按有效成绩行等权，两个异常同时成立优先全班同分。已有帮扶但成绩提高仍可见，撤销公布后暂不可见。
+
+仅公共 Header，无其他参数。
+
+```http
+GET /api/insights HTTP/1.1
+```
+
+**HTTP 200**
+
+```json
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "terms": [
+      {
+        "semester_id": "2026-1",
+        "total": 3,
+        "mean_score": 60.0,
+        "failed": 0
+      }
+    ],
+    "anomalies": [
+      {
+        "semester_id": "2026-1",
+        "name": "数据结构",
+        "class_name": "计算机2101",
+        "total": 3,
+        "reason": "全班同分"
+      }
+    ],
+    "cases": []
+  }
+}
+```
+
+异常见公共表。
+
+学生低分示例
+
+```json
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "terms": [
+      {
+        "semester_id": "2026-1",
+        "total": 1,
+        "mean_score": 0,
+        "failed": 1
+      }
+    ],
+    "anomalies": [],
+    "cases": [
+      {
+        "gid": "6001",
+        "semester_id": "2026-1",
+        "name": "数据结构",
+        "student_no": "20230101",
+        "score": 0,
+        "plan_text": null,
+        "feedback": null,
+        "outcome": null
+      }
+    ]
+  }
+}
+```
+
+#### 帮扶跟进 · `POST /api/insights/{id}`
+
+按 9.3 单向推进，saved 表示已写入。
+
+| 参数名 | 所在位置 | 数据类型 | 是否必填 | 默认值 | 取值范围 | 说明 |
+|---|---|---|---|---|---|---|
+| id | Path | long | 是 | 无 | gid | 成绩行 |
+| action | Body | string | 是 | 无 | plan、reply、close | 动作 |
+| note | Body | string | 是 | 无 | 去首尾空白后 1–300 | 方案、反馈或结果 |
+
+```http
+POST /api/insights/6001 HTTP/1.1
+```
+
+```json
+{
+  "action": "plan",
+  "note": "每周答疑"
+}
+```
+
+**HTTP 200**
+
+```json
+{
+  "code": "OK",
+  "message": "success",
+  "data": {
+    "saved": true
+  }
+}
+```
+
+异常见公共表。
+
+| HTTP 状态码 | 业务错误码 | 触发条件 | 建议处理方式 |
+|---|---|---|---|
+| 400 | BAD_REQUEST | 动作、说明无效或未触发预警 | 检查输入 |
+| 404 | NOT_FOUND | 成绩不可见 | 重查列表 |
+| 409 | EXISTS | 方案已存在 | 查看方案 |
+| 409 | STATE | 无方案、未反馈或重复推进 | 刷新进度 |
+
+
+### 9.5 状态与追溯
+
+```mermaid
+flowchart LR
+  A[提交] --> P[pending]
+  P -->|驳回| R[rejected]
+  P -->|批准| Y[approved]
+  P -->|版本过期 STALE| P
+  Y --> S[休复学生效]
+  Y --> B[发布审核通过等待教师确认]
+  Y --> C[复核通过整批撤回]
+```
+
+```mermaid
+flowchart LR
+  A[confirmed 学生可见] -->|申请中心复核通过| B[draft 整批隐藏]
+  B --> C[教师核对新版本]
+  C -->|曾经送审| D[当前版本重新送审]
+  D -->|独立批准| E[教师确认]
+  C -->|从未送审| E
+  E -->|校验通过| A
+```
+
+申请中心 review 的状态止于 approved 或 rejected。`/api/student/reviews` 是另一条 FR-23 流程，重新确认后的完成状态不能套用到 t_request。
+
+```mermaid
+flowchart LR
+  A[已公布低分] -->|教师 plan| B[待反馈]
+  B -->|本人 reply| C[待结案]
+  C -->|教师 close| D[已结案]
+  B -->|直接 close 返回 STATE| B
+```
+
+下表适用于同前缀的读写操作。公共数据来自 t_batch、t_course、t_grade，专表见[数据库设计](database.md)。测试默认在 ApiIntegrationTest。
+
+| 需求与故事 | 实现与专表 | 前端入口 | 测试方法 |
+|---|---|---|---|
+| FR-22 / US-12 | DeskController.desk、read，JdbcTemplate，t_seen | services/desk.js、notifications.js | deskReadIsPersistent、notificationLimitsAndAccountIsolation、ConcurrencyTest.invalidReadBatchRollsBack |
+| FR-14 / US-05、US-06 | DeskController.compare、merge，BatchService.detail | WorkspacePage.vue 使用 merge，compare 为兼容接口 | compareChangedRoster、serverAuthoritativeMergeAndBackendNotificationRead |
+| FR-24、FR-25 / US-15 | RequestController.list、submit、decide，ClassService、BatchService，t_request、t_student | BusinessCenter.vue | requestLifecycle、applicationValidationAndResume、submittedBatchRequiresApproval、independentApprovalAndStudentReview、ConcurrencyTest.onlyOneDecisionClosesReview |
+| FR-26、FR-27 / US-16 | RegistrationController.list、change，JdbcTemplate、GradeMapper，t_offering、t_exam、t_elective、t_student | RegistrationPanel.vue | selectionAndMakeup、ConcurrencyTest.lastSeatGoesToOnlyOneStudent |
+| FR-28、FR-29 / US-17 | InsightsController.insights、follow，JdbcTemplate，t_support | InsightsPanel.vue | supportNeedsFeedbackAndIsScopedToStudent |
+
+### 9.6 全量路由索引
+
+依据 Spring MVC 注册映射及 MockMvc 结果。括号内只列本轮接口覆盖报告实际观察到的 HTTP 状态，不代表全部可能错误。
+
+| 方法与路径 | 观察状态 |
+|---|---|
+| `DELETE /api/classes/{name}` | 200 |
+| `DELETE /api/courses/{code}` | 200, 403, 409 |
+| `DELETE /api/courses/{code}/batches/{klass}` | 200, 403, 409 |
+| `DELETE /api/courses/{code}/batches/{klass}/members/{no}` | 200, 403 |
+| `GET /api/algo/risk` | 200 |
+| `GET /api/algo/stats` | 200, 403 |
+| `GET /api/auth/me` | 200, 401 |
+| `GET /api/changes` | 200, 404 |
+| `GET /api/changes/page` | 200, 403 |
+| `GET /api/classes` | 200 |
+| `GET /api/classes/{name}/students` | 200, 404 |
+| `GET /api/courses` | 200, 401, 403 |
+| `GET /api/courses/{code}` | 200, 404 |
+| `GET /api/courses/{code}/batches/{klass}` | 200, 404 |
+| `GET /api/courses/{code}/batches/{klass}/grades.csv` | 200, 403 |
+| `GET /api/courses/{code}/stats` | 200, 403, 404 |
+| `GET /api/desk` | 200, 401 |
+| `GET /api/health` | 200 |
+| `GET /api/insights` | 200 |
+| `GET /api/metrics` | 200, 403 |
+| `GET /api/registration` | 200 |
+| `GET /api/requests` | 200 |
+| `GET /api/semesters` | 200 |
+| `GET /api/status-changes` | 200, 403 |
+| `GET /api/student/grades` | 200, 403 |
+| `GET /api/student/reviews` | 200 |
+| `GET /api/student/transcript.csv` | 200, 401, 403 |
+| `GET /api/students/unassigned` | 200, 403 |
+| `GET /api/teacher/bootstrap` | 200 |
+| `GET /api/teacher/overview` | 200, 403 |
+| `GET /api/teacher/reviews` | 200, 403 |
+| `PATCH /api/classes/{name}` | 200 |
+| `PATCH /api/courses/{code}` | 200, 400, 403 |
+| `PATCH /api/students/{no}` | 200 |
+| `PATCH /api/students/{no}/enrollment` | 200, 400, 403 |
+| `POST /api/admin/users/{username}/reset-password` | 200, 403 |
+| `POST /api/admin/users/{username}/unlock` | 200, 403 |
+| `POST /api/algo/cell-merge` | 200, 403 |
+| `POST /api/algo/csv-analyze` | 200 |
+| `POST /api/algo/schedule` | 200, 403 |
+| `POST /api/auth/login` | 200, 400, 401, 429 |
+| `POST /api/auth/logout` | 200 |
+| `POST /api/auth/password` | 200, 400, 429 |
+| `POST /api/classes` | 201, 403, 409 |
+| `POST /api/classes/{name}/students` | 201 |
+| `POST /api/courses` | 201 |
+| `POST /api/courses/{code}/batches` | 201, 404, 409 |
+| `POST /api/courses/{code}/batches/{klass}/confirm` | 200, 400, 409 |
+| `POST /api/courses/{code}/batches/{klass}/grades/import` | 200, 400, 403, 409 |
+| `POST /api/courses/{code}/batches/{klass}/grades/preview` | 200, 400 |
+| `POST /api/courses/{code}/batches/{klass}/members` | 200, 403 |
+| `POST /api/courses/{code}/batches/{klass}/reopen` | 200, 400, 409 |
+| `POST /api/desk/compare` | 200, 403 |
+| `POST /api/desk/merge` | 200, 403 |
+| `POST /api/desk/read` | 200, 400 |
+| `POST /api/insights/{id}` | 200, 404, 409 |
+| `POST /api/registration/{id}` | 200, 400, 409 |
+| `POST /api/requests` | 200, 400, 409 |
+| `POST /api/requests/{id}/decision` | 200, 400, 403, 409 |
+| `POST /api/student/reviews` | 200, 409 |
+| `POST /api/students/{no}/transfer` | 200 |
+| `POST /api/teacher/reviews/{id}/approve` | 200 |
+| `POST /api/teacher/reviews/{id}/reject` | 200 |
+| `PUT /api/courses/{code}/batches/{klass}/grades` | 200, 400, 403, 409 |
+
 ## 10. 版本记录
 
 | 版本 | 日期 | 变更 |
@@ -653,6 +1609,7 @@ POST /api/admin/users/{username}/reset-password
 | v1.4 | 2026-12-23 | 新增 `/api/algo/*` 五个只读算法能力接口（单元格 CRDT 合并、统计排名升级、CSV 智能建议、学业风险、约束求解），见 [algorithms.md](algorithms.md) |
 | v1.5 | 2026-12-23 | 新增 `POST /api/desk/merge` 服务端权威三方合并决策（`ThreeWayMerge`）；通知与已读统一到 `/api/desk` + `t_seen`，前端移除 localStorage 已读 |
 | v1.6 | 2026-12-23 | 补录业务中心三组接口：`/api/requests`（申请审批）、`/api/registration`（选课与考试）、`/api/insights`（分析与帮扶）；新增错误码 `STALE`/`PENDING`/`CLOSED`/`UNAVAILABLE`/`EXISTS`/`STATE` 与对应业务规则。接口实现随 1.5.0 交付，本次仅补文档 |
+| v1.7 | 2026-12-29 | 补齐十条接口的角色、示例、状态图与 64 条路由索引，修正退课展示条件。软件仍为 1.5.0 |
 
 > 2026-12-16 文档勘误：更正「不做防爆破」「只提示不拦截」「初始口令 123456」等与当前实现不符的旧表述，补充 `PASSWORD_CHANGE_REQUIRED` 错误码。接口路径与请求响应结构未变化，版本号保持 v1.2。
 

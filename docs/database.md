@@ -333,3 +333,7 @@ t_user(username) ──1:N── t_seen(account)                  （通知已�
 - 应用连接账号只授予目标库 `SELECT`、`INSERT`、`UPDATE`、`DELETE`，不授予 `DDL`；初始化与迁移由维护账号单独执行。
 - 生产启动（`prod`）不执行初始化 SQL、演示种子或姓名批量校正。
 - 备份：H2 备份 `data/` 目录；MySQL 用 `mysqldump` 或实例备份，恢复应以预先制作的备份为准。
+
+## 2026-12-29 业务中心契约与回归
+
+已对照 schema-h2.sql 与 db/mysql/07-academic-workflows.sql 的六张表。字段类型、主键及 pending_key 唯一约束一致。六表没有外键约束，关联完整性由业务维护。t_seen 的联合键只保证同一账号和事件去重。t_elective 以 grade_id 关联，退课列表和写入都要求 score IS NULL 且 remark 为 NULL 或空串。t_exam 原分为报名时快照。t_support 通过 feedback、outcome 是否为空表示进度。时间戳展示需考虑连接时区。

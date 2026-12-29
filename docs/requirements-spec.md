@@ -70,12 +70,12 @@
 | FR-21 | 课程与批次统计 | 平均分、最高/最低、分数段（仅统计合法成绩） | US-09 | 中 | 已实现 |
 | FR-22 | 通知面板 | 从业务数据派生待办与提醒；已读状态写入服务端 `t_seen`（`/api/desk`、`/api/desk/read`），刷新与换设备一致，不再依赖浏览器本地存储 | US-12 | 中 | 已实现 |
 | FR-23 | 成绩复核申请 | 学生对已公布成绩发起复核申请；教师核准/驳回；核准后批次自动退回草稿并更正成绩，重新确认后申请自动完成，全过程写入 `kind=review` 审计 | US-13 | 中 | 已实现 |
-| FR-24 | 发布审核与学籍申请审批 | 教师对本人草稿批次提交发布审核（记录送审版本）；学生提交休学/复学申请（校验当前学籍）；学籍管理员审批，不可审批本人申请；同事项同学批次的待处理申请不可重复；批次版本变化返回 `409 STALE`；审核通过不自动公布，仍由教师确认发布 | 业务中心 | 中 | 已实现 |
-| FR-25 | 申请中心成绩复核 | 学生对已公布且有本人成绩的批次提交复核申请，由该批次任课教师审批；通过后整批退回草稿并撤销公布，教师修正后重新确认；处理需填写 1–300 字意见 | 业务中心 | 中 | 已实现 |
-| FR-26 | 选课名额与选退课 | 教师在未确认批次设置总名额（0 停止选课、不能小于已选人数）；本班在读学生可选课（名额未满、未重复）；只能退本人选修且未录入分数与备注的课程（0 分算已录入）；已确认批次不可选退 | 业务中心 | 中 | 已实现 |
-| FR-27 | 补考与重修 | 已公布且低于 60 分的学生可报名补考或重修（各一次）；教师录入单独的结果成绩（0–100，仅一次），保留原成绩不回写 | 业务中心 | 中 | 已实现 |
-| FR-28 | 学期趋势与异常分布 | 仅按已公布合法成绩计算学期算术平均分与不及格数；教师侧提示有效成绩数 ≥3 且全班同分或至少半数不及格的批次（`anomalies`），学生不可见 | 业务中心 | 中 | 已实现 |
-| FR-29 | 学业预警与帮扶闭环 | 低于 60 分进入跟进列表；教师制定帮扶方案（已有方案不可重复）→ 学生提交反馈 → 教师记录结果并结案；按角色与可见范围隔离，状态变化冲突返回 `409 STATE` | 业务中心 | 中 | 已实现 |
+| FR-24 | 发布审核与学籍申请审批 | 教师对本人草稿批次提交发布审核（记录送审版本）；学生提交休学/复学申请（校验当前学籍）；学籍管理员审批，不可审批本人申请；同事项同学批次的待处理申请不可重复；批次版本变化返回 `409 STALE`；审核通过不自动公布，仍由教师确认发布 | US-15 | 中 | 已实现 |
+| FR-25 | 申请中心成绩复核 | 学生对已公布且有本人成绩的批次提交复核申请，由该批次任课教师审批；通过后整批退回草稿并撤销公布，教师修正后重新确认；处理需填写 1–300 字意见 | US-15 | 中 | 已实现 |
+| FR-26 | 选课名额与选退课 | 教师在未确认批次设置总名额（0 停止选课、不能小于已选人数）；本班在读学生可选课（名额未满、未重复）；只能退本人选修且未录入分数与备注的课程（0 分算已录入）；已确认批次不可选退 | US-16 | 中 | 已实现 |
+| FR-27 | 补考与重修 | 已公布且低于 60 分的学生可报名补考或重修（各一次）；教师录入单独的结果成绩（0–100，仅一次），保留原成绩不回写 | US-16 | 中 | 已实现 |
+| FR-28 | 学期趋势与异常分布 | 仅按已公布合法成绩计算学期算术平均分与不及格数；教师侧提示有效成绩数 ≥3 且全班同分或至少半数不及格的批次（`anomalies`），学生不可见 | US-17 | 中 | 已实现 |
+| FR-29 | 学业预警与帮扶闭环 | 低于 60 分进入跟进列表；教师制定帮扶方案（已有方案不可重复）→ 学生提交反馈 → 教师记录结果并结案；按角色与可见范围隔离，状态变化冲突返回 `409 STATE` | US-17 | 中 | 已实现 |
 | FR-30 | 算法能力接口 | `/api/algo/*` 提供统计排名升级、单元格 CRDT 合并、CSV 映射与离群建议、学业风险、区间调度五个只读接口，按角色鉴权且不改动业务数据 | 算法方向 | 中 | 已实现 |
 | FR-31 | 运行指标快照 | 仅管理员可读取 `/api/metrics` 的 HTTP 耗时分布、JVM 堆与运行时长、最近慢 SQL 摘要（不含参数值） | 可运维 | 中 | 已实现 |
 
@@ -123,9 +123,9 @@
 | FR-21 | `/api/courses/{code}/stats` | `StatsTest`、集成测试 |
 | FR-22 | `/api/desk`、`/api/desk/read` | `ApiIntegrationTest`、接口契约 |
 | FR-23 | `/api/student/reviews`、`/api/teacher/reviews` | `ApiIntegrationTest`、[grade-review-flow.md](grade-review-flow.md) |
-| FR-24~25 | `/api/requests`、`/api/requests/{id}/decision` | `ApiIntegrationTest`、`tools/api-smoke-test.py` |
-| FR-26~27 | `/api/registration`、`/api/registration/{id}` | `ApiIntegrationTest`、`tools/api-smoke-test.py` |
-| FR-28~29 | `/api/insights`、`/api/insights/{id}` | `ApiIntegrationTest`、`tools/api-smoke-test.py` |
+| FR-24~25 | `/api/requests`、`/api/requests/{id}/decision` | applicationValidationAndResume、independentApprovalAndStudentReview、submittedBatchRequiresApproval |
+| FR-26~27 | `/api/registration`、`/api/registration/{id}` | selectionAndMakeup、ConcurrencyTest.lastSeatGoesToOnlyOneStudent |
+| FR-28~29 | `/api/insights`、`/api/insights/{id}` | supportNeedsFeedbackAndIsScopedToStudent |
 | FR-30 | `/api/algo/stats`、`cell-merge`、`csv-analyze`、`risk`、`schedule` | `CellCrdtTest`、`AlgorithmSuiteTest`、`ApiIntegrationTest`、[algorithms.md](algorithms.md) |
 | FR-31 | `/api/metrics` | `ApiIntegrationTest`、[performance-observability.md](performance-observability.md) |
 
@@ -135,3 +135,7 @@
 |---|---|---|
 | v1.0 | 2026-12-16 | 首版：基于用户故事、接口契约与已实现代码整理需求编号与追溯矩阵 |
 | v1.5 | 2026-12-23 | 对齐 1.5.0：修订 FR-14（服务端权威合并）、FR-22（通知已读服务端持久化）、FR-23 与范围外/约束中的过时表述；补充业务中心 FR-24~FR-29、算法 FR-30、运行指标 FR-31；新增 NFR-14~15 与对应追溯矩阵 |
+
+## 2026-12-29 业务中心契约与回归
+
+FR-26 的可退标记与实际删除共用同一业务条件。仅有备注或 0 分均不可退。FR-25 的审批结果和 FR-23 的重新确认完成状态分别验收。参见[实现和测试追溯](api-contract.md)第 9.5 节。

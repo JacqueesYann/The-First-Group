@@ -144,6 +144,31 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void notificationLimitsAndAccountIsolation() throws Exception {
+        String a=login("20230101"), b=login("20230102"), path="/api/desk/read", key="batch-3001-7";
+        call(get("/api/desk"),401);
+        call(json(post(path),a,java.util.Collections.nCopies(501,key)),400);
+        assertEquals(500,call(json(post(path),a,java.util.Collections.nCopies(500,key)),200).at("/data/count").asInt());
+        call(json(post(path),b,java.util.Collections.singletonList(key)),200);
+        assertEquals(2,jdbc.queryForObject("select count(*) from t_seen where event_key=?",Integer.class,key));
+    }
+
+    @Test
+    void applicationValidationAndResume() throws Exception {
+        String s=login("20230101"), path="/api/requests";
+        call(json(post(path),s,obj("kind","suspended")),400);
+        call(json(post(path),s,obj("kind","other","reason","测试")),400);
+        Object body=obj("kind","enrolled","reason","复学");
+        call(json(post(path),s,body),400);
+        jdbc.update("update t_student set status='suspended' where student_no='20230101'");
+        String id=call(json(post(path),s,body),200).at("/data/id").asText();
+        String admin=loginAdmin(), decision=path+"/"+id+"/decision";
+        call(json(post(decision),admin,obj("state","pending","answer","测试")),400);
+        call(json(post(decision),admin,obj("state","approved","answer","同意复学")),200);
+        assertEquals("enrolled",jdbc.queryForObject("select status from t_student where student_no='20230101'",String.class));
+    }
+
+    @Test
     void deskReadIsPersistent() throws Exception {
         String token = login("20230101");
         String url = "/api/desk";
@@ -158,7 +183,10 @@ class ApiIntegrationTest {
     @Test
     void compareChangedRoster() throws Exception {
         Long id = jdbc.queryForObject("select min(b.id) from t_batch b join t_course c on b.course_id=c.id where c.code='CS101'",Long.class);
-        call(json(post("/api/desk/compare?code=CS101&batch="+id),login("T0012"),java.util.Collections.emptyList()),200);
+        String path="/api/desk/compare?code=CS101&batch="+id;
+        Object original=java.util.Collections.singletonList(obj("no","missing","name","测试","score",0));
+        call(json(post(path),login("20230101"),original),403);
+        assertEquals("missing",call(json(post(path),login("T0012"),original),200).at("/data/changed/0").asText());
     }
 
     @Test
@@ -183,7 +211,13 @@ class ApiIntegrationTest {
         String id=jdbc.queryForObject("select min(b.id) from t_batch b join t_course c on c.id=b.course_id where c.teacher_no='T0012' and b.status='draft'",String.class);
         call(json(post("/api/requests"),t,obj("kind","publish","batch",id,"reason","审核")),200);
         String code=jdbc.queryForObject("select c.code from t_batch b join t_course c on c.id=b.course_id where b.id=?",String.class,id);
-        call(json(post("/api/courses/"+code+"/batches/id-"+id+"/confirm"),t,obj("version",0)),409);
+        assertEquals("REVIEW_REQUIRED",call(json(post("/api/courses/"+code+"/batches/id-"+id+"/confirm"),t,obj("version",0)),409).path("code").asText());
+        jdbc.update("update t_batch set version=version+1 where id=?",id);
+        String req=jdbc.queryForObject("select id from t_request where batch_id=? and kind='publish'",String.class,id);
+        jdbc.update("insert into t_user(id,username,password,role,display_name,status) values(9001,'T0099','123456','admin','审核人','active')");
+        assertEquals("STALE",call(json(post("/api/requests/"+req+"/decision"),login("T0099"),
+                obj("state","approved","answer","同意")),409).path("code").asText());
+        assertEquals("pending",jdbc.queryForObject("select state from t_request where id=?",String.class,req));
     }
 
     @Test
@@ -197,11 +231,24 @@ class ApiIntegrationTest {
         call(json(post(path),t,obj("op","capacity","value",1)),200);
         call(json(post(path),s,obj("op","join")),200);
         call(json(post(path),s,obj("op","join")),409);
+        jdbc.update("update t_grade set remark='缺考' where batch_id=?",id);
+        JsonNode courses=call(auth(get("/api/registration"),s),200).at("/data/courses");
+        JsonNode selected=java.util.stream.StreamSupport.stream(courses.spliterator(),false)
+                .filter(row -> Long.toString(id).equals(row.path("bid").asText())).findFirst().orElseThrow();
+        assertEquals(0,selected.path("removable").asInt(-1));
+        call(json(post(path),s,obj("op","drop")),400);
+        jdbc.update("update t_grade set remark='' where batch_id=?",id);
         call(json(post(path),s,obj("op","drop")),200);
         call(json(post(path),s,obj("op","join")),200);
         jdbc.update("update t_grade set score=0 where batch_id=?",id);
         call(json(post(path),s,obj("op","drop")),400);
         jdbc.update("update t_batch set status='confirmed' where id=?",id);
+        call(json(post(path),s,obj("op","retake")),200);
+        call(json(post(path),s,obj("op","retake")),400);
+        Object result=obj("op","result","value",0,"kind","retake","no","20230101");
+        call(json(post(path),t,result),200);
+        call(json(post(path),t,result),400);
+        assertEquals(0,jdbc.queryForObject("select result_score from t_exam where batch_id=? and kind='retake'",Integer.class,id));
         call(json(post(path),s,obj("op","makeup")),200);
         call(json(post(path),t,obj("op","result","value",72,"kind","makeup","no","20230101")),200);
         assertEquals(0,jdbc.queryForObject("select score from t_grade where batch_id=?",Integer.class,id));
@@ -216,6 +263,7 @@ class ApiIntegrationTest {
         call(auth(get("/api/insights"),t),200);
         String path="/api/insights/"+id;
         call(json(post(path),t,obj("action","plan","note","复习")),200);
+        assertEquals("EXISTS",call(json(post(path),t,obj("action","plan","note","重复")),409).path("code").asText());
         Object close=obj("action","close","note","已跟进");
         call(json(post(path),t,close),409);
         call(json(post(path),login("20230102"),obj("action","reply","note","测试")),404);
@@ -240,6 +288,14 @@ class ApiIntegrationTest {
         String review=call(json(post("/api/requests"),login("20230101"),obj("kind","review","batch",id,"reason","复核")),200).at("/data/id").asText();
         call(json(post("/api/requests/"+review+"/decision"),teacher,approve),200);
         assertEquals("draft",jdbc.queryForObject("select status from t_batch where id=?",String.class,id));
+        String student=login("20230101");
+        String prefix="batch-"+id+"-";
+        assertFalse(call(auth(get("/api/desk"),student),200).at("/data/items").toString().contains(prefix));
+        int revision=jdbc.queryForObject("select version from t_batch where id=?",Integer.class,id);
+        String again=call(json(post("/api/requests"),teacher,obj("kind","publish","batch",id,"reason","复核后送审")),200).at("/data/id").asText();
+        call(json(post("/api/requests/"+again+"/decision"),admin,approve),200);
+        call(json(post("/api/courses/CS101/batches/id-"+id+"/confirm"),teacher,obj("version",revision)),200);
+        assertTrue(call(auth(get("/api/desk"),student),200).at("/data/items").toString().contains(prefix));
     }
 
     /* ===================== 登录与权限 ===================== */

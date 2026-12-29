@@ -138,3 +138,7 @@ JaCoCo 由 `mvn verify` 自动生成；CI 将 `target/site/jacoco/` 上传为独
 - 发现缺陷先补一个可复现失败的测试，再修复；修复后反向验证（临时还原修复逻辑确认测试确实失败）再提交。
 - 验证结论写「执行了什么、环境、结果」，不把已测接口数当作覆盖率。
 - 已知未修复问题登记到 [risk-register.md](risk-register.md)。
+
+## 2026-12-29 业务中心契约与回归
+
+ApiIntegrationTest 覆盖带备注退课、重修零分、过期审批、复核后重新送审及可见性。ConcurrencyTest 在单独 H2 库提交事务，校验最后一个名额、并发审批及非法通知整批回滚。不要在外层回滚事务内断言请求已经回滚。验证时先构建 Vue，将新资源装入当前 Maven 产物的副本，传给 node frontend-src/e2e.mjs 的首个参数及 tools/mysql-check.mjs 的 XJT_JAR 环境变量。未指定时 MySQL 脚本默认使用 app.jar。浏览器由独立脚本执行，MySQL 脚本不读取 XJT_CHECK_UI。

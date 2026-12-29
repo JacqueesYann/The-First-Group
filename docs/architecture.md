@@ -197,3 +197,7 @@
 - 业务判定全部放在服务端，前端本地变更只作为交互优化；合并决策与通知已读均已后移（见 [algorithms.md](algorithms.md)）。
 - 批次写入统一使用版本号条件更新；冲突时由服务端 `/api/desk/merge` 产出权威合并方案，前端只做交互预览。
 - H2 与 MySQL 保持表结构同构，靠追加式脚本而非框架迁移管理 MySQL 变更。
+
+## 2026-12-29 业务中心契约与回归
+
+DeskController.compare 只返回快照差异，前端冲突处理走 merge，最终保存仍校验版本。RequestController 通过 ClassService 和 BatchService 在审批事务内执行学籍更新或撤销公布。RegistrationController 和 InsightsController 分别锁批次与可见成绩行。读写边界见[契约](api-contract.md)第 9.4 节。

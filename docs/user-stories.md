@@ -232,3 +232,7 @@
 6. 与 `docs/api-contract.md`、`docs/acceptance-rubric.md`、`docs/grade-review.md` 建立引用关系。
 7. 建议以本文为唯一用户故事来源，课程目录下的两个旧副本不再维护。
 8. 补充 US-15~US-17 覆盖业务中心（申请审批、选课与考试、分析与帮扶），与 `docs/api-contract.md` §9 及 `docs/requirements-spec.md` FR-24~FR-29 对齐。
+
+## 2026-12-29 业务中心契约与回归
+
+US-16-3 在仅有备注且分数为空时也应隐藏退课按钮，直接提交返回 400。US-15 复核通过后学生不再收到该批次成绩通知，重新送审、批准并确认后恢复。US-12、US-15 至 US-17 的测试映射见[接口契约](api-contract.md)第 9.5 节。

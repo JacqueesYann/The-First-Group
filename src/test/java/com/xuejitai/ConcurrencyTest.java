@@ -106,6 +106,41 @@ class ConcurrencyTest {
     @Autowired private org.springframework.jdbc.core.JdbcTemplate db;
 
     @Test
+    void invalidReadBatchRollsBack() throws Exception {
+        String key="batch-9812345-1";
+        int status=mvc.perform(post("/api/desk/read").header("Authorization","Bearer "+login())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(om.writeValueAsBytes(java.util.Arrays.asList(key,"invalid"))))
+                .andReturn().getResponse().getStatus();
+        assertEquals(400,status);
+        assertEquals(0,db.queryForObject("select count(*) from t_seen where event_key=?",Integer.class,key));
+    }
+
+    @Test
+    void onlyOneDecisionClosesReview() throws Exception {
+        String id=java.util.UUID.randomUUID().toString(), token=login();
+        ExecutorService pool=Executors.newFixedThreadPool(2);
+        CountDownLatch go=new CountDownLatch(1);
+        db.update("insert into t_request(id,kind,applicant,handler,subject,reason,state) values(?,'review','20230101','T0012','课程','核查','pending')",id);
+        try {
+            Callable<Integer> reject=() -> {
+                go.await();
+                return mvc.perform(post("/api/requests/"+id+"/decision").header("Authorization","Bearer "+token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsBytes(om.createObjectNode().put("state","rejected").put("answer","已核查"))))
+                        .andReturn().getResponse().getStatus();
+            };
+            Future<Integer> a=pool.submit(reject), b=pool.submit(reject);
+            go.countDown();
+            assertEquals(java.util.Arrays.asList(200,409),java.util.stream.Stream.of(a.get(),b.get()).sorted().collect(java.util.stream.Collectors.toList()));
+            assertEquals("rejected",db.queryForObject("select state from t_request where id=?",String.class,id));
+        } finally {
+            pool.shutdownNow();
+            db.update("delete from t_request where id=?",id);
+        }
+    }
+
+    @Test
     void lastSeatGoesToOnlyOneStudent() throws Exception {
         long id=9812345L;
         db.update("insert into t_batch(id,course_id,class_id,semester_id,class_name,status) select ?,min(course_id),(select class_id from t_student where student_no='20230101'),'test-seat','并发班','empty' from t_batch",id);

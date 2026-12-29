@@ -4,7 +4,7 @@
 |---|---|
 | 文档版本 | v1.5 |
 | 更新时间 | 2026-12-26 |
-| 当前版本 | 1.5.0（接口契约 v1.6） |
+| 当前版本 | 1.5.0（接口契约 v1.7） |
 | 相关文档 | [requirements-spec.md](requirements-spec.md)、[risk-register.md](risk-register.md)、[delivery-checklist.md](delivery-checklist.md)、[api-test-report.md](api-test-report.md) |
 
 ## 1. 里程碑（据仓库记录整理）
@@ -67,3 +67,7 @@
 | 每次提交 | Java 测试与前端单测通过；文档与契约同步 |
 | 每次合入 `main` | CI 全部步骤通过；`app.jar` 与静态资源同步 |
 | 发布版本 | 更新版本号三处、`CHANGELOG.md`、`acceptance-rubric.md`、交付清单 |
+
+## 2026-12-29 业务中心契约与回归
+
+已完成四模块十条接口契约、64 条路由索引、退课提示修复与隔离回归。下一步先统一前后端打包并校验静态资产，再把名额和审批竞争测试移植到 MySQL，最后将契约示例和路由比对纳入持续集成。历史验收记录保留原日期和版本。
