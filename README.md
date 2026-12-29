@@ -2,7 +2,7 @@
 
 ## 2026-12-29 业务中心契约与回归
 
-业务中心联调请查阅[接口契约 v1.7](docs/api-contract.md)和[回归结果](docs/acceptance-rubric.md)。软件版本仍为 1.5.0，仓库根目录 app.jar 未随本轮源码验证更新。
+业务中心联调请查阅[接口契约 v1.7](docs/api-contract.md)和[回归结果](docs/acceptance-rubric.md)。软件版本为 1.5.0。根目录 `app.jar` 由统一交付脚本生成，更新方式见第 8.2 节。
 
 ## 2026-12-21 更新 · 业务中心
 
@@ -97,6 +97,8 @@
 
 ## 真实 MySQL 隔离验证
 
+[高并发业务一致性验收](docs/mysql-concurrency.md)记录了 MySQL 8.4.9 上的 987 次竞争请求、两类死锁修复、审批与改分交错、故障回滚及重启回查。完整复现命令为 `node tools/mysql-check.mjs --concurrency`。
+
 Windows 下使用 Node.js 20 以上、MySQL Server 8.4 和随包 JRE。在项目根目录运行 `node tools/mysql-check.mjs`。默认使用 `C:/Program Files/MySQL/MySQL Server 8.4/bin`，其他安装位置可设置环境变量 `MYSQL_BIN` 指向含 mysqld.exe 和 mysql.exe 的目录。
 
 脚本在 target 下创建全新的数据目录，使用随机本机端口，核实数据目录后才执行建表与示例数据脚本。应用以 `mysql,prod` 和专用读写账号通过 TLS 连接。脚本测试当前根目录的 app.jar，重启独立实例检查持久性，正常关闭后移除临时数据库，在 target/mysql-check-* 保留运行日志。不会切换双击启动时的默认数据库。
@@ -165,17 +167,13 @@ MySQL 使用 Connector/J 和现有 JDBC URL，用户名与口令通过 `XJT_DB_U
 > 交付包形态：`app.jar`（前后端一体）+ `jre\`（内置 Temurin JRE 8）+ `data\`（首次运行自动生成）。
 > 目标机器**不需要安装 Java、不需要联网、不需要数据库**。
 
-开发者要自己改代码重新打包，才需要 Maven + JDK。在**仓库根目录**执行：
+开发者重新打包需要 Node.js 22、npm、JDK 17 和 Maven 3.9。在仓库根目录执行以下命令。
 
 ```powershell
-mvn package -DskipTests
-# PowerShell 下 -D... 必须加引号，否则会报「找不到或无法加载主类 .encoding=UTF-8」
-java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.5.0.jar
+npm ci --prefix frontend-src
+node tools/release.mjs
+node tools/release.mjs --check
 ```
-
-> `启动系统.cmd` 启动的是根目录 **`app.jar`**，不是 `target/` 里的包。改完代码后若仍双击启动，需先把新包拷过去：  
-> `Copy-Item -Force target\xuejitai-backend-1.5.0.jar app.jar`，再关掉旧进程后重新双击。
-> cmd.exe 里也可以写成：`java -Dfile.encoding=UTF-8 -jar target\xuejitai-backend-1.5.0.jar`（cmd 不强制引号）。
 
 - **可视化界面**：<http://localhost:8090> —— 六个页面 + 真实接口（前端产物已打进 jar）
 - **接口调试台**：<http://localhost:8090/console.html>
@@ -335,7 +333,7 @@ xuejitai-backend/
 
 ### 8.1 日常开发（推荐：前后端分开跑）
 
-日常改代码**不要**每次 `build` → 拷 `static/` → `mvn package` → 覆盖 `app.jar`。那是交付步骤。
+日常前端开发使用 Vite 热更新，交付时再统一打包。
 
 首次拉前端依赖（只需一次）：
 
@@ -376,39 +374,19 @@ npm run dev
 
 ### 8.2 交付 / 更新双击启动（合并进 jar）
 
-演示、验收、或要用 `启动系统.cmd` / 根目录 `app.jar` 时，再走下面步骤。所有命令在**仓库根目录**执行。
-
-| 你要做什么 | 步骤 |
-|---|---|
-| **打交付包 / 更新双击启动** | 同步前端 → `mvn package -DskipTests` → 覆盖 `app.jar` → 关掉旧进程再双击 `启动系统.cmd` |
-| **只验证 target 包** | 同步前端（若改了界面）→ `mvn package -DskipTests` → 直接跑 `target/*.jar`（不必覆盖 `app.jar`） |
-
-前端构建并同步到后端静态目录（PowerShell）：
+先关闭正在使用旧包的服务。在仓库根目录执行以下命令。首次使用或依赖锁文件变化时需要安装依赖。
 
 ```powershell
-cd frontend-src
-npm run build
-cd ..
-# 只覆盖界面产物，保留 console.html；先清旧的 hashed 资源避免残留
-Remove-Item src\main\resources\static\assets\* -Force -ErrorAction SilentlyContinue
-Copy-Item -Force frontend-src\dist\index.html src\main\resources\static\index.html
-Copy-Item -Force frontend-src\dist\assets\* src\main\resources\static\assets\
+npm ci --prefix frontend-src
+node tools/release.mjs
+node tools/release.mjs --check
 ```
 
-打包并用新包启动（PowerShell）：
-
-```powershell
-mvn package -DskipTests
-# 开发直接跑 target 包：
-java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.5.0.jar
-# 若仍用「启动系统.cmd」，必须先覆盖交付副本：
-Copy-Item -Force target\xuejitai-backend-1.5.0.jar app.jar
-```
-
-> - **PowerShell** 里 JVM 参数 `-D...` 要加引号；漏掉会报 `找不到或无法加载主类 .encoding=UTF-8`。  
-> - **cmd.exe** 可用：`java -Dfile.encoding=UTF-8 -jar target\xuejitai-backend-1.5.0.jar`。
-> - `启动系统.cmd` 只认根目录 `app.jar`：只更新 `static/` 或只生成 `target/*.jar` 而不覆盖 `app.jar`，双击启动仍是旧界面。  
-> - 换包前先关掉旧的「Xuejitai server」窗口，避免 8090 仍被旧进程占用；浏览器建议 Ctrl+F5。
+- 打包脚本运行前端测试与 Vite 构建，在独立目录保留接口调试台并装入全套新页面、分包和许可证。随后执行 Maven verify、Java 8 API 兼容检查及接口覆盖检查。
+- 脚本在随机本机端口以 H2 内存库试启动新包，检查健康接口，并逐个比对 HTTP 返回的静态文件与构建结果。Windows 优先使用随包 JRE。
+- 校验通过后替换根目录 `app.jar`。双击 `启动系统.cmd` 启动新包。故障时可从 `target/release/previous.jar` 找回上次替换前的包。此目录属于本机构建输出，清理 target 前请另存需要保留的备份。
+- `--check` 只检查现有包。它核对软件版本、生产源码指纹、静态文件清单及首页引用。即使版本号没变，源码变更也会使旧包检查失败。修改生产源码后请重新打包并将 `app.jar` 一起提交。
+- 常规 Maven 命令仍可用于后端开发，但不会自动构建 Vue 或更新双击启动包。前端开发请使用 5173 端口。交付测试及 CI 都使用根目录 `app.jar`。
 
 ## 优化修改记录
 

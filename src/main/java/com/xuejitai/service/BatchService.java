@@ -181,6 +181,10 @@ public class BatchService {
                     "有 " + offenders.size() + " 处非法值，请修正后再保存", ApiResponse.map("offenders", offenders));
         }
 
+        // 与选退课统一按批次、成绩的顺序加锁。先争取当前版本，后续写入失败时一起回滚。
+        batch.setSavedAt(ScoreUtil.nowShort());
+        persist(batch);
+
         for (Map<String, Object> item : applied) {
             // score 可能被清空（清空即未录入），updateById 会忽略 null，因此用 UpdateWrapper.set(...)
             UpdateWrapper<Grade> uw = new UpdateWrapper<Grade>().eq("id", item.get("gradeId"));
@@ -202,9 +206,6 @@ public class BatchService {
             }
             gradeMapper.update(null, uw);
         }
-
-        batch.setSavedAt(ScoreUtil.nowShort());
-        persist(batch);
 
         List<Grade> after = gradesOf(batch.getId());
         return ApiResponse.map(
@@ -290,12 +291,22 @@ public class BatchService {
         return ApiResponse.map("batch", Stats.batchView(batch, gradesOf(batch.getId())));
     }
 
+    // 名单增删也必须先锁定批次，再写成绩行。等待期间批次可能已被保存或删除。
+    private void lockRoster(Batch batch) {
+        List<Integer> versions = approvalDb.queryForList(
+                "select version from t_batch where id=? for update", Integer.class, batch.getId());
+        if (versions.isEmpty() || !versions.get(0).equals(batch.getVersion())) {
+            throw ApiException.conflict("VERSION_CONFLICT", "批次已被他人修改，请刷新后重试");
+        }
+    }
+
     @Transactional
     public Map<String, Object> addMembers(String code, String klass, List<String> nos) {
         Batch batch = requireBatch(code, klass);
         if (nos == null || nos.isEmpty()) {
             throw ApiException.badRequest("请选择要加入的学生");
         }
+        lockRoster(batch);
         List<Grade> existing = gradesOf(batch.getId());
         Map<String, Grade> index = new LinkedHashMap<String, Grade>();
         for (Grade g : existing) {
@@ -393,6 +404,7 @@ public class BatchService {
         if (entered > 0) {
             throw ApiException.conflict("BATCH_HAS_SCORES", "该批次已录入 " + entered + " 个成绩，不能删除");
         }
+        lockRoster(batch);
         int members = gradeMapper.delete(new QueryWrapper<Grade>().eq("batch_id", batch.getId()));
         int rows = batchMapper.delete(new QueryWrapper<Batch>()
                 .eq("id", batch.getId()).eq("version", batch.getVersion() == null ? 0 : batch.getVersion()));
@@ -417,6 +429,7 @@ public class BatchService {
         if (grade == null) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "该学生不在本批次中");
         }
+        lockRoster(batch);
         gradeMapper.deleteById(grade.getId());
         List<Grade> remaining = gradesOf(batch.getId());
         if (remaining.isEmpty()) {

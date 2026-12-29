@@ -43,15 +43,14 @@
 ## 3. 提交前建议执行
 
 ```powershell
-# 1. Java 测试 + 路由覆盖
-mvn --batch-mode verify -DverifyApiCoverage=true
+# 1. 安装锁定依赖，运行前后端测试、构建和隔离启动验证
+npm ci --prefix frontend-src
+node tools/release.mjs
 
-# 2. 前端单元测试与构建
-node --test frontend-src/review.test.js
-npm --prefix frontend-src run build
+# 2. 核对根目录交付包和当前源码
+node tools/release.mjs --check
 
 # 3. 浏览器端到端回归（需 Chromium）
-npm --prefix frontend-src ci
 npm --prefix frontend-src exec -- playwright install chromium
 node frontend-src/e2e.mjs app.jar
 
@@ -59,16 +58,16 @@ node frontend-src/e2e.mjs app.jar
 python tools/api-smoke-test.py http://127.0.0.1:8090
 
 # 5. 并发与负载压测（可选，脚本自行启动/停止隔离实例，会写入压测库）
-python tools/load-test.py http://127.0.0.1:18092 --jar target/xuejitai-backend-1.5.0.jar --h2-jar <H2驱动jar路径> --db-dir target/lt --port 18092 --fresh
+python tools/load-test.py http://127.0.0.1:18092 --jar app.jar --h2-jar <H2驱动jar路径> --db-dir target/lt --port 18092 --fresh
 
 # 6. H2 / MySQL 对比压测（可选，需本机 MySQL 8.4 bin 目录）
-python tools/load-test.py http://127.0.0.1:18093 --jar target/xuejitai-backend-1.5.0.jar --mysql-bin D:\dev\mysql-8.4.11\bin --db-dir target/mysql-lt --port 18093 --db-port 3307 --fresh
+python tools/load-test.py http://127.0.0.1:18093 --jar app.jar --mysql-bin D:\dev\mysql-8.4.11\bin --db-dir target/mysql-lt --port 18093 --db-port 3307 --fresh
 
 # 7. 多实例共享限流一致性（可选，两进程共享同一 H2 文件库）
-python tools/multi-instance-check.py --jar target/xuejitai-backend-1.5.0.jar --h2-jar <H2驱动jar路径> --db-dir target/multi-lt --fresh
+python tools/multi-instance-check.py --jar app.jar --h2-jar <H2驱动jar路径> --db-dir target/multi-lt --fresh
 ```
 
-提交前需同步前端产物到 `src/main/resources/static/` 再打包，步骤见 [deployment.md](deployment.md)。
+提交前执行 `node tools/release.mjs`，再用 `node tools/release.mjs --check` 检查交付包，步骤见 [deployment.md](deployment.md)。
 
 ## 3.1 覆盖率与负载压测证据
 
@@ -141,4 +140,8 @@ JaCoCo 由 `mvn verify` 自动生成；CI 将 `target/site/jacoco/` 上传为独
 
 ## 2026-12-29 业务中心契约与回归
 
-ApiIntegrationTest 覆盖带备注退课、重修零分、过期审批、复核后重新送审及可见性。ConcurrencyTest 在单独 H2 库提交事务，校验最后一个名额、并发审批及非法通知整批回滚。不要在外层回滚事务内断言请求已经回滚。验证时先构建 Vue，将新资源装入当前 Maven 产物的副本，传给 node frontend-src/e2e.mjs 的首个参数及 tools/mysql-check.mjs 的 XJT_JAR 环境变量。未指定时 MySQL 脚本默认使用 app.jar。浏览器由独立脚本执行，MySQL 脚本不读取 XJT_CHECK_UI。
+ApiIntegrationTest 覆盖带备注退课、重修零分、过期审批、复核后重新送审及可见性。ConcurrencyTest 在单独 H2 库提交事务，校验最后一个名额、并发审批及非法通知整批回滚。不要在外层回滚事务内断言请求已经回滚。原验收使用独立构建副本。现使用统一打包后的 app.jar 验证，报告位于 target/release/api-coverage.txt 及 target/release/site/jacoco/。未指定时 MySQL 脚本默认使用 app.jar。浏览器由独立脚本执行，MySQL 脚本不读取 XJT_CHECK_UI。
+
+## MySQL 并发验证
+
+使用 `node tools/mysql-check.mjs --concurrency` 扩展基础验证。运行前执行 `node tools/release.mjs --check`。该模式在临时库中强制一次成绩写入失败，校验整个事务回滚。详细环境、响应分布、时延和 SQL 回查方法见[本轮报告](mysql-concurrency.md)。

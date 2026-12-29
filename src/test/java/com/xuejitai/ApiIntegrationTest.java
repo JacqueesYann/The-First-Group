@@ -234,7 +234,8 @@ class ApiIntegrationTest {
         jdbc.update("update t_grade set remark='缺考' where batch_id=?",id);
         JsonNode courses=call(auth(get("/api/registration"),s),200).at("/data/courses");
         JsonNode selected=java.util.stream.StreamSupport.stream(courses.spliterator(),false)
-                .filter(row -> Long.toString(id).equals(row.path("bid").asText())).findFirst().orElseThrow();
+                .filter(row -> Long.toString(id).equals(row.path("bid").asText())).findFirst()
+                .orElseThrow(() -> new AssertionError("选课列表缺少已加入的批次"));
         assertEquals(0,selected.path("removable").asInt(-1));
         call(json(post(path),s,obj("op","drop")),400);
         jdbc.update("update t_grade set remark='' where batch_id=?",id);

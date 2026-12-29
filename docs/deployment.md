@@ -13,7 +13,7 @@
 
 | 文件/目录 | 作用 |
 |---|---|
-| `app.jar` | 前后端一体的可执行包，静态页面已打进 `src/main/resources/static` |
+| `app.jar` | 前后端一体的可执行包，静态页面位于包内 `BOOT-INF/classes/static` |
 | `jre/` | 内置 Temurin JRE 8，目标机器无需安装 Java |
 | `启动系统.cmd` / `launcher.cmd` | 一键启动并打开浏览器；8090 被其他进程占用时改用 8091 |
 | `db/mysql/` | MySQL 建表、种子与追加式迁移脚本（含业务中心增量脚本 `07-academic-workflows.sql`） |
@@ -76,28 +76,21 @@ npm ci
 npm run dev
 ```
 
-打交付包（在仓库根目录执行）：
+构建环境需要 Node.js 22、npm、JDK 17（含 jar 命令）与 Maven 3.9。Windows 也支持仓库下已有的 target/tools/apache-maven-3.9.11。运行交付包仍可使用随包 JRE 8。
+
+先关闭正在使用旧包的服务。在仓库根目录执行以下命令。首次使用或依赖锁文件变化时需要安装依赖。
 
 ```powershell
-cd frontend-src
-npm ci
-npm run build
-cd ..
-# 同步前端产物到后端静态目录，保留 console.html
-Remove-Item src\main\resources\static\assets\* -Force -ErrorAction SilentlyContinue
-Copy-Item -Force frontend-src\dist\index.html src\main\resources\static\index.html
-Copy-Item -Force frontend-src\dist\assets\* src\main\resources\static\assets\
-
-mvn package -DskipTests
-# 启动脚本只认根目录 app.jar，必须覆盖交付副本
-Copy-Item -Force target\xuejitai-backend-1.5.0.jar app.jar
+npm ci --prefix frontend-src
+node tools/release.mjs
+node tools/release.mjs --check
 ```
 
-注意：
-
-- PowerShell 下 JVM 参数需加引号：`java "-Dfile.encoding=UTF-8" -jar target/xuejitai-backend-1.5.0.jar`。
-- 换包前先关闭旧的「Xuejitai server」窗口，避免 8090 被占用；浏览器建议 Ctrl+F5。
-- 只生成 `target/*.jar` 而不覆盖 `app.jar` 时，双击启动仍是旧版本。
+- 打包脚本运行前端测试与 Vite 构建，在独立目录保留接口调试台并装入全套新页面、分包和许可证。随后执行 Maven verify、Java 8 API 兼容检查及接口覆盖检查。
+- 脚本在随机本机端口以 H2 内存库试启动新包，检查健康接口，并逐个比对 HTTP 返回的静态文件与构建结果。Windows 优先使用随包 JRE。
+- 校验通过后替换根目录 `app.jar`。双击 `启动系统.cmd` 启动新包。故障时可从 `target/release/previous.jar` 找回上次替换前的包。此目录属于本机构建输出，清理 target 前请另存需要保留的备份。
+- `--check` 只检查现有包。它核对软件版本、生产源码指纹、静态文件清单及首页引用。即使版本号没变，源码变更也会使旧包检查失败。修改生产源码后请重新打包并将 `app.jar` 一起提交。
+- 常规 Maven 命令仍可用于后端开发，但不会自动构建 Vue 或更新双击启动包。前端开发请使用 5173 端口。交付测试及 CI 都使用根目录 `app.jar`。
 
 ## 4. 数据库部署
 
@@ -170,7 +163,7 @@ MySQL 使用 Connector/J 与现有 JDBC URL，凭证经 `XJT_DB_USER` / `XJT_DB_
 |---|---|---|
 | 应用包 | 替换 `app.jar` 后重启；H2 默认档启动自动补列 | 换回上一版 `app.jar`；若新版本已改表结构，需确认旧版可兼容或回退数据目录备份 |
 | MySQL 结构 | 先执行追加式迁移脚本，再启动新版 | DDL 自动提交，从升级前备份整库恢复 |
-| 前端页面 | 重新构建并同步到 `static/` 后重新打包 | 同应用包回滚 |
+| 前端页面 | 运行统一打包脚本 | 同应用包回滚 |
 
 ## 7. 验证与冒烟
 

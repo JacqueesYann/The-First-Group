@@ -29,34 +29,27 @@ jobs:
           java-version: '17'
           cache: maven
 
-      - name: Build Vue frontend
-        working-directory: frontend-src
-        run: |
-          npm ci
-          node --test review.test.js
-          npm run build
+      - name: Check committed package against production sources
+        run: node tools/release.mjs --check
 
-      - name: Bundle frontend for Spring Boot
+      - name: Build and verify the combined application
         run: |
-          find src/main/resources/static/assets -maxdepth 1 -type f -name 'index-*' -delete
-          cp frontend-src/dist/index.html src/main/resources/static/index.html
-          cp frontend-src/dist/assets/* src/main/resources/static/assets/
-
-      - name: Run Maven tests and build JAR
-        run: mvn --batch-mode --no-transfer-progress clean verify -Dmaven.compiler.release=8 -DverifyApiCoverage=true
+          npm ci --prefix frontend-src
+          node tools/release.mjs
+          node tools/release.mjs --check
 
       - name: Browser regression on isolated H2
         working-directory: frontend-src
         run: |
           npx playwright install --with-deps chromium
-          node e2e.mjs ../target/xuejitai-backend-1.5.0.jar
+          node e2e.mjs ../app.jar
 
       - name: Smoke test the packaged application
         env:
           SPRING_DATASOURCE_URL: 'jdbc:h2:mem:xjt_ci;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1'
         run: |
           base_url=http://127.0.0.1:18090
-          java -jar target/xuejitai-backend-1.5.0.jar --server.address=127.0.0.1 --server.port=18090 > target/ci-server.log 2>&1 &
+          java -jar app.jar --server.address=127.0.0.1 --server.port=18090 > target/ci-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
 
@@ -79,8 +72,8 @@ jobs:
         with:
           name: xuejitai-jar
           path: |
-            target/xuejitai-backend-1.5.0.jar
-            target/api-coverage.txt
+            app.jar
+            target/release/api-coverage.txt
           if-no-files-found: error
 
       - name: Upload JaCoCo coverage report
@@ -88,7 +81,7 @@ jobs:
         with:
           name: jacoco-report
           path: |
-            target/site/jacoco/
-            target/site/jacoco/jacoco.xml
-            target/site/jacoco/jacoco.csv
+            target/release/site/jacoco/
+            target/release/site/jacoco/jacoco.xml
+            target/release/site/jacoco/jacoco.csv
           if-no-files-found: error

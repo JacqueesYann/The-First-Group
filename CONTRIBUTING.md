@@ -36,7 +36,7 @@ npm run dev
 2. 需求变化同步更新 `docs/user-stories.md`；验收结果写入 `docs/acceptance-rubric.md` 与 `docs/api-test-report.md`。
 3. 架构、数据库、部署、安全、测试相关变更分别更新对应文档（见 [docs/README.md](docs/README.md)）；涉及数据库表结构时同步 `db/mysql/` 增量脚本与 `docs/database.md`。
 4. 有取舍的决策记录到 [docs/decisions.md](docs/decisions.md)。
-5. 版本号在 `pom.xml`、`frontend-src/package.json`、`docs/api-contract.md` 三处保持一致；交付包 `app.jar` 与文档中的发布时间口径同步更新。
+5. 版本号在 `pom.xml`、`frontend-src/package.json`、`frontend-src/package-lock.json` 保持一致，接口契约独立编号；交付包 `app.jar` 与文档中的发布时间口径同步更新。
 6. 界面改版后按 [docs/ui-screenshot-guide.md](docs/ui-screenshot-guide.md) 用 `tools/capture-ui-screenshots.mjs` 重截并更新 `docs/user-guide.md` 中的配图与图注。
 
 ## 4. 分支与提交
@@ -51,15 +51,11 @@ npm run dev
 提交前在仓库根目录执行：
 
 ```powershell
-# Java 测试 + 接口路由覆盖检查（同时生成 JaCoCo 报告 target/site/jacoco）
-mvn --batch-mode verify -DverifyApiCoverage=true
+npm ci --prefix frontend-src
+node tools/release.mjs
+node tools/release.mjs --check
 
-# 前端单元测试与构建
-node --test frontend-src/review.test.js
-npm --prefix frontend-src run build
-
-# 浏览器端到端回归（需先构建 target 包或使用根目录 app.jar）
-npm --prefix frontend-src ci
+# 浏览器端到端回归
 npm --prefix frontend-src exec -- playwright install chromium
 node frontend-src/e2e.mjs app.jar
 ```
@@ -79,6 +75,4 @@ node frontend-src/e2e.mjs app.jar
 
 ## 7. CI
 
-`.github/workflows/verify.yml` 在推送 `main`、修复分支及 PR 时执行：构建前端并同步到 `src/main/resources/static` →
-`mvn verify -DverifyApiCoverage=true` → Playwright 浏览器回归 → 启动打包产物执行 `tools/api-smoke-test.py`，
-并上传 `target/xuejitai-backend-1.5.0.jar` 与 `target/api-coverage.txt`。
+CI 检查已提交的 app.jar 与生产源码是否同步，使用 `node tools/release.mjs` 重新构建并执行前后端测试，随后用新 app.jar 运行 Playwright 和 API 冒烟，上传交付包、接口覆盖与 JaCoCo 报告。

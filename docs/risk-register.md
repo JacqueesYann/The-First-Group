@@ -13,7 +13,7 @@
 | 编号 | 风险 | 可能性 | 影响 | 等级 | 应对措施 | 状态 |
 |---|---|---|---|---|---|---|
 | R-01 | 仓库跟踪 `app.jar` 与 `jre/`（175 个文件），仓库体积大 | 高 | 中 | 中 | 作为 README 约定的交付包形态保留；如改用 Release 分发附件可移出版本库 | 接受 |
-| R-02 | 修改前端后未重新构建并覆盖 `app.jar`，双击启动仍是旧界面 | 中 | 中 | 中 | README 与 `deployment.md` 明确交付步骤；提交前检查静态资源与 `app.jar` 同步 | 已缓解 |
+| R-02 | 修改前端后未重新构建并覆盖 `app.jar`，双击启动仍是旧界面 | 中 | 中 | 中 | 统一构建后试启动，校验 HTTP 资源摘要，CI 用 `--check` 检查提交包和生产源码指纹 | 已缓解 |
 | R-03 | MySQL 旧库迁移依赖人工执行与核对，DDL 自动提交不可回滚 | 中 | 高 | 高 | 提供幂等追加式脚本（`03`、`04`、`05-upgrade-login-attempt.sql`、`06-upgrade-grade-review.sql`、`07-academic-workflows.sql`）；升级顺序见 [deployment.md](deployment.md) §4.3；升级前备份并在副本演练；核对 `owner_no` 与 `credits` 后再启动 | 应对中 |
 | R-04 | 旧库批次缺少学期映射，批次归属错误 | 中 | 高 | 高 | `BatchTermMigration` 先出待确认清单，人工填写映射后提交；缺少/重复映射阻止升级 | 应对中 |
 | R-05 | 不存在的登录名限流计数在多实例下不共享 | 低 | 低 | 低 | 已存在账号用 `t_user.failed_attempts / locked_until`、不存在的登录名用 `t_login_attempt`，两者均原子递增、多实例共享；见 [multi-instance-report.md](multi-instance-report.md) | 已解决 |
@@ -50,4 +50,4 @@
 
 ## 2026-12-29 业务中心契约与回归
 
-已修复仅有备注仍提示可退选的问题，selectionAndMakeup 覆盖回归。剩余风险包括旧 app.jar 与源码不一致、MySQL 与 H2 的事务差异，以及客户端误用 batch_id 导致精度损失。交付前重建并校验静态资源，使用 batch_ref，补充 MySQL 最后名额和重复审批并发测试。
+已修复仅有备注仍提示可退选的问题，selectionAndMakeup 覆盖回归。剩余风险包括旧 app.jar 与源码不一致、MySQL 与 H2 的事务差异，以及客户端误用 batch_id 导致精度损失。交付前重建并校验静态资源，使用 batch_ref，最后名额和重复审批已在 MySQL 8.4.9 完成并发验证，结果仅适用于单机隔离实例。

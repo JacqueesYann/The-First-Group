@@ -37,13 +37,63 @@ function run(exe, args, extra={}) {
   const r = spawnSync(exe, args, {...options,...extra})
   if (r.error) throw r.error
   if (r.status !== 0) throw Error(r.stderr.replaceAll(password,'***').replaceAll(admin,'***'))
-  return r.stdout.trim()
+  return r.stdout?.trim()
 }
+// The CLI and lock coordinator both connect exclusively to the verified test instance.
+const clientArgs = ['--no-defaults','--protocol=TCP','-h',host,'-P',String(dbPort),
+  '-uroot','--ssl-mode=REQUIRED','--default-character-set=utf8mb4','-BN','--connect-timeout=2']
+const clientEnv = {...process.env,MYSQL_TEST_LOGIN_FILE:join(dir,'unused.mylogin.cnf'),MYSQL_PWD:admin}
 function sql(input) {
-  // MySQL 8.0 lacks --no-login-paths. Isolate the login file in the fresh directory.
-  return run(mysql, ['--no-defaults','--protocol=TCP','-h',host,'-P',String(dbPort),
-    '-uroot','--ssl-mode=REQUIRED','--default-character-set=utf8mb4','-BN','--connect-timeout=2'],
-    {input,env:{...process.env,MYSQL_TEST_LOGIN_FILE:join(dir,'unused.mylogin.cnf'),MYSQL_PWD:admin}})
+  // A regular file avoids sporadic empty stdout from short-lived mysql.exe
+  // pipes on Windows. Never retry a write or expose SQL on the command line.
+  const output = join(dir,'query.out')
+  const fd = openSync(output,'w')
+  try {
+    run(mysql,clientArgs,{input,env:clientEnv,stdio:['pipe',fd,'pipe']})
+  } finally {
+    closeSync(fd)
+  }
+  try {
+    return readFileSync(output,'utf8').trim()
+  } finally {
+    unlinkSync(output)
+  }
+}
+// Queue two real HTTP transactions behind a third connection holding only the
+// target batch row. Wait for observed InnoDB lock waits, not a timing guess.
+async function queueOnBatch(id, actions) {
+  assert.ok(Number.isSafeInteger(id))
+  const child = spawn(mysql, [...clientArgs, '--unbuffered'], {
+    env: clientEnv, windowsHide:true, stdio:['pipe','ignore','inherit']
+  })
+  const closed = new Promise((ok,fail) => {
+    child.once('error',fail)
+    child.once('close',ok)
+  })
+  const waiting = async (state,n) => {
+    const until = Date.now()+5000
+    do {
+      const count = sql("SELECT COUNT(DISTINCT ENGINE_TRANSACTION_ID) FROM performance_schema.data_locks "
+        +"WHERE OBJECT_SCHEMA='xuejitai' AND OBJECT_NAME='t_batch' AND INDEX_NAME='PRIMARY' "
+        +"AND LOCK_DATA='"+id+"' AND LOCK_STATUS='"+state+"'")
+      if (Number(count) >= n) return
+      await delay(30)
+    } while (Date.now()<until)
+    throw Error('未观察到目标批次的 InnoDB 行锁 '+state+' × '+n)
+  }
+  const pending = []
+  try {
+    child.stdin.write('START TRANSACTION;\nSELECT id FROM xuejitai.t_batch WHERE id='+id+' FOR UPDATE;\n')
+    await waiting('GRANTED',1)
+    for (const action of actions) {
+      pending.push(action())
+      await waiting('WAITING',pending.length)
+    }
+  } finally {
+    child.stdin.end('COMMIT;\n')
+    assert.equal(await closed,0)
+  }
+  return Promise.all(pending)
 }
 function start(exe,args,name,env={}) {
   const fd = openSync(join(dir,name+'.log'),'a')
@@ -174,6 +224,11 @@ try {
   assert.equal((await api(submit,t,csv,'POST',403)).code,'CONFIRMED_LOCKED')
   const key='batch-3001-11'
   assert.equal((await api('/desk/read',s,[key])).count,1)
+  let verifyRestart
+  if (process.argv.includes('--concurrency')) {
+    const {checkRaces} = await import('./mysql-races.mjs')
+    verifyRestart = await checkRaces({sql, api, login, queueOnBatch})
+  }
   await stop()
   await boot(false)
   const desk=await api('/desk',await login('20230101'))
@@ -182,6 +237,11 @@ try {
   assert.equal(snapshot(),'11\t'+score+'\tconfirmed')
   assert.equal(await studentGrade(await login('20230101')),score)
   console.log('PASS: published score after MySQL + application restart',score,'v11')
+  if (verifyRestart) {
+    const report = {mysql:sql('SELECT VERSION()'), isolation:sql('SELECT @@transaction_isolation'),
+      ...verifyRestart()}
+    writeFileSync(join(dir,'concurrency.json'),JSON.stringify(report,null,2))
+  }
 } finally {
   if (existsSync(init)) unlinkSync(init)
   await stop()
