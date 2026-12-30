@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -12,6 +13,11 @@ const app = spawn(process.env.JAVA_EXE || 'java', ['-jar', process.argv[2] || 'a
 let logs = '', browser
 app.stdout.on('data', chunk => { logs += chunk })
 const errors = []
+async function evidence(locator, file) {
+  if (process.env.XJT_EVIDENCE_DIR) {
+    await locator.screenshot({path:join(process.env.XJT_EVIDENCE_DIR,file),animations:'disabled'})
+  }
+}
 try {
   for (let i=0; i<120 && !logs.includes('Tomcat started on port(s):'); i++) {
     if (app.exitCode !== null) break
@@ -155,6 +161,11 @@ try {
     assert.equal(res.status(),status)
   }
   await preview(text.replace('2026-1','2025-2'),400)
+  await preview(text.replace('王芳,76','王芳,101').replace('李明,69','李明,59'),200)
+  await b.getByText(/请修正 1 条记录/).waitFor()
+  assert.ok(await button(b,'写入 1 条草稿').isDisabled())
+  assert.equal(await score(b).inputValue(),'69')
+  await evidence(b.locator('.grade-review'),'csv-blocked.png')
   await preview(text.replace('李明,69','李明,59'),200)
   await button(b,'写入 1 条草稿').click()
   await b.waitForFunction(() => document.querySelector('tr[data-no="20230101"] .score-input')?.value === '59')
@@ -162,6 +173,43 @@ try {
   assert.equal(await note(b).inputValue(),'复核通过')
   assert.equal(await score(b).inputValue(),'59')
   console.log('PASS: download, reject wrong semester, preview, import and retain remark')
+  // Race a reviewed CSV against a second session. One collision, one zero and
+  // one unchanged CSV row that must not overwrite the other session's edit.
+  const points = (page, name) => page.getByLabel(name + ' 的分数', {exact:true})
+  await a.reload()
+  assert.equal(await score(a).inputValue(),'59')
+  await button(b,'导入 CSV').click()
+  await preview(text.replace('李明,69','李明,62').replace('王芳,76','王芳,0'),200)
+  await score(a).fill('67')
+  await points(a,'刘洋').fill('71')
+  await save(a,200)
+  const [stale] = await Promise.all([
+    b.waitForResponse(r => r.url().includes('/grades/import?')),
+    button(b,'写入 2 条草稿').click()
+  ])
+  assert.equal(stale.status(),409)
+  await b.locator('.conflict-card').waitFor()
+  assert.equal(await score(b).inputValue(),'62')
+  assert.equal(await points(b,'王芳').inputValue(),'0')
+  await button(b,'对比并合并').click()
+  const decision = b.getByLabel('20230101 采用成绩')
+  await decision.waitFor()
+  assert.equal(await b.locator('.grade-review select').count(),1)
+  assert.ok(await button(b,'应用选择').isDisabled())
+  await evidence(b.locator('.grade-review'),'csv-merge.png')
+  await decision.selectOption('local')
+  await button(b,'应用选择').click()
+  assert.equal(await points(b,'刘洋').inputValue(),'71')
+  await a.reload()
+  assert.equal(await score(a).inputValue(),'67')
+  assert.equal(await points(a,'王芳').inputValue(),'76')
+  await save(b,200)
+  await b.reload()
+  assert.equal(await score(b).inputValue(),'62')
+  assert.equal(await points(b,'王芳').inputValue(),'0')
+  assert.equal(await points(b,'刘洋').inputValue(),'71')
+  assert.equal(await note(b).inputValue(),'复核通过')
+  console.log('PASS: stale CSV, explicit choice, preserve zero and concurrent edits, manual save and reload')
   const mobile = await login('20230101',390)
   const semester = mobile.getByLabel('成绩学期')
   const course = mobile.locator('.course-list details').filter({hasText:'CS101'}).first()
@@ -190,8 +238,57 @@ try {
   assert.ok(records.some(line => line.includes(',SE301,') && line.endsWith(',86,3,良,已公布')))
   assert.ok(records.some(line => line.includes(',CS101,') && line.endsWith(',,,未公布,未公布')))
   console.log('PASS: downloaded transcript contains historical grade and hides current draft')
-  assert.deepEqual(errors,[])
   console.log('PASS: hidden draft, narrow student view and semester change')
+  // The first session still has the pre-merge version. A rejected preview
+  // must never turn unverified file contents into editable grades.
+  await button(a,'导入 CSV').click()
+  await a.locator('#grade-csv').setInputFiles({name:'old.csv',mimeType:'text/csv',buffer:Buffer.from(text)})
+  const [early] = await Promise.all([
+    a.waitForResponse(r => r.url().includes('/grades/preview?')),
+    button(a,'预览并核对').click()
+  ])
+  assert.equal(early.status(),409)
+  await a.getByText(/CSV 尚未预览或写入/).waitFor()
+  assert.equal(await score(a).inputValue(),'67')
+  await button(a,'刷新为最新版本').click()
+  await a.waitForFunction(() => document.querySelector('tr[data-no="20230101"] .score-input')?.value === '62')
+  assert.equal(await points(a,'王芳').inputValue(),'0')
+  assert.ok(await button(a,'保存草稿').isDisabled())
+  console.log('PASS: stale preview cannot create unvalidated drafts')
+
+  const publish = button(b.locator('.ledger-actions'),'确认并公布')
+  await publish.click()
+  await b.getByRole('heading',{name:'无法最终确认'}).waitFor()
+  await button(b,'返回修改').click()
+  await points(b,'陈静').fill('80')
+  await points(b,'孙悦').fill('60')
+  await publish.click()
+  await button(b,'再检查一遍').click()
+  assert.ok(await score(b).isEditable())
+  await publish.click()
+  const [saved, confirmed] = await Promise.all([
+    b.waitForResponse(r => r.request().method()==='PUT' && r.url().endsWith('/grades')),
+    b.waitForResponse(r => r.url().endsWith('/confirm')),
+    button(b.locator('dialog'),'确认并公布').click()
+  ])
+  assert.equal(saved.status(),200)
+  assert.equal(confirmed.status(),200)
+  await button(b,'退回草稿').waitFor()
+  await b.reload()
+  assert.ok(!await score(b).isEditable())
+  assert.ok(!await note(b).isEditable())
+  assert.equal(await button(b,'导入 CSV').count(),0)
+  await mobile.reload()
+  await semester.selectOption('2026-1')
+  await course.getByText('已公布',{exact:true}).waitFor()
+  assert.match(await course.locator('summary strong').innerText(),/^62\s*分$/)
+  await evidence(course.locator('summary'),'csv-published.png')
+  const [published] = await Promise.all([mobile.waitForEvent('download'),button(mobile,'导出成绩单').click()])
+  const lines = (await readFile(await published.path(),'utf8')).trimEnd().split(/\r?\n/).slice(1)
+  assert.ok(lines.some(line => line.startsWith('20230101,李明,') && line.includes(',CS101,') && line.includes(',62,') && line.endsWith(',已公布')))
+  assert.ok(lines.every(line => line.startsWith('20230101,李明,')))
+  assert.deepEqual(errors,[])
+  console.log('PASS: block missing, cancel, save and publish, locked grades, student screen and transcript')
 } finally {
   try { await browser?.close() } finally {
     if (app.exitCode === null && !app.signalCode) {

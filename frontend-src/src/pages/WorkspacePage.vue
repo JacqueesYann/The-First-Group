@@ -504,6 +504,19 @@ async function importCsv() {
         .filter(Boolean).join('；') || '导入失败，请检查文件后重试。'
       if (result.code === 'VERSION_CONFLICT') {
         showSaveFailure(result, csvImport.version)
+        // Only replay validated differences after an explicit write attempt.
+        // Unchanged rows in the file may have since changed on the server.
+        if (send === uploadGradesCsv && review.value && !review.value.offenders.length) {
+          for (const change of review.value.changes) {
+            draftScores.set(change.no, String(change.to))
+          }
+          resetGradeView()
+          conflict.value.csv = 'reviewed'
+        } else {
+          conflict.value.csv = 'unreviewed'
+        }
+        review.value = null
+        csvImport.file = null
         csvImport.open = false
       }
       return
@@ -1059,7 +1072,10 @@ const BATCH_PILL = { confirmed: { cls: 'pill-ok', label: '已确认' }, draft: {
     <div v-if="conflict" role="alert" class="conflict-card">
       <Icon name="alert" :size="18" />
       <div>
-        <b>版本冲突：</b>服务器批次版本 v{{ conflict.serverVersion }}，你打开的是 v{{ conflict.localVersion }}。保存被拒绝，避免覆盖他人的修改；本地输入仍保留在表格里。
+        <b>版本冲突：</b>服务器批次版本 v{{ conflict.serverVersion }}，你打开的是 v{{ conflict.localVersion }}。
+        <template v-if="conflict.csv === 'reviewed'">CSV 未写入。已将预览中的变更保留在表格里，请对比并合并后手动保存草稿。</template>
+        <template v-else-if="conflict.csv === 'unreviewed'">CSV 尚未预览或写入。请同步最新版本，重新选择文件并核对变化。</template>
+        <template v-else>保存被拒绝，避免覆盖他人的修改；本地输入仍保留在表格里。</template>
       </div>
       <span class="push" />
       <button class="btn btn-ghost btn-sm" type="button" :disabled="pending" @click="conflictReload">{{ dirty ? '对比并合并' : '刷新为最新版本' }}</button>
