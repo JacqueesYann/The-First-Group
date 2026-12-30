@@ -256,6 +256,52 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void supportEvidenceUsesOnlyVisiblePublishedGrades() throws Exception {
+        String t=login("T0012"), s=login("20230202");
+        jdbc.update("update t_grade set score=0 where id=6080");
+        jdbc.update("update t_grade set score=90 where id=6010");
+        jdbc.update("update t_batch set status='confirmed',semester_id='2025-2' where id=3002");
+        jdbc.update("update t_course set teacher_no='OTHER' where id=2001");
+        JsonNode teacher=call(auth(get("/api/insights"),t),200).at("/data/cases");
+        JsonNode own=call(auth(get("/api/insights"),s),200).at("/data/cases");
+        assertEquals(1,own.size());
+        assertEquals("6080",own.get(0).path("gid").asText());
+        assertEquals(2,own.at("/0/assessment/termCount").asInt());
+        assertEquals(-90.0,own.at("/0/assessment/trendSlope").asDouble());
+        assertEquals(1,own.at("/0/assessment/failed").asInt());
+        JsonNode row=java.util.stream.StreamSupport.stream(teacher.spliterator(),false)
+                .filter(r -> "6080".equals(r.path("gid").asText())).findFirst().get();
+        assertEquals("3005",row.path("bid").asText());
+        assertEquals(1,row.at("/assessment/total").asInt());
+        assertEquals(1,row.at("/assessment/termCount").asInt());
+        assertEquals("high",row.at("/assessment/level").asText());
+        assertEquals(0.0,row.at("/assessment/average").asDouble(-1));
+        assertEquals(0,row.path("exams").size());
+        call(get("/api/insights"),401);
+    }
+
+    @Test
+    void supportLinksBothExamKindsWithoutLeakingOrOverwritingScores() throws Exception {
+        String teacher=login("T0012"), student=login("20230202");
+        String path="/api/registration/3005";
+        for (String kind : new String[]{"makeup","retake"}) {
+            call(json(post(path),student,obj("op",kind)),200);
+        }
+        call(json(post(path),teacher,obj("op","result","kind","makeup","no","20230202","value",0)),200);
+        JsonNode row=call(auth(get("/api/insights"),student),200).at("/data/cases/0");
+        assertEquals("20230202",row.path("student_no").asText());
+        assertEquals(48,row.path("score").asInt());
+        assertEquals(2,row.path("exams").size());
+        assertEquals("makeup",row.at("/exams/0/kind").asText());
+        assertEquals(48,row.at("/exams/0/original_score").asInt());
+        assertEquals(0,row.at("/exams/0/result_score").asInt(-1));
+        assertTrue(row.at("/exams/1/result_score").isNull());
+        assertFalse(call(auth(get("/api/insights"),login("20230101")),200).toString().contains("20230202"));
+        jdbc.update("update t_batch set status='draft' where id=3005");
+        assertEquals(0,call(auth(get("/api/insights"),student),200).at("/data/cases").size());
+    }
+
+    @Test
     void supportNeedsFeedbackAndIsScopedToStudent() throws Exception {
         String t=login("T0012"), s=login("20230101");
         long id=jdbc.queryForObject("select min(g.id) from t_grade g join t_batch b on g.batch_id=b.id join t_course c on b.course_id=c.id where c.teacher_no='T0012' and g.student_no='20230101'",Long.class);

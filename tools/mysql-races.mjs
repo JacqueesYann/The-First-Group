@@ -174,7 +174,23 @@ export async function checkRaces({sql, api, login, queueOnBatch}) {
     const close=await burst('close',times(width).map(i=>()=>follow('close','close-'+i)),'409/STATE')
     expectRow('SELECT plan_text,feedback,outcome FROM t_support WHERE grade_id='+gid,
       'plan-'+plan+'\treply-'+reply+'\tclose-'+close)
-    console.log('PASS: burst round',round+1)
+    // Exercise the same read model as the teacher and student after contention.
+    const registration='/registration/'+supportBatch
+    await api(registration,users[0].token,{op:'makeup'})
+    await api(registration,teacher,{op:'result',kind:'makeup',no:users[0].no,value:'78'})
+    for (const token of [teacher,users[0].token]) {
+      const {cases} = await api('/insights',token)
+      const record = cases.find(row=>row.gid===String(gid))
+      assert.equal(record.outcome,'close-'+close)
+      assert.equal(record.score,0)
+      assert.equal(record.bid,String(supportBatch))
+      assert.ok(record.assessment.failed>=1)
+      assert.deepEqual(record.exams,[{kind:'makeup',original_score:0,result_score:78}])
+    }
+    const other=await api('/insights',users[1].token)
+    assert.ok(other.cases.every(row=>row.student_no===users[1].no))
+    expectRow("SELECT original_score,result_score FROM t_exam WHERE batch_id="+supportBatch,"0\t78")
+    console.log('PASS: burst round, role-scoped support and exam evidence',round+1)
   }
 
   const summary = [...metrics.values()].map(({name,width,loser,durations,elapsed,ok})=>{

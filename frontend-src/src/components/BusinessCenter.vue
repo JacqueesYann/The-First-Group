@@ -73,13 +73,13 @@ function decide(r,state){
 </section>
 </template>
 <section v-if="opened && tab==='选课与考试'"><RegistrationPanel /></section>
-<section v-if="opened && tab==='分析与帮扶'"><InsightsPanel /></section>
+<section class="support-panel" v-if="opened && tab==='分析与帮扶'"><InsightsPanel /></section>
 </dialog>
 </template>
 <style scoped>
-.center :deep(section button),.center :deep(section input){padding:7px 10px;margin:4px;border-radius:8px;border:1px solid #ddd;max-width:100%}
-.center :deep(section button){background:#263d36;color:white;cursor:pointer}
-.center :deep(article){padding:10px 0;border-top:1px solid #ddd}
+.center :deep(section:not(.support-panel) button),.center :deep(section:not(.support-panel) input){padding:7px 10px;margin:4px;border-radius:8px;border:1px solid #ddd;max-width:100%}
+.center :deep(section:not(.support-panel) button){background:#263d36;color:white;cursor:pointer}
+.center :deep(section:not(.support-panel) article){padding:10px 0;border-top:1px solid #ddd}
 .entry{font-size:13px;white-space:nowrap;color:inherit}
 .center{margin:auto;width:min(720px,95vw);max-height:85vh;border:0;border-radius:18px;padding:24px;background:#faf9f6;color:#252a28;overflow:auto;font-size:14px;line-height:1.7;text-align:left;white-space:normal}
 .center::backdrop{background:#17191666}

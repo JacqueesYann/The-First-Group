@@ -1,8 +1,14 @@
 # 学绩台（完整系统：Spring Boot 2.7 + MyBatis-Plus + 六页界面）
 
+## 2026-12-30 学业帮扶与复测
+
+教师和学生从「业务中心 → 分析与帮扶」进入，同一条记录可以查看风险依据、方案、反馈、补考和重修结果。教师可筛选待处理记录，学生可回查结案意见。复测单独记录，原成绩保留。
+
+[复评操作、教师与学生截图](docs/support-verification.md) · [同类产品对照与实测](product-research.md) · [接口契约 v1.8](docs/api-contract.md)
+
 ## 2026-12-29 业务中心契约与回归
 
-业务中心联调请查阅[接口契约 v1.7](docs/api-contract.md)和[回归结果](docs/acceptance-rubric.md)。软件版本为 1.5.0。根目录 `app.jar` 由统一交付脚本生成，更新方式见第 8.2 节。
+业务中心联调请查阅[接口契约 v1.8](docs/api-contract.md)和[回归结果](docs/acceptance-rubric.md)。软件版本为 1.5.0。根目录 `app.jar` 由统一交付脚本生成，更新方式见第 8.2 节。
 
 ## 2026-12-21 更新 · 业务中心
 

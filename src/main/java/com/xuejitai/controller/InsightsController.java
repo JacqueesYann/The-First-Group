@@ -1,6 +1,7 @@
 package com.xuejitai.controller;
 
 import com.xuejitai.common.*;
+import com.xuejitai.algo.AcademicRisk;
 import com.xuejitai.config.AuthContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ public class InsightsController {
     }
 
     @GetMapping
+    @Transactional(readOnly = true)
     public ApiResponse insights() {
         String user=AuthContext.username(), scope=filter();
         List<Map<String,Object>> trends=db.queryForList(
@@ -35,10 +37,72 @@ public class InsightsController {
                 +BASE+scope+" group by b.id,b.semester_id,c.name,b.class_name having count(*)>=3 and "
                 +"(min(g.score)=max(g.score) or 2*sum(case when g.score<60 then 1 else 0 end)>=count(*))",user);
         }
-        return ApiResponse.ok(map("terms",trends,"anomalies",anomalies,"cases",db.queryForList(
-            "select concat('',g.id) as gid,b.semester_id,c.name,g.student_no,g.score,h.plan_text,h.feedback,h.outcome"
+        List<Map<String,Object>> cases = db.queryForList(
+            "select concat('',g.id) as gid,concat('',b.id) as bid,b.semester_id,b.class_name,c.code,c.name,"
+            +"g.student_no,g.student_name,g.score,h.plan_text,h.feedback,h.outcome"
             +BASE+"left join t_support h on h.grade_id=g.id"+scope
-            +"and (g.score<60 or h.grade_id is not null) order by b.semester_id desc,g.score",user)));
+            +"and (g.score<60 or h.grade_id is not null) order by b.semester_id desc,g.score,g.id", user);
+        if (!cases.isEmpty()) enrichCases(cases, scope, user);
+        return ApiResponse.ok(map("terms",trends,"anomalies",anomalies,"cases",cases));
+    }
+
+    // 只汇总当前账号可见的正式成绩。教师不能通过风险指标推断其他教师的成绩。
+    // 两次批量查询，不逐个学生查库。保留字符串批次号，避免浏览器丢失 BIGINT 精度。
+    private void enrichCases(List<Map<String,Object>> cases, String scope, String user) {
+        Map<String,History> histories = new HashMap<>();
+        Map<String,List<Map<String,Object>>> byEnrollment = new HashMap<>();
+        for (Map<String,Object> item : cases) {
+            String no = (String)item.get("student_no");
+            histories.computeIfAbsent(no, key -> new History());
+            List<Map<String,Object>> records = new ArrayList<>();
+            byEnrollment.put(item.get("bid") + ":" + no, records);
+            item.put("exams", records);
+        }
+        List<Map<String,Object>> terms = db.queryForList(
+            "select g.student_no,b.semester_id,avg(g.score*1.0) as mean_score,count(*) as total,"
+            +"sum(case when g.score<60 then 1 else 0 end) as failed"+BASE+scope
+            +"group by g.student_no,b.semester_id order by b.semester_id", user);
+        for (Map<String,Object> term : terms) {
+            History history = histories.get(term.get("student_no"));
+            if (history != null) history.add(term);
+        }
+        Map<String,Map<String,Object>> assessments = new HashMap<>();
+        histories.forEach((no, history) -> assessments.put(no, history.assessment()));
+        for (Map<String,Object> item : cases) {
+            item.put("assessment", assessments.get(item.get("student_no")));
+        }
+
+        // 不跨表比较学号字符串，兼容旧 MySQL 库中不同的字符排序规则。
+        boolean student = "student".equals(AuthContext.role());
+        List<Map<String,Object>> exams = db.queryForList(
+            "select concat('',b.id) as bid,e.student_no,e.kind,e.original_score,e.result_score "
+            +"from t_exam e join t_batch b on b.id=e.batch_id join t_course c on c.id=b.course_id "
+            +"where b.status='confirmed' and "+(student?"e.student_no":"c.teacher_no")+"=? order by e.kind", user);
+        for (Map<String,Object> exam : exams) {
+            List<Map<String,Object>> list = byEnrollment.get(exam.get("bid") + ":" + exam.get("student_no"));
+            if (list == null) continue;
+            list.add(map("kind",exam.get("kind"),"original_score",exam.get("original_score"),
+                    "result_score",exam.get("result_score")));
+        }
+    }
+
+    private static final class History {
+        final List<Double> means = new ArrayList<>();
+        int total, failed;
+
+        void add(Map<String,Object> term) {
+            means.add(((Number)term.get("mean_score")).doubleValue());
+            total += ((Number)term.get("total")).intValue();
+            failed += ((Number)term.get("failed")).intValue();
+        }
+
+        Map<String,Object> assessment() {
+            Map<String,Object> result = AcademicRisk.assess(means, failed, total);
+            result.put("termCount", means.size());
+            result.put("total", total);
+            result.put("failed", failed);
+            return result;
+        }
     }
 
     @PostMapping("/{id}")

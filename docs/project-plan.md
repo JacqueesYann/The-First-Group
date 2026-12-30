@@ -4,7 +4,7 @@
 |---|---|
 | 文档版本 | v1.5 |
 | 更新时间 | 2026-12-26 |
-| 当前版本 | 1.5.0（接口契约 v1.7） |
+| 当前版本 | 1.5.0（接口契约 v1.8） |
 | 相关文档 | [requirements-spec.md](requirements-spec.md)、[risk-register.md](risk-register.md)、[delivery-checklist.md](delivery-checklist.md)、[api-test-report.md](api-test-report.md) |
 
 ## 1. 里程碑（据仓库记录整理）

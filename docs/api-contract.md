@@ -1,13 +1,13 @@
-# 学绩台 · 后端接口契约 v1.7
+# 学绩台 · 后端接口契约 v1.8
 
 ## 角色边界（2026-12-23）
 
 教师端含学籍管理员 admin。普通教师的班级列表与名单按负责班级或教学批次授权，班级写入、学生档案写入、学籍流水及未分班名单仅 admin 可访问。教师聚合接口对后两项返回空数组。课程、成绩及课程审计均按任课人隔离。
 
 
-> 状态：v1.7（2026-12-29）
+> 状态：v1.8（2026-12-30）
 > 适用：`xuejitai-backend`（Spring Boot 2.7 + MyBatis-Plus + H2/MySQL）
-> 联调基线为 main 的 7ca1e89 加本轮退课列表修复。修改接口时同步调整契约和测试，文档版本与发行版本独立。
+> 联调基线为 main 的 395edf2 加本轮学业帮扶改动。修改接口时同步调整契约和测试，文档版本与发行版本独立。
 
 
 ## 验收修订
@@ -786,6 +786,18 @@ POST /api/admin/users/{username}/reset-password
 | `anomalies` | 仅教师/管理员返回，学生恒为空数组：按批次分组，有效成绩数 ≥ 3 且「全班同分」或「至少半数不及格」；字段 `semester_id`、`name`、`class_name`、`total`、`reason` |
 | `cases` | 成绩 `< 60` 或已有帮扶记录的成绩行：`gid`（成绩 ID 字符串）、`semester_id`、`name`、`student_no`、`score`、`plan_text`、`feedback`、`outcome` |
 
+**v1.8 案例补充字段**　每条 cases 记录增加批次号 bid（字符串）、课程代码 code、班级 class_name、姓名 student_name，以及以下两个字段。旧字段、写入权限和请求格式保留。
+
+| 字段 | 类型与规则 |
+|---|---|
+| assessment | 对象。按当前账号可见范围和该生学号汇总所有已确认非空成绩。学生见本人，教职工只统计本人任课。页面筛选不会重算风险。 |
+| assessment.termCount / total / failed | 有效学期数、总门次、低于 60 分门次，均为整数。零分纳入，未录入排除。 |
+| assessment.average / trendSlope / failRate | 学期均分等权平均、按有成绩学期顺序拟合的线性斜率、按门次计算的未及格率。单学期斜率为 0，页面不作趋势判断。 |
+| assessment.risk / level / basis | 沿用 AcademicRisk.assess 的 0–100 规则分、low / medium / high 和解释文本。30 起为中，60 起为高。只用于排序与建议。 |
+| exams | 同批次、同学号的记录数组，无记录为 []。kind 为 makeup 或 retake，original_score 是报名时快照，result_score 为 0–100 整数或 null。按 kind 排序，不覆盖原分。 |
+
+报名及登记结果复用 `POST /api/registration/{id}`，路径使用 bid。方案、反馈及结案使用 gid。按权限读不到案例时不返回关联信息。案例列表与学期统计在同一个只读事务中查询。
+
 #### `POST /api/insights/{id}`
 
 请求体 `{ "action": "plan", "note": "每周安排一次答疑" }`，`note` 1–300 字，成功返回 `data: { "saved": true }`。`{id}` 为成绩 ID，须在当前账号可见范围内，否则 404「未找到可见成绩」。
@@ -829,7 +841,7 @@ POST /api/admin/users/{username}/reset-password
 
 **数据约定**　JSON 名称区分大小写。保留 JDBC 的 snake_case 和工作台的 camelCase。计数、版本、分值为数字，标记 read、admin、saved 为布尔，其余文本和编号按示例。路径 id 分别为 UUID、批次号、成绩行号。BIGINT 在 JS 中用字符串传递，优先 batch_ref、bid、gid，勿用 Number 转换 batch_id。空列表返回 []，空分数为 null，0 分参加统计。请求记录的 batch_id、batch_ref、revision 在学籍类为空，handler、answer、handled_at、pending_key 随状态可空，preview 只在管理员查询待发布审核时附加，score 可空。capacity、result_score 及帮扶三段文本可空。时间戳按响应偏移解析并转本地时间，数据库 TIMESTAMP 受连接时区影响，MySQL 验证指定 Asia/Shanghai。批次 savedAt、confirmedAt 为可空展示文本，不能用于版本判断。
 
-**事务与兼容**　各写接口各自提交，异常回滚。列表可能在查询后变化。批次保存用 version 条件更新，409 后保留本地编辑，重读再决定。审批锁申请行，通过时核对批次版本及教师，驳回可释放过期申请。休复学通过调用 ClassService 写学籍及流水。选退锁批次，成功后版本加一，按人数变为 empty 或 draft。容量为零会隐藏学生列表入口，直接退课仍按选修归属、确认状态、分数与备注判断。考试记录独立保存。帮扶锁可见成绩行，再按空字段条件更新。除已读和相同容量设置外，不要盲目重放写请求。v1.7 保留原路径及字段，调用方应容忍附加字段。
+**事务与兼容**　各写接口各自提交，异常回滚。列表可能在查询后变化。批次保存用 version 条件更新，409 后保留本地编辑，重读再决定。审批锁申请行，通过时核对批次版本及教师，驳回可释放过期申请。休复学通过调用 ClassService 写学籍及流水。选退锁批次，成功后版本加一，按人数变为 empty 或 draft。容量为零会隐藏学生列表入口，直接退课仍按选修归属、确认状态、分数与备注判断。考试记录独立保存。帮扶锁可见成绩行，再按空字段条件更新。除已读和相同容量设置外，不要盲目重放写请求。v1.8 保留原路径及字段，调用方应容忍附加字段。
 
 #### 工作台 · `GET /api/desk?term=2026-1`
 
@@ -1428,6 +1440,17 @@ GET /api/insights HTTP/1.1
     "cases": [
       {
         "gid": "6001",
+        "bid": "3001",
+        "code": "CS101",
+        "class_name": "计算机2101",
+        "student_name": "示例学生",
+        "assessment": {
+          "termCount": 1, "total": 1, "failed": 1,
+          "average": 0, "trendSlope": 0, "failRate": 1,
+          "risk": 100, "level": "high",
+          "basis": "规则统计模型：均分+不及格率+线性下滑趋势，待试点校验"
+        },
+        "exams": [{"kind":"makeup","original_score":0,"result_score":null}],
         "semester_id": "2026-1",
         "name": "数据结构",
         "student_no": "20230101",
@@ -1551,7 +1574,7 @@ flowchart LR
 | `GET /api/courses/{code}/stats` | 200, 403, 404 |
 | `GET /api/desk` | 200, 401 |
 | `GET /api/health` | 200 |
-| `GET /api/insights` | 200 |
+| `GET /api/insights` | 200, 401 |
 | `GET /api/metrics` | 200, 403 |
 | `GET /api/registration` | 200 |
 | `GET /api/requests` | 200 |
@@ -1610,6 +1633,7 @@ flowchart LR
 | v1.5 | 2026-12-23 | 新增 `POST /api/desk/merge` 服务端权威三方合并决策（`ThreeWayMerge`）；通知与已读统一到 `/api/desk` + `t_seen`，前端移除 localStorage 已读 |
 | v1.6 | 2026-12-23 | 补录业务中心三组接口：`/api/requests`（申请审批）、`/api/registration`（选课与考试）、`/api/insights`（分析与帮扶）；新增错误码 `STALE`/`PENDING`/`CLOSED`/`UNAVAILABLE`/`EXISTS`/`STATE` 与对应业务规则。接口实现随 1.5.0 交付，本次仅补文档 |
 | v1.7 | 2026-12-29 | 补齐十条接口的角色、示例、状态图与 64 条路由索引，修正退课展示条件。软件仍为 1.5.0 |
+| v1.8 | 2026-12-30 | 扩展 GET /api/insights 的 cases 字段，关联个人风险依据和补考重修快照。未新增路由 |
 
 > 2026-12-16 文档勘误：更正「不做防爆破」「只提示不拦截」「初始口令 123456」等与当前实现不符的旧表述，补充 `PASSWORD_CHANGE_REQUIRED` 错误码。接口路径与请求响应结构未变化，版本号保持 v1.2。
 

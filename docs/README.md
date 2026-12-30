@@ -1,5 +1,7 @@
 # 学绩台文档索引
 
+[学业帮扶与复测验收 · 2026-12-30](support-verification.md) · [产品对照](../product-research.md)
+
 ## 2026-12-29 业务中心契约与回归
 
 联调从[接口契约](api-contract.md)第 9.4 节开始。第 9.5 节关联故事、实现和测试，第 9.6 节列出 64 条路由。详见[验收结果](acceptance-rubric.md)。

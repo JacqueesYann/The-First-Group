@@ -2,8 +2,8 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v1.5 |
-| 更新时间 | 2026-12-23 |
+| 文档版本 | v1.6 |
+| 更新时间 | 2026-12-30 |
 | 适用版本 | 1.5.0 |
 | 权威来源 | 接口以 [api-contract.md](api-contract.md) 为准，验收以 [acceptance-rubric.md](acceptance-rubric.md) 为准 |
 | 相关文档 | [user-stories.md](user-stories.md)、[product-research.md](product-research.md)、[architecture.md](architecture.md)、[user-guide.md](user-guide.md) |
@@ -78,6 +78,7 @@
 | FR-29 | 学业预警与帮扶闭环 | 低于 60 分进入跟进列表；教师制定帮扶方案（已有方案不可重复）→ 学生提交反馈 → 教师记录结果并结案；按角色与可见范围隔离，状态变化冲突返回 `409 STATE` | US-17 | 中 | 已实现 |
 | FR-30 | 算法能力接口 | `/api/algo/*` 提供统计排名升级、单元格 CRDT 合并、CSV 映射与离群建议、学业风险、区间调度五个只读接口，按角色鉴权且不改动业务数据 | 算法方向 | 中 | 已实现 |
 | FR-31 | 运行指标快照 | 仅管理员可读取 `/api/metrics` 的 HTTP 耗时分布、JVM 堆与运行时长、最近慢 SQL 摘要（不含参数值） | 可运维 | 中 | 已实现 |
+| FR-32 | 学业帮扶与复测 | 教师按学生和处理阶段定位任务，结合可见的历史成绩编辑建议。学生反馈、报名后可查原分与结果。复测记录不改写原成绩 | US-18 | 高 | 已实现 |
 
 ## 4. 非功能需求
 
@@ -128,6 +129,7 @@
 | FR-28~29 | `/api/insights`、`/api/insights/{id}` | supportNeedsFeedbackAndIsScopedToStudent |
 | FR-30 | `/api/algo/stats`、`cell-merge`、`csv-analyze`、`risk`、`schedule` | `CellCrdtTest`、`AlgorithmSuiteTest`、`ApiIntegrationTest`、[algorithms.md](algorithms.md) |
 | FR-31 | `/api/metrics` | `ApiIntegrationTest`、[performance-observability.md](performance-observability.md) |
+| FR-32 | `GET /api/insights`、`POST /api/insights/{id}`、`POST /api/registration/{id}` | `supportEvidenceUsesOnlyVisiblePublishedGrades`、`supportLinksBothExamKindsWithoutLeakingOrOverwritingScores`、`frontend-src/e2e.mjs` |
 
 ## 7. 变更历史
 
@@ -135,6 +137,7 @@
 |---|---|---|
 | v1.0 | 2026-12-16 | 首版：基于用户故事、接口契约与已实现代码整理需求编号与追溯矩阵 |
 | v1.5 | 2026-12-23 | 对齐 1.5.0：修订 FR-14（服务端权威合并）、FR-22（通知已读服务端持久化）、FR-23 与范围外/约束中的过时表述；补充业务中心 FR-24~FR-29、算法 FR-30、运行指标 FR-31；新增 NFR-14~15 与对应追溯矩阵 |
+| v1.6 | 2026-12-30 | 增加 FR-32 帮扶与复测追溯 |
 
 ## 2026-12-29 业务中心契约与回归
 
